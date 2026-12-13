@@ -1,9 +1,16 @@
 # Reprise — portage Mac de Dlib-Transformer-extensions
 
-> À lire en premier à chaque session (règle de CLAUDE.md). Dernière mise à jour : 2026-12-10, sur le **Mac mini M5 Pro** (machine actuelle ; le M2 reste joignable par `ssh m2`). Ce fichier va **du plus récent au plus ancien** : l'état actuel, ce qui est en cours et à faire, puis ce qui est fait et les décisions (antéchronologiques), les problèmes ouverts et les commandes. Le détail de chaque étape est dans `logs/journal-modifications.md`.
+> À lire en premier à chaque session (règle de CLAUDE.md). Dernière mise à jour : 2026-12-13, sur le **Mac mini M5 Pro** (machine actuelle ; le M2 reste joignable par `ssh m2`). Ce fichier va **du plus récent au plus ancien** : l'état actuel, ce qui est en cours et à faire, puis ce qui est fait et les décisions (antéchronologiques), les problèmes ouverts et les commandes. Le détail de chaque étape est dans `logs/journal-modifications.md`.
 
 ## État actuel
 
+- **2026-12-13 : l'ajustement du prompt se prépare côté service (9.3.1).** `fit_context` et ses tests
+  sont ajoutés dans `host/prompt.cpp` et `tests/test_prompt.cpp` : compteur fourni par l'appelant,
+  douze essais au plus, coupes reprises, début de discussion à déplacer ou dépassement signalé.
+  `test_prompt` se construit et passe. Les conversions JSON des coupes, images et mesures sont prêtes
+  pour la route. **Ce n'est pas encore branché** : prochaine étape, créer `/gulliver/v1/profile/prompt`,
+  documenter son contrat dans OpenAPI, puis faire appeler la route par `fitContext` en gardant dans la
+  page ses effets sur la conversation. Le test complet reste à lancer après l'intégration.
 - **2026-12-10 : la recherche dans les documents cherche désormais par le sens, avec le tri fin (9.3.0).**
   Travail en cours. **Qui a demandé quoi** : les quatre points (charger un corpus réel, activer
   `rag_rerank`, un cross-encoder, Qwen3-Embedding-4B) sont **un conseil de l'agent**, réponse à sa
@@ -44,8 +51,9 @@
        estimé, à mesurer avant de décider : 20 extraits × ~450 tokens ≈ 9 000 tokens à lire par question,
        soit **1 à 2 s ajoutées** avant chaque réponse qui fouille la bibliothèque (Gulliver lit
        1 810 tokens/s sur un 4B ; un 0,6B va plus vite), plus un troisième modèle en mémoire.
-    2. **L'étape 4 du morceau 9** (chemin A), dont le plan est écrit et relu trois fois :
-       `logs/plan-prompt-service.md`.
+    2. **L'étape 4 du morceau 9** (chemin A) est en cours : le calcul C++ `fit_context` et ses tests
+       sont faits en 9.3.1 ; restent la route, son contrat OpenAPI et le branchement dans la page.
+       Plan écrit et relu trois fois : `logs/plan-prompt-service.md`.
     3. **Une entrée pour l'auteur de l'original** : son unique mode de recherche est `hybrid` sans tri
        fin, celui que la mesure a rétrogradé (0,55 contre 0,76 de rappel@6 sur le corpus réel). Ni
        `rag_engine` ni `rag_rerank` n'existent chez lui, et sa recherche tourne dans le navigateur
@@ -118,14 +126,11 @@
   position relative aurait désigné une autre étape à chaque essai. La comparaison de l'étape 2 refaite :
   12 806 cas, toujours zéro écart. **Leçon** : un repère ne se juge pas sur l'usage qu'en fait l'étape qui
   le pose, mais sur celui de l'étape suivante.
-  **Où reprendre** : **l'étape 4 du morceau 9, la dernière — l'orchestration**. `fitContext` n'est pas une
-  fonction pure : elle compte les tokens par le service (`api.count`), fait mesurer les images une à une,
-  attend des compressions lancées ailleurs (`compactions`, `generations`), **écrit dans la discussion**
-  (`applyCompaction`, `contextStart`), écoute une annulation et prévient l'interface (`onCompact`), et
-  boucle jusqu'à douze fois. Il faut donc **décider** : une route dédiée qui rend la liste ajustée, ou la
-  route de chat qui assemble et ajuste elle-même. C'est un choix d'architecture, non une traduction ; le
-  plan de l'étape 4 doit peser ce que la page garde (l'attente des compressions, l'annulation, l'affichage)
-  et ce qui peut descendre entièrement.
+  **Où reprendre** : **l'étape 4 du morceau 9, la dernière — l'orchestration**. Le chemin A est retenu :
+  une route dédiée rend la liste ajustée, tandis que la page garde l'attente des compressions, l'écriture
+  dans la discussion, l'annulation et l'affichage. En 9.3.1, le calcul C++ `fit_context` et son test avec
+  compteur bouchon sont faits ; restent la route, son contrat OpenAPI et le branchement de `fitContext`.
+  Le plan détaillé et ses trois relectures sont dans `logs/plan-prompt-service.md`.
 
 - **2026-12-10 : étape 2 du morceau 9 faite — la liste des messages d'une requête passe au service
   (9.2.2).** `host/prompt.cpp` porte `user_content`, `sent_images` et `api_messages`, avec les

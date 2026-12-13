@@ -1,3 +1,16 @@
+## 2026-12-13 — Préparer l'ajustement du prompt au service
+
+- **Quoi** : ajouter `fit_context`, qui construit et ajuste la liste des messages en douze essais au
+  plus, avec un compteur fourni par l'appelant. Les conversions JSON des coupes, des images et des
+  mesures préparent son raccordement à la route ; aucune route ni page ne l'appelle encore.
+- **Fichiers** : `gulliver/host/prompt.cpp`, `gulliver/host/prompt.h`, `gulliver/tests/test_prompt.cpp`,
+  `gulliver/common/version.h`, `gulliver/CMakeLists.txt`, les deux `web/openapi.json`,
+  `gulliver/web/changelog.md`, `docs/manuel-gulliver.md`, `docs/inventaire-javascript.md`,
+  `docs/differences-mac-windows.md`, `docs/memo-portage-macos-arm64.md`, `logs/reprise.md`,
+  `logs/journal-modifications.md`.
+- **Pourquoi** : déplacer le calcul pur de l'ajustement vers le service, sans y déplacer les effets qui modifient une discussion ou appellent le modèle.
+- **Étapes** : `cmake --build build/macos-gulliver --target test_prompt` puis `build/macos-gulliver/tests/test_prompt` — tous les contrôles passent ; version 9.3.1.
+
 ## 2026-12-10 — Donner la mesure de la recherche à l'auteur de l'original (entrée 39)
 
 - **Quoi** : une entrée pour l'auteur de l'original, puisque la mesure du jour porte sur un choix de

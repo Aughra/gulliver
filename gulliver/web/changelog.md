@@ -2,6 +2,17 @@
 
 Gulliver, le service de chat local pour macOS sur puce Apple, dérivé d'Albireo Community Edition (Cydral Technology) et maintenu par papy cyber. Les numéros suivent la gestion sémantique des versions : majeur pour une rupture, mineur pour une fonction nouvelle, correctif pour une correction. Les versions sont présentées de la plus récente à la plus ancienne. (Les sections antérieures à la 6.0.0 nomment le service « Albireo », son nom avant le renommage.)
 
+## 9.3.1
+
+### Interne
+
+- Le calcul C++ de l'ajustement du prompt est prêt : douze essais au plus, avec le compteur de tokens
+  fourni par son appelant. Il rend la liste ajustée, les coupes à reprendre, ou le début de discussion à
+  déplacer. La route qui l'appellera reste à faire. Des tests couvrent les listes qui tiennent, les
+  coupes, le déplacement, le dépassement et la limite d'essais.
+
+---
+
 ## 9.3.0
 
 ### Accès et documents

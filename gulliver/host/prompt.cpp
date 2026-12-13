@@ -901,4 +901,146 @@ namespace gulliver
         return excess <= 0;
     }
 
+
+    fit_result fit_context(const fit_request& request, const std::function<json(const json& list)>& count)
+    {
+        fit_result out;
+        out.cuts = request.kept;
+        double spare = request.spare;
+        // Le début actuel de la discussion : c'est à lui que next_start se compare.
+        const long from = request.conversation.is_object() && request.conversation.contains("contextStart")
+            ? static_cast<long>(request.conversation["contextStart"].as_double(0)) : 0;
+        // La liste construite avec les coupes du moment, et les images qu'elle porte (pour la peser).
+        auto build = [&](const context_cuts& cuts, prompt_image_map& images, long start) {
+            json c = request.conversation;
+            if (start >= 0) c["contextStart"] = static_cast<double>(start);
+            images.clear();
+            return api_messages(c, request.system, &cuts, request.media, &images);
+        };
+        for (int attempt = 0; attempt < 12; ++attempt)
+        {
+            prompt_image_map images;
+            const json list = build(out.cuts, images, -1);
+            const json counted = count(list);
+            // Le compteur n'a pas répondu, ou pas ce qu'il faut : la liste part telle quelle, comme la page.
+            if (!counted.is_object() || !counted["tokens"].is_number() || counted["context"].as_double(0) <= 0)
+            {
+                out.messages = list;
+                out.context = 0;
+                return out;
+            }
+            const double tokens = counted["tokens"].as_double(0);
+            const long context = static_cast<long>(counted["context"].as_double(0));
+            // La place des messages : tout le contexte moins la réserve de la réponse, qui ne prend pas
+            // plus de la moitié.
+            const double room = context - std::min(static_cast<double>(request.reserve), std::floor(context / 2.0));
+            if (tokens <= room)
+            {
+                out.messages = list;
+                out.tokens = tokens;
+                out.context = context;
+                return out;
+            }
+            // L'échelle tokens par caractère, déduite de la liste pesée et du compte du moteur.
+            const prompt_weight whole = weigh(list, &images, request.measured);
+            const double scale = token_scale(whole, tokens);
+            // Ce que prennent le message système et les outils, qui restent : mesuré s'il répond, estimé sinon.
+            json head = json::array();
+            if (!list.elements().empty()) head.elements().push_back(list[0]);
+            const json based = count(head);
+            double fixed;
+            if (based.is_object() && based["tokens"].is_number())
+            {
+                fixed = based["tokens"].as_double(0);
+            }
+            else
+            {
+                prompt_image_map head_images;
+                for (const auto& one : images)
+                    if (one.first.rfind("0/", 0) == 0) head_images[one.first] = one.second;
+                fixed = estimated_tokens(weigh(head, &head_images, request.measured), scale);
+            }
+            // Le début qui ramènerait la requête à la place que garde une discussion coupée.  S'il est
+            // plus tardif que le début actuel, c'est à l'appelant de compresser ou de tronquer : la
+            // fonction le dit et s'arrête.
+            const long next = next_start(request.conversation, [&](long start) {
+                prompt_image_map at;
+                return estimated_tokens(weigh(build(out.cuts, at, start), &at, request.measured), scale);
+            }, kept_tokens(fixed, room));
+            if (next > from)
+            {
+                out.messages = list;
+                out.tokens = tokens;
+                out.context = context;
+                out.next_start = next;
+                return out;
+            }
+            // Plus rien ne peut partir en entier : les textes les plus anciens perdent leur début, avec
+            // la place de réserve une fois.
+            const double excess = std::ceil((tokens - room + spare * std::max(0.0, room - fixed)) / scale) + 200;
+            spare = 0;
+            if (!shorten_oldest(request.conversation, out.cuts, static_cast<long>(excess)))
+            {
+                out.messages = list;
+                out.tokens = tokens;
+                out.context = context;
+                out.overflow = true;
+                return out;
+            }
+            out.trimmed = true;
+        }
+        // Douze essais sans tenir : la dernière liste, et le contexte à 0 comme la page.
+        prompt_image_map images;
+        out.messages = build(out.cuts, images, -1);
+        out.context = 0;
+        return out;
+    }
+
+    bool cuts_from_json(const json& value, context_cuts& out)
+    {
+        if (!value.is_object()) return false;
+        if (value.contains("texts") && value["texts"].is_object())
+            for (const auto& kv : value["texts"].items()) out.texts[kv.first] = static_cast<long>(kv.second.as_double(0));
+        if (value.contains("results") && value["results"].is_object())
+            for (const auto& kv : value["results"].items()) out.results[kv.first] = static_cast<long>(kv.second.as_double(0));
+        if (value.contains("no_reasoning") && value["no_reasoning"].is_array())
+            for (const auto& k : value["no_reasoning"].elements()) out.no_reasoning.insert(k.as_string());
+        out.summary = value.contains("summary") && value["summary"].is_number()
+            ? static_cast<long>(value["summary"].as_double(0)) : -1;
+        out.steps = value.contains("steps") ? static_cast<long>(value["steps"].as_double(0)) : 0;
+        return true;
+    }
+
+    json cuts_to_json(const context_cuts& cuts)
+    {
+        json out = json::object(), texts = json::object(), results = json::object(), none = json::array();
+        for (const auto& kv : cuts.texts) texts[kv.first] = static_cast<double>(kv.second);
+        for (const auto& kv : cuts.results) results[kv.first] = static_cast<double>(kv.second);
+        for (const std::string& k : cuts.no_reasoning) none.push_back(json(k));
+        out["texts"] = texts;
+        out["results"] = results;
+        out["no_reasoning"] = none;
+        out["summary"] = static_cast<double>(cuts.summary);
+        out["steps"] = static_cast<double>(cuts.steps);
+        return out;
+    }
+
+    prompt_media media_from_json(const json& value)
+    {
+        prompt_media m;
+        if (!value.is_object()) return m;
+        m.read = value["read"].as_bool(false);
+        m.placeholders = value["placeholders"].as_bool(false);
+        if (value.contains("urls") && value["urls"].is_object())
+            for (const auto& kv : value["urls"].items()) m.urls[kv.first] = kv.second.as_string();
+        return m;
+    }
+
+    std::map<std::string, long> measured_from_json(const json& value)
+    {
+        std::map<std::string, long> known;
+        if (value.is_object())
+            for (const auto& kv : value.items()) known[kv.first] = static_cast<long>(kv.second.as_double(0));
+        return known;
+    }
 }

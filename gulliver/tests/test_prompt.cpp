@@ -918,6 +918,114 @@ int main(int argc, char** argv)
     check(next_start(all_brief, [](long) { return 0.0; }, 10) == 2,
         "the question being answered stays, so the one before it is the furthest start");
 
+
+    /*
+        fit_context : la boucle de l'ajustement, avec un compteur bouchon.  Le compteur dit les tokens
+        qu'il veut, ce qui permet de provoquer chaque sortie de la fonction sans moteur ni modèle.
+    */
+    {
+        context_cuts original_cuts;
+        original_cuts.texts["question"] = 240;
+        original_cuts.results["1/2/0"] = 180;
+        original_cuts.no_reasoning.insert("1/2");
+        original_cuts.summary = 90;
+        original_cuts.steps = 1;
+        context_cuts restored_cuts;
+        check(cuts_from_json(cuts_to_json(original_cuts), restored_cuts),
+            "cuts round-trip through the route format");
+        check(cuts_to_json(restored_cuts).dump() == cuts_to_json(original_cuts).dump(),
+            "and preserve text, result, reasoning, summary and step cuts");
+        check(!cuts_from_json(json("invalid"), restored_cuts)
+            && cuts_to_json(restored_cuts).dump() == cuts_to_json(original_cuts).dump(),
+            "an invalid cuts value leaves the previous cuts unchanged");
+
+        prompt_media original_media;
+        original_media.read = true;
+        original_media.placeholders = true;
+        original_media.urls["image"] = "data:image/png;base64,abc";
+        json urls = json::object();
+        urls["image"] = original_media.urls.at("image");
+        json media_json = json::object();
+        media_json["read"] = original_media.read;
+        media_json["placeholders"] = original_media.placeholders;
+        media_json["urls"] = urls;
+        const prompt_media restored_media = media_from_json(media_json);
+        check(restored_media.read && restored_media.placeholders
+            && restored_media.urls == original_media.urls, "media settings and image URLs round-trip");
+
+        json measured_json = json::object();
+        measured_json["image"] = 321.0;
+        check(measured_from_json(measured_json).at("image") == 321,
+            "measured image tokens are read from the route format");
+
+        // Un compteur qui compte un token pour quatre caractères du JSON de la liste, dans une place donnée.
+        const auto counter_of = [](long context) {
+            return [context](const json& list) {
+                json r = json::object();
+                r["tokens"] = static_cast<double>(js_json_length(list) / 4);
+                r["context"] = static_cast<double>(context);
+                return r;
+            };
+        };
+        fit_request req;
+        req.conversation = talk_of({ question_of("q1", brief), answer_of({ step_of("", "") }),
+            question_of("q2", brief) });
+        req.system = "Système.";
+        req.reserve = 100;
+
+        // Elle tient : rien n'est coupé, la place et les tokens sont rendus.
+        const fit_result wide = fit_context(req, counter_of(100000));
+        check(wide.messages.is_array() && wide.messages.size() == 4, "fit_context renders the whole list when it fits");
+        check(wide.context == 100000 && wide.tokens > 0, "and the context and tokens of the counter");
+        check(!wide.trimmed && !wide.overflow && wide.next_start == -1, "and nothing was trimmed nor overflowed");
+        check(wide.cuts.texts.empty() && wide.cuts.summary == -1 && wide.cuts.steps == 0, "and no cut was applied");
+
+        // Le compteur ne répond pas : la liste part telle quelle, le contexte à 0, comme la page.
+        const fit_result mute = fit_context(req, [](const json&) { return json::object(); });
+        check(mute.messages.is_array() && mute.messages.size() == 4, "a counter that does not answer still renders the list");
+        check(mute.context == 0 && !mute.trimmed && !mute.overflow, "with no context and no decision");
+
+        // Trop grande pour la place : un début plus tardif existe, et la fonction le dit sans rien faire.
+        const fit_result moved = fit_context(req, counter_of(60));
+        check(moved.next_start == 2, "a later start that would fit is reported");
+        check(!moved.overflow && moved.cuts.texts.empty(), "and nothing is compacted nor cut by fit_context itself");
+
+        // Une seule question : aucun début ne peut partir, les textes sont raccourcis.
+        fit_request alone;
+        alone.conversation = talk_of({ question_of("q1", wordy) });
+        alone.system = "Système.";
+        alone.reserve = 10;
+        const fit_result cut = fit_context(alone, counter_of(400));
+        check(cut.next_start == -1, "with a single question no start can leave");
+        check(cut.trimmed && !cut.cuts.texts.empty(), "so the oldest texts are shortened");
+        check(cut.cuts.texts.count("q1") == 1 && cut.cuts.texts.at("q1") >= 200,
+            "and a text keeps at least its floor of 200 characters");
+
+        // La place ne peut pas tenir la liste, même vidée : la fonction le dit (overflow).
+        const fit_result over = fit_context(alone, counter_of(4));
+        check(over.overflow, "a context too small for anything overflows");
+        check(over.context == 4, "and the result still carries the context of the counter");
+
+        // Le compteur réclame toujours plus que la place : la boucle s'arrête à douze essais.
+        int calls = 0;
+        const fit_result bounded = fit_context(alone, [&calls](const json&) {
+            ++calls;
+            json r = json::object();
+            r["tokens"] = 1e6;
+            r["context"] = 1000.0;
+            return r;
+        });
+        check(bounded.overflow || bounded.context == 0, "a counter that never fits ends the loop");
+        check(calls <= 24, "in at most twelve attempts (two counts each)");
+
+        // Les coupes reprises d'un appel précédent sont le point de départ du suivant.
+        fit_request again = alone;
+        again.kept = cut.cuts;
+        const fit_result resumed = fit_context(again, counter_of(100000));
+        check(resumed.cuts.texts.count("q1") == 1, "the cuts of a previous call are kept");
+        check(!resumed.trimmed, "and a list that fits with them is not trimmed again");
+    }
+
     if (argc > 1 && !cases_mode) check_instructions(argv[1]);
     else if (argc > 2) check_instructions(argv[2]);
 

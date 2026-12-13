@@ -245,6 +245,64 @@ namespace gulliver
         Limite assumée : un **nombre** est compté par l'écriture de json::dump, qui peut différer de celle
         de JavaScript.  Les messages d'api_messages n'en portent aucun — tout y est chaîne, objet ou tableau.
     */
+
+    /*
+        L'ajustement d'une requête à la place du modèle (fitContext de web/js/generation.js), réduit à ce
+        qui est du calcul : construire la liste, la peser, en déduire l'échelle, et raccourcir les textes
+        les plus anciens jusqu'à ce qu'elle tienne.
+
+        Ce que cette fonction ne fait **pas**, et qui reste à son appelant : écrire un résumé (c'est une
+        requête au modèle), déplacer le début de la discussion dans la base, réindexer les documents qui
+        en sortent, attendre une compression lancée ailleurs, annuler, afficher.  Quand plus aucune coupe
+        de texte ne suffit mais qu'un début plus tardif rendrait la place, elle ne compresse pas : elle
+        rend ce début dans next_start et s'arrête là, à l'appelant de décider et de la rappeler.
+    */
+
+    /*
+        Les coupes, les images et les mesures telles qu'elles traversent le JSON (la route de l'ajustement
+        et les cas du test les lisent ainsi, pour que les deux côtés lisent le même) :
+          - cuts : {texts: {id: longueur}, results: {clé: longueur}, no_reasoning: [clé], summary, steps} ;
+          - media : {read, placeholders, urls: {id: url}} ;
+          - measured : {id: tokens}.
+        cuts_from_json rend faux quand la valeur n'est pas un objet (aucune coupe), et laisse alors les
+        coupes telles quelles.
+    */
+    bool cuts_from_json(const json& value, context_cuts& out);
+    json cuts_to_json(const context_cuts& cuts);
+    prompt_media media_from_json(const json& value);
+    std::map<std::string, long> measured_from_json(const json& value);
+
+    struct fit_request
+    {
+        json conversation;                      // la discussion, avec les étapes déjà faites de la réponse en cours
+        std::string system;                     // le message système, déjà calculé par l'appelant
+        prompt_media media;                     // les images telles que le modèle les reçoit
+        std::map<std::string, long> measured;   // les tokens des images que le service a déjà mesurées
+        long reserve = 0;                       // la place laissée à la réponse
+        context_cuts kept;                      // les coupes des étapes précédentes, à reprendre
+        double spare = 0;                       // la part de place libérée en plus aux étapes de l'agent (0 ou 0,3)
+    };
+
+    struct fit_result
+    {
+        json messages;              // la liste ajustée, message système compris
+        double tokens = 0;          // ses tokens, tels que le compteur les a comptés
+        long context = 0;           // la place du modèle ; 0 quand le compteur n'a pas répondu
+        context_cuts cuts;          // les coupes appliquées, à repasser à l'appel suivant
+        bool trimmed = false;       // des textes ont été raccourcis
+        bool overflow = false;      // plus rien à retirer, et la liste ne tient toujours pas
+        long next_start = -1;       // le début que l'appelant devrait prendre ; -1 : rien à faire de ce côté
+    };
+
+    /*
+        count(liste) rend les tokens et la place du modèle, comme /gulliver/v1/count : un objet avec
+        « tokens » (nombre) et « context » (nombre) ; tout autre réponse arrête l'ajustement, qui rend
+        alors la liste telle quelle avec context à 0, comme la page le fait.  Le compteur est un paramètre
+        pour que la fonction se vérifie sans moteur ni modèle.
+        Au plus douze essais, comme la page.
+    */
+    fit_result fit_context(const fit_request& request, const std::function<json(const json& list)>& count);
+
     size_t js_json_length(const json& value);
 }
 
