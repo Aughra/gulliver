@@ -635,6 +635,13 @@ namespace
         asked.push_back(obj({{"id", "q1"}, {"role", "user"}, {"content", "Bonjour"}}));
         const json fit = obj({{"model", "gulliver-general"}, {"system", "Consigne."}, {"reserve", 100LL},
             {"conversation", obj({{"messages", asked}, {"contextStart", 0LL}})}});
+        // TEMPORAIRE (9.4.0, login_suspended) : la connexion suspendue ouvre la session de l'administrateur.
+        r = call("GET", "/gulliver/v1/profiles");
+        r2 = call("POST", "/gulliver/v1/login", obj({{"open", true}}));
+        check(r.body["open"].as_bool(false) && r2.status == 200 && r2.body["token"].as_string().size() == 64
+            && r2.body["profile"]["admin"].as_bool(false), "la connexion suspendue ouvre la session de l'administrateur");
+        check(call("POST", "/gulliver/v1/login", obj({{"email", "x@y.fr"}, {"password", "faux"}})).status == 401,
+            "sans open, un mauvais mot de passe reste refusé");
         check(call("POST", "/gulliver/v1/profile/prompt", fit).status == 401,
             "sans session, pas d'ajustement du prompt");
         r = call("POST", "/gulliver/v1/profile/prompt", obj({{"model", "gulliver-general"}}), lui);

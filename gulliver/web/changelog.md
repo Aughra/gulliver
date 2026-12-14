@@ -2,6 +2,33 @@
 
 Gulliver, le service de chat local pour macOS sur puce Apple, dérivé d'Albireo Community Edition (Cydral Technology) et maintenu par papy cyber. Les numéros suivent la gestion sémantique des versions : majeur pour une rupture, mineur pour une fonction nouvelle, correctif pour une correction. Les versions sont présentées de la plus récente à la plus ancienne. (Les sections antérieures à la 6.0.0 nomment le service « Albireo », son nom avant le renommage.)
 
+## 9.5.0
+
+### Interne
+
+- **L'avis sur chaque modèle (« Conseillé », « Possible », « Déconseillé ») est calculé par le service** et
+  rendu avec la liste des modèles (champ `assessment` de `/gulliver/v1/models`), au lieu de la page. Mêmes
+  règles qu'avant : mémoire du Mac, taille du modèle, GPU, vitesse d'écriture estimée. Résultat identique à
+  l'ancien calcul de la page sur 40 824 cas comparés. Test `test_model_assess`, ajouté au test complet.
+
+---
+
+## 9.4.0
+
+### Accès et documents
+
+- **La connexion est suspendue, partout** (temporaire, à la demande du mainteneur) : la page n'affiche plus
+  l'écran de connexion et ouvre directement la session de l'administrateur principal, au Mac, à la maison et
+  par Internet. Par Internet, seul Cloudflare Access protège encore l'entrée. Les comptes, les mots de passe
+  et les codes restent en place ; un seul réglage du code (`login_suspended`) remet la connexion.
+
+### Sécurité
+
+- L'administration (réglages, modèles, profils, journal) reste refusée par Internet, par la passerelle et
+  par le service, pendant la suspension.
+
+---
+
 ## 9.3.2
 
 ### Interne

@@ -1,3 +1,17 @@
+## 2026-12-14 — Faire calculer l'avis sur les modèles par le service (morceau 12)
+
+- **Quoi** : `host/model_assess.{h,cpp}` (`assess_model`, `model_is_moe`, `model_on_gpu`, `gib_text`) ; `/gulliver/v1/models` ajoute `assessment` à chaque entrée ; `assess` de `web/js/models.js` lit cet avis (le calcul, `isMoe`, `onGpu` et les mesures du M2 sont retirés de la page ; les mesures voyagent dans `assessment.measured`, que la fiche cite).
+- **Fichiers** : `gulliver/host/model_assess.h`, `gulliver/host/model_assess.cpp`, `gulliver/host/server.cpp`, `gulliver/web/js/models.js`, `gulliver/web/openapi.json`, `gulliver/tests/test_model_assess.cpp`, `gulliver/CMakeLists.txt`, `gulliver/tools/test_macos.sh`, version 9.5.0, changelog, manuel, inventaire, différences, reprise, carnet de la nuit.
+- **Pourquoi** : morceau 12 de l'inventaire du JavaScript (nuit autonome du 14 décembre ; ordre dans `logs/nuit-2026-12-14.md`).
+- **Étapes** : comparaison à l'ancienne fonction de la page, extraite de `models.js` et exécutée par node, sur 40 824 cas générés (identifiants, architectures, quantifications, tailles, mémoires) : 0 écart ; `test_model_assess`, `test_openapi`, banc de la page, test complet.
+
+## 2026-12-14 — Suspendre la connexion, et ajouter les morceaux 10 à 16 à l'inventaire du JavaScript
+
+- **Quoi** : interrupteur `login_suspended` (vrai) dans `host/server.cpp` : `/gulliver/v1/profiles` dit `open`, et `/gulliver/v1/login` avec `{open: true}` ouvre la session de l'administrateur principal ; `ensureProfile` de la page s'en sert avant l'écran de connexion. Inventaire du JavaScript : morceaux 10 à 16 et leur ordre.
+- **Fichiers** : `gulliver/host/server.cpp`, `gulliver/web/js/profile.js`, `gulliver/web/openapi.json`, `gulliver/tests/test_comptes.cpp`, version 9.4.0, `gulliver/web/changelog.md`, `docs/manuel-gulliver.md`, `docs/securite-anssi-pa-119.md`, `docs/inventaire-javascript.md`, `docs/differences-mac-windows.md`, `CLAUDE.md`, `logs/reprise.md`, `logs/nuit-2026-12-14.md`.
+- **Pourquoi** : demande de l'humain (« enlever : on le remettera plus tard », la connexion partout) ; puis « ajoute les morceaux 10 et suivants ».
+- **Étapes** : `test_comptes` (les deux contrôles de la suspension passent ; les six échecs de recherche d'avant restent), `test_openapi`, banc de la page, test complet ; service réel redémarré en 9.4.0.
+
 ## 2026-12-14 — Brancher l'ajustement du prompt : route du service et appel par la page
 
 - **Quoi** : route `POST /gulliver/v1/profile/prompt` (corps : modèle, discussion, message système, images, coupes, outils, `probe` ; réponse : liste ajustée, tokens, contexte, coupes, `trimmed`, `overflow`, `next_start`, `fits`, `scale`). Le compte de tokens de `/count` devient `count_tokens`, partagé. `fit_context` gagne `probe`, `fits` et `scale`. `fitContext` de la page appelle la route : sondage d'abord, puis ajustement complet ; compression, déplacement du début et réindexation restent dans la page. `shortenOldest` est retiré de la page.

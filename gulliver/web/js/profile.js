@@ -241,6 +241,13 @@ export async function ensureProfile(dialog, h, t) {
       return null;
     }
   }
+  // TEMPORAIRE (host/server.cpp, login_suspended) : la connexion est suspendue, le service ouvre la session de
+  // l'administrateur sans rien demander.
+  if (!opened && list && list.open) {
+    try {
+      opened = await call('POST', '/gulliver/v1/login', { open: true });
+    } catch (e) { /* l'écran de connexion reste le recours */ }
+  }
   // Échap ou un clic à côté ferment une boîte sans rien rendre : elle se rouvre tant qu'aucune session n'est ouverte.
   while (!opened) {
     const r = list.setup ? await setupDialog(dialog, h, list) : await loginDialog(dialog, h);

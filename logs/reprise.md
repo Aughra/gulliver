@@ -4,6 +4,19 @@
 
 ## État actuel
 
+- **2026-12-14 : morceau 12 en partie (9.5.0) : l'avis sur les modèles calculé par le service**
+  (`host/model_assess.cpp`, `assessment` de `/gulliver/v1/models`, identique à la page sur 40 824 cas).
+  Restent du morceau 12 : les capacités et les outils proposés (`status.js`). Morceaux 10 et 11 marqués
+  « à revoir » (raisons dans `logs/nuit-2026-12-14.md`). Suite de la nuit : morceau 12 (capacités), puis 13.
+- **2026-12-14 : connexion suspendue partout (9.4.0, TEMPORAIRE).** Demande de l'humain (« enlever : on le
+  remettera plus tard », choix « la connexion, partout »). Interrupteur `login_suspended` dans
+  `host/server.cpp` ; la page ouvre la session de l'administrateur principal par `/login` `{open: true}`.
+  **Pour la remettre : `login_suspended = false`**, une version, et le service redémarré. Par Internet,
+  seul Cloudflare Access protège l'entrée ; l'administration reste refusée par la passerelle.
+- **2026-12-14 au soir : nuit autonome** (« tu es le chef… tu enchaînes ») : morceaux 10 à 16 ajoutés à
+  `docs/inventaire-javascript.md` (ordre : 10 recherche des discussions, 11 images, 12 choix du modèle,
+  13 web avec l'anti-exfiltration, 14 outils, 15 arrière-plan et message système, 16 boucle de l'agent).
+  Décisions dans `logs/nuit-2026-12-14.md`. Le morceau en cours y est noté.
 - **2026-12-14 : l'ajustement du prompt est branché (9.3.2).** Route `POST /gulliver/v1/profile/prompt`
   (décrite dans OpenAPI, classée par le test de la passerelle) ; `fitContext` de la page l'appelle : un
   sondage (`probe`), puis l'ajustement complet ; la compression, le déplacement du début et la

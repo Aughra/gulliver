@@ -2,7 +2,7 @@
 
 *Un assistant de discussion qui tourne sur le Mac lui-même : les modèles, les documents et les conversations restent à la maison.*
 
-Version décrite : **Gulliver 9.3.2**. Ce manuel dit comment se servir de Gulliver ; la façon dont il est construit est dans le [mémo du portage](memo-portage-macos-arm64.md), et son histoire dans le [blog](../blog/README.md).
+Version décrite : **Gulliver 9.5.0**. Ce manuel dit comment se servir de Gulliver ; la façon dont il est construit est dans le [mémo du portage](memo-portage-macos-arm64.md), et son histoire dans le [blog](../blog/README.md).
 
 ---
 
@@ -73,6 +73,8 @@ Avant d'arrêter, vérifier qu'aucune réponse n'est en train de s'écrire : un 
 ---
 
 ## 3. Se connecter
+
+> **Connexion suspendue depuis Gulliver 9.4.0** (demande de papy cyber, 14 décembre 2026, « on le remettra plus tard ») : la page n'affiche plus l'écran de connexion, ni au Mac, ni à la maison, ni par Internet. Elle ouvre directement la session de l'administrateur principal. Par Internet, seul le code de Cloudflare Access protège encore l'entrée ; l'administration (réglages, modèles, profils) reste fermée par Internet. Les comptes et les mots de passe sont gardés : ce qui suit redevient vrai quand la connexion est remise.
 
 ### La connexion
 

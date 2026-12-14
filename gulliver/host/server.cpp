@@ -56,6 +56,7 @@
 #include "../common/engine_api.h"
 #include "../common/log.h"
 #include "../common/platform.h"
+#include "../common/system_info.h"
 #include "../common/version.h"
 #include "accounts.h"
 #include "mailer.h"
@@ -76,6 +77,7 @@
 #include "titles.h"
 #include "memory.h"
 #include "text_search.h"
+#include "model_assess.h"
 #include "prompt.h"
 #include "pseudalis.h"
 #include "relay.h"
@@ -279,6 +281,16 @@ namespace gulliver
                 is_remote(req) ? session_idle : home_session_idle);
             return !id.empty() && svc.db().find_profile(id, out);
         }
+
+        /*
+            TEMPORAIRE (demande de l'humain, 2026-12-14 : « enlever : on le remettera plus tard ») : la connexion
+            est suspendue partout, Internet compris.  La page ne montre plus l'écran de connexion : elle demande
+            à /login, avec {open: true}, une session de l'administrateur principal, sans adresse, mot de passe
+            ni code.  Les comptes, les mots de passe et les routes restent tels quels ; seules les actions de
+            l'administrateur restent fermées par la passerelle (require_admin).  Pour remettre la connexion :
+            false, et rien d'autre.
+        */
+        constexpr bool login_suspended = true;
 
         login_codes codes;
         reset_links resets;
@@ -2510,6 +2522,11 @@ namespace gulliver
             std::string lang = req.get_param_value("lang");
             if (lang.empty() || lang == "auto") lang = "fr";
             json o = s->models().overview(lang);
+            // L'avis sur chaque modèle pour ce Mac (9.5.0, host/model_assess.h), que la page calculait elle-même.
+            const uint64_t ram = read_memory_info().total;
+            for (const char* key : { "models", "embedding_models" })
+                if (o[key].is_array())
+                    for (auto& m : o[key].elements()) m["assessment"] = assess_model(m, ram);
             const host_settings st = s->settings().get();
             o["free"] = static_cast<unsigned long long>(free_disk_space(s->models().models_dir()));
             o["offline"] = st.offline;
@@ -3795,6 +3812,8 @@ namespace gulliver
             o["profiles"] = list;
             if (signed_in) o["principal"] = s->db().principal_admin();
             o["setup"] = setup_needed(*s);
+            // TEMPORAIRE : la connexion suspendue, dès que le premier compte existe.
+            o["open"] = login_suspended && !o["setup"].as_bool(false);
             // Le premier compte d'une base d'avant les adresses : l'administrateur a un mot de passe à redonner.
             o["setup_password"] = admin_has_password;
             o["mail"] = mail_ready(*s);
@@ -3908,6 +3927,18 @@ namespace gulliver
         srv.Post("/gulliver/v1/login", [s](const httplib::Request& req, httplib::Response& res) {
             json body;
             if (!parse_body(req, res, body)) return;
+            // TEMPORAIRE (login_suspended) : la session de l'administrateur principal, sans rien demander.
+            if (login_suspended && body["open"].as_bool(false) && !setup_needed(*s))
+            {
+                profile p;
+                if (s->db().find_profile(principal_admin(*s), p))
+                {
+                    log_info(std::string("accounts: login suspended, a session is opened for the administrator")
+                        + (is_remote(req) ? " through the gateway" : ""));
+                    send_json(res, 200, open_session(*s, p));
+                    return;
+                }
+            }
             const std::string email = email_of(body);
             const std::string password = body.contains("password") ? body["password"].as_string() : std::string();
             profile p;

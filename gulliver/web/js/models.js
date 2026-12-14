@@ -17,11 +17,6 @@ import { formatDecimal } from './dom.js';
 import { dialog } from './dialogs.js';
 import { portraits, box, text, schema } from './service.js';
 
-// Les mesures du portage sur MacBook Air M2 (journal du fork) : le modèle de 4B, 2,5 Go de poids, écrit 21,5
-// tokens/s sur le GPU et 18,5 sur le processeur.  La vitesse d'écriture suit à peu près la taille des poids, que
-// chaque token relit en entier.
-const measured = { bytes: 2497281472, gpu: 21.5, cpu: 18.5 };
-
 const specialties = {
   general: ['Général', 'questions, rédaction, analyse, traduction'],
   code: ['Code', 'programmation, revue, débogage, tests'],
@@ -57,48 +52,14 @@ function tokens(n) {
 }
 
 // Un mélange d'experts (MoE).
-function isMoe(m) {
-  return /-a\d+b\b/i.test(m.id) || /moe/i.test(m.arch || '');
-}
-
 /*
-    Les poids que prennent les noyaux Metal (cpu_runtime_metal.cpp) : Q4_K et Q6_K, et aussi Q5_K, Q8_0 et Q5_0 pour
-    Qwen 3.5, LFM2 et les mélanges d'experts (depuis Gulliver 4.7.0 et 4.21.0 du fork) ; les experts de Gemma 4
-    (26B-A4B) restent sur le processeur.
+    Ce que le Mac peut attendre d'un modèle, calculé par le service (host/model_assess.cpp, depuis Gulliver 9.5.0) et
+    rendu avec la liste des modèles : le GPU, la vitesse d'écriture estimée d'après les mesures du M2 (measured), et un
+    avis.  Une entrée sans avis (un service plus ancien) est « à voir ».
 */
-function onGpu(m, moe) {
-  if (moe && m.arch === 'gemma4') return false;
-  const wide = moe || /^(qwen35|lfm2)/.test(m.arch || '');
-  return (wide ? /^(Q4_K|Q5_K|Q6_K|Q5_0|Q8_0)/i : /^Q[46]_K/i).test(m.quantization || '');
-}
-
-/*
-    Ce que le Mac peut attendre d'un modèle : le GPU (onGpu(), que le contrôle du chargement confirme), la vitesse
-    d'écriture estimée d'après les mesures du M2 (pas pour un mélange d'experts, qui ne relit qu'une part de ses poids),
-    et un avis.
-*/
-export function assess(m, status) {
-  const ram = (status && status.host && status.host.memory && status.host.memory.total) || 0;
-  const bytes = m.total_size || m.size || 0;
-  const moe = isMoe(m);
-  const gpu = onGpu(m, moe);
-  const speed = moe || !m.size ? null : (gpu ? measured.gpu : measured.cpu) * measured.bytes / m.size;
-  let level = 'conseille', reason = 'tient largement dans la mémoire et écrit vite sur ce Mac';
-  if (!ram) {
-    level = 'inconnu';
-    reason = 'mémoire du Mac inconnue';
-  } else if (bytes > ram * 0.5) {
-    level = 'deconseille';
-    reason = 'occupe plus de la moitié de la mémoire du Mac (' + gb(ram) + ')';
-  } else if (moe && !gpu) {
-    level = 'possible';
-    reason = 'mélange d’experts dont les experts tournent sur le processeur seulement, sans le GPU';
-  } else if (bytes > ram * 0.25 || (speed && speed < 10)) {
-    level = 'possible';
-    reason = speed && speed < 10 ? 'plus lent : environ ' + Math.round(speed) + ' tokens/s attendus'
-      : 'prend une bonne part de la mémoire du Mac';
-  }
-  return { ram, bytes, moe, gpu, speed, level, reason };
+export function assess(m) {
+  return m.assessment || { ram: 0, bytes: m.total_size || m.size || 0, moe: false, gpu: false, speed: null,
+    level: 'inconnu', reason: 'avis du service indisponible', measured: null };
 }
 
 // Les états d'un téléchargement en cours (models.cpp).
@@ -162,8 +123,8 @@ function sizeImage(params) {
     La fiche d'un modèle, faite de ce que le catalogue en dit et de ce que la mesure du Mac permet d'attendre.
     Les chiffres viennent du catalogue (taille, paramètres, contexte, quantification) et des mesures du M2.
 */
-export function modelSheet(m, status) {
-  const a = assess(m, status);
+export function modelSheet(m) {
+  const a = assess(m);
   const keys = specialtyKeys(m);
   const names = keys.map((k) => specialties[k][0]);
   const vision = keys.includes('image'), reasoning = !!m.reasoning;
@@ -198,7 +159,7 @@ export function modelSheet(m, status) {
         'près en clés 8 bits. '
         : a.gpu ? 'Poids pris par le GPU sans copie, si le contrôle du chargement (logits à 1 % près du processeur, ' +
           '5 % en clés 8 bits) le confirme. ' : 'Format hors des noyaux Metal : processeur. ') +
-    (a.speed ? 'Vitesse estimée : ' + decimal(measured[a.gpu ? 'gpu' : 'cpu']) + ' tokens/s mesurés pour ' + gb(measured.bytes) +
+    (a.speed && a.measured ? 'Vitesse estimée : ' + decimal(a.measured[a.gpu ? 'gpu' : 'cpu']) + ' tokens/s mesurés pour ' + gb(a.measured.bytes) +
       ' de poids sur le M2, à l’échelle de la taille des poids (chaque token les relit tous) : environ ' + decimal(a.speed) +
       ' tokens/s. ' : '') +
     'Licence ' + (m.license || '?') + ', éditeur ' + (m.publisher || '?') + '.';
@@ -284,7 +245,7 @@ function sheetCard(h, sheet, head, extra) {
 
 // La fenêtre « ? » du modèle choisi, ouverte depuis le bas de la page.
 export function modelSheetDialog(m, env) {
-  const sheet = modelSheet(m, env.status());
+  const sheet = modelSheet(m);
   return env.dialog((box, close) => {
     box.append(h2(env.h, m.name), env.h('p', { class: 'svc-effect' }, sheet.effect + ' · ' +
       levelLabels[sheet.assessment.level] + ' sur ce Mac'), sheetElement(env.h, sheet),
@@ -561,7 +522,7 @@ export function modelsTab(body, env) {
   }
 
   function row(m, active) {
-    const sheet = modelSheet(m, env.status());
+    const sheet = modelSheet(m);
     const a = sheet.assessment;
     const dl = (data.downloads || []).find((d) => d.id === m.id);
     const badge = h('span', { class: 'mdl-badge ' + a.level, title: a.reason }, levelLabels[a.level]);
@@ -640,8 +601,8 @@ export function modelsTab(body, env) {
     const activeId = data.active && data.active.general;
     const models = (data.models || []).slice();
     const order = { conseille: 0, possible: 1, inconnu: 2, deconseille: 3 };
-    models.sort((x, y) => (y.installed - x.installed) || (order[assess(x, env.status()).level] -
-      order[assess(y, env.status()).level]) || ((x.total_size || x.size) - (y.total_size || y.size)));
+    models.sort((x, y) => (y.installed - x.installed) || (order[assess(x).level] -
+      order[assess(y).level]) || ((x.total_size || x.size) - (y.total_size || y.size)));
     const current = models.find((m) => m.id === activeId);
     offlineNow = !!data.offline;
     // Deux sources : le Mac (la liste, la réserve et les réponses gardées, sans réseau), ou Internet (le catalogue

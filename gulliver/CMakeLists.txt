@@ -10,7 +10,7 @@
 
 cmake_minimum_required(VERSION 3.26)
 # Swift (7.39.0) remplace l'Objective-C++ fichier par fichier ; CMake le compile avec Ninja.
-project(gulliver VERSION 9.3.2 LANGUAGES C CXX OBJCXX Swift)
+project(gulliver VERSION 9.5.0 LANGUAGES C CXX OBJCXX Swift)
 set(CMAKE_Swift_LANGUAGE_VERSION 6)
 
 # La version est écrite à quatre endroits qui doivent concorder : project() ci-dessus, les numéros et
@@ -213,7 +213,7 @@ if (GULLIVER_PROGRAMS)
    add_executable(gulliver-service host/pseudalis.cpp host/main.cpp host/service.cpp host/server.cpp host/settings.cpp host/store.cpp
       host/models.cpp host/approval_key.cpp host/engine_host.cpp host/http_fetch.cpp host/crypto.cpp host/accounts.cpp host/mailer.cpp
       host/certificates.cpp host/web_access.cpp host/hub.cpp host/carnet.cpp host/relay.cpp host/pseudonyms.cpp
-      host/rag_engine.cpp host/doc_extract.cpp host/doc_extract_pdf.cpp host/pdf_render.cpp host/highlight.cpp host/markdown.cpp host/content_guard.cpp host/text_search.cpp host/spotlight.cpp host/titles.cpp host/summary.cpp host/prompt.cpp host/memory.cpp host/tls_gate.cpp
+      host/rag_engine.cpp host/doc_extract.cpp host/doc_extract_pdf.cpp host/pdf_render.cpp host/highlight.cpp host/markdown.cpp host/content_guard.cpp host/text_search.cpp host/spotlight.cpp host/titles.cpp host/summary.cpp host/prompt.cpp host/model_assess.cpp host/memory.cpp host/tls_gate.cpp
       host/tls_client.cpp host/thermal.cpp)
    target_include_directories(gulliver-service PRIVATE ${CMAKE_BINARY_DIR}/generated)
    # Le carnet du portage lit les documents du dépôt où le service est construit (host/carnet.h).
@@ -522,6 +522,10 @@ if (GULLIVER_TESTS AND GULLIVER_PROGRAMS)
    target_compile_options(test_surveillant PRIVATE ${GULLIVER_WARNINGS})
    gulliver_output_dir(test_surveillant ${CMAKE_BINARY_DIR}/tests)
    # La description de l'interface (web/openapi.json, écrite à la main depuis 7.16.0) contre les routes du service.
+   add_executable(test_model_assess tests/test_model_assess.cpp host/model_assess.cpp)
+   target_link_libraries(test_model_assess PRIVATE gulliver_common)
+   target_compile_options(test_model_assess PRIVATE ${GULLIVER_WARNINGS})
+   gulliver_output_dir(test_model_assess ${CMAKE_BINARY_DIR}/tests)
    add_executable(test_openapi tests/test_openapi.cpp)
    target_compile_options(test_openapi PRIVATE ${GULLIVER_WARNINGS})
    gulliver_output_dir(test_openapi ${CMAKE_BINARY_DIR}/tests)
