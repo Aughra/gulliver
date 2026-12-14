@@ -6,8 +6,11 @@
 
 - **2026-12-14 : morceau 12 en partie (9.5.0) : l'avis sur les modèles calculé par le service**
   (`host/model_assess.cpp`, `assessment` de `/gulliver/v1/models`, identique à la page sur 40 824 cas).
-  Restent du morceau 12 : les capacités et les outils proposés (`status.js`). Morceaux 10 et 11 marqués
-  « à revoir » (raisons dans `logs/nuit-2026-12-14.md`). Suite de la nuit : morceau 12 (capacités), puis 13.
+  Morceau 12 fini (les capacités restent dans la page : rien à calculer). Morceaux 10 et 11 marqués « à
+  revoir » (raisons dans `logs/nuit-2026-12-14.md`). **Prochain : morceau 13**, plan écrit et relu dans
+  `logs/plan-web-service.md` ; deux points à voir avec l'humain avant le code : la forme des adresses identique
+  à `new URL()` (pas d'analyseur WHATWG sous macOS) et la règle qui touchera tous les clients de `/web/fetch`.
+  Service réel en 9.5.0 depuis le 14 décembre à 21 h 41 (agent launchd réenregistré).
 - **2026-12-14 : connexion suspendue partout (9.4.0, TEMPORAIRE).** Demande de l'humain (« enlever : on le
   remettera plus tard », choix « la connexion, partout »). Interrupteur `login_suspended` dans
   `host/server.cpp` ; la page ouvre la session de l'administrateur principal par `/login` `{open: true}`.
