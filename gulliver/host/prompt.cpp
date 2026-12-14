@@ -939,11 +939,22 @@ namespace gulliver
                 out.messages = list;
                 out.tokens = tokens;
                 out.context = context;
+                out.fits = true;
+                return out;
+            }
+            // Un simple sondage : la liste ne tient pas, l'appelant décide de la suite (une compression qu'un
+            // autre onglet a lancée, par exemple) et rappelle sans le drapeau.
+            if (request.probe)
+            {
+                out.messages = list;
+                out.tokens = tokens;
+                out.context = context;
                 return out;
             }
             // L'échelle tokens par caractère, déduite de la liste pesée et du compte du moteur.
             const prompt_weight whole = weigh(list, &images, request.measured);
             const double scale = token_scale(whole, tokens);
+            out.scale = scale;
             // Ce que prennent le message système et les outils, qui restent : mesuré s'il répond, estimé sinon.
             json head = json::array();
             if (!list.elements().empty()) head.elements().push_back(list[0]);

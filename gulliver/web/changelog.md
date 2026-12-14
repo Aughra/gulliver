@@ -2,6 +2,21 @@
 
 Gulliver, le service de chat local pour macOS sur puce Apple, dérivé d'Albireo Community Edition (Cydral Technology) et maintenu par papy cyber. Les numéros suivent la gestion sémantique des versions : majeur pour une rupture, mineur pour une fonction nouvelle, correctif pour une correction. Les versions sont présentées de la plus récente à la plus ancienne. (Les sections antérieures à la 6.0.0 nomment le service « Albireo », son nom avant le renommage.)
 
+## 9.3.2
+
+### Interne
+
+- **L'ajustement du prompt passe par le service.** La route `POST /gulliver/v1/profile/prompt` construit la
+  liste des messages d'une discussion, la fait compter par le moteur et raccourcit les textes les plus anciens
+  jusqu'à ce qu'elle tienne ; la page l'appelle à la place de son propre calcul. Un premier appel de sondage
+  rend la liste telle quelle quand elle tient, sans autre travail. La compression des échanges, le déplacement
+  du début de la discussion et la réindexation des documents restent dans la page, qui rappelle la route avec
+  les coupes rendues. Le compte de tokens de `/gulliver/v1/count` est partagé avec la nouvelle route.
+- Tests : contrôles du sondage dans `test_prompt`, de la route dans `test_comptes` (session, corps refusé,
+  liste rendue), et un scénario du banc de la page avec un vrai modèle (liste qui tient, liste trop grande).
+
+---
+
 ## 9.3.1
 
 ### Interne

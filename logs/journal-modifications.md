@@ -1,3 +1,10 @@
+## 2026-12-14 — Brancher l'ajustement du prompt : route du service et appel par la page
+
+- **Quoi** : route `POST /gulliver/v1/profile/prompt` (corps : modèle, discussion, message système, images, coupes, outils, `probe` ; réponse : liste ajustée, tokens, contexte, coupes, `trimmed`, `overflow`, `next_start`, `fits`, `scale`). Le compte de tokens de `/count` devient `count_tokens`, partagé. `fit_context` gagne `probe`, `fits` et `scale`. `fitContext` de la page appelle la route : sondage d'abord, puis ajustement complet ; compression, déplacement du début et réindexation restent dans la page. `shortenOldest` est retiré de la page.
+- **Fichiers** : `gulliver/host/server.cpp`, `gulliver/host/prompt.h`, `gulliver/host/prompt.cpp`, `gulliver/web/js/generation.js`, `gulliver/web/js/api.js`, `gulliver/web/js/context.js`, `gulliver/web/openapi.json`, `gulliver/tests/test_prompt.cpp`, `gulliver/tests/test_comptes.cpp`, `gulliver/tools/page_test/scenarios/regress.json`, version 9.3.2 et documents (`changelog`, manuel, inventaire, différences, reprise).
+- **Pourquoi** : poursuivre le morceau 9 de l'inventaire (calcul du prompt par le service), sans déplacer les effets qui modifient une discussion (chemin A du plan).
+- **Étapes** : `test_prompt` et `test_openapi` passent ; `node --test cloudflare/test/` ; `test_comptes` : les trois contrôles de la route passent, six contrôles de recherche de documents échouent encore (ils ne font pas partie du test complet, non rattachés à ce changement mais **non vérifiés sur l'état d'avant**) ; test complet : 0 échec, 140 PASS ; banc de la page : lint ok, 69 scénarios ok avec Qwen3-VL 2B. **Non vérifié** : la compression par `next_start` dans une vraie discussion, et le coût du transport d'une longue discussion (images comprises) à chaque étape.
+
 ## 2026-12-13 — Préparer l'ajustement du prompt au service
 
 - **Quoi** : ajouter `fit_context`, qui construit et ajuste la liste des messages en douze essais au

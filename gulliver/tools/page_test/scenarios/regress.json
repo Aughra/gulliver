@@ -44,6 +44,17 @@
   "expect": true
  },
  {
+  "name": "the service fits a prompt to the model context",
+  "eval": "const model='gulliver-'+(await import('/js/status.js')).chatRole((await import('/js/state.js')).state.current); const call=async(q)=>{const r=await fetch('/gulliver/v1/profile/prompt',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(q)}); return r.json();}; const msgs=(n)=>[1,2,3].map((i)=>({id:'q'+i,role:'user',content:('mot'+i+' ').repeat(n)})); const small=await call({model,system:'Consigne.',reserve:100,conversation:{messages:[{id:'q1',role:'user',content:'Bonjour'}]}}); const big=await call({model,system:'Consigne.',reserve:100,conversation:{messages:msgs(400000)}}); const huge=await call({model,system:'Consigne.',reserve:100,conversation:{messages:msgs(400000).slice(0,1)}}); return [small.context>0, small.fits===true, small.tokens>0, big.fits===false || big.trimmed===true || big.next_start>0, huge.trimmed===true || huge.overflow===true]",
+  "expect": [
+   true,
+   true,
+   true,
+   true,
+   true
+  ]
+ },
+ {
   "name": "question 2",
   "eval": "T.ask(\"Et celle de l'Italie ? Un seul mot.\"); return true"
  },

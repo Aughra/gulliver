@@ -979,6 +979,7 @@ int main(int argc, char** argv)
         check(wide.context == 100000 && wide.tokens > 0, "and the context and tokens of the counter");
         check(!wide.trimmed && !wide.overflow && wide.next_start == -1, "and nothing was trimmed nor overflowed");
         check(wide.cuts.texts.empty() && wide.cuts.summary == -1 && wide.cuts.steps == 0, "and no cut was applied");
+        check(wide.fits && wide.scale == 0, "and it says it fits, with no scale to estimate");
 
         // Le compteur ne répond pas : la liste part telle quelle, le contexte à 0, comme la page.
         const fit_result mute = fit_context(req, [](const json&) { return json::object(); });
@@ -989,6 +990,23 @@ int main(int argc, char** argv)
         const fit_result moved = fit_context(req, counter_of(60));
         check(moved.next_start == 2, "a later start that would fit is reported");
         check(!moved.overflow && moved.cuts.texts.empty(), "and nothing is compacted nor cut by fit_context itself");
+        check(!moved.fits && moved.scale > 0, "and it says the list does not fit, with the scale the caller compacts by");
+
+        // Un sondage : un seul compte, la liste telle quelle, et rien n'est décidé.
+        int probed = 0;
+        fit_request probe = req;
+        probe.probe = true;
+        const fit_result sounded = fit_context(probe, [&probed](const json& list) {
+            ++probed;
+            json r = json::object();
+            r["tokens"] = static_cast<double>(js_json_length(list) / 4);
+            r["context"] = 60.0;
+            return r;
+        });
+        check(probed == 1 && !sounded.fits && sounded.messages.size() == 4, "a probe makes one count and returns the whole list");
+        check(sounded.next_start == -1 && !sounded.trimmed && !sounded.overflow && sounded.cuts.texts.empty(),
+            "and decides nothing");
+        check(fit_context(probe, counter_of(100000)).fits, "a probe on a list that fits says so");
 
         // Une seule question : aucun début ne peut partir, les textes sont raccourcis.
         fit_request alone;

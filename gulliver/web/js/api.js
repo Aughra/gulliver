@@ -151,6 +151,11 @@ export function usage() {
   return getJSON('/gulliver/v1/usage');
 }
 
+// Le prompt d'une discussion ajusté au contexte de son modèle par le service (host/prompt.h : fit_context).
+export function fitPrompt(body, signal) {
+  return postJSON('/gulliver/v1/profile/prompt', body, signal);
+}
+
 // Nombre de tokens d'une liste de messages pour le modèle d'un rôle, et son contexte.
 export function count(model, messages, tools) {
   const body = { model, messages };

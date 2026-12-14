@@ -4,13 +4,17 @@
 
 ## État actuel
 
-- **2026-12-13 : l'ajustement du prompt se prépare côté service (9.3.1).** `fit_context` et ses tests
-  sont ajoutés dans `host/prompt.cpp` et `tests/test_prompt.cpp` : compteur fourni par l'appelant,
-  douze essais au plus, coupes reprises, début de discussion à déplacer ou dépassement signalé.
-  `test_prompt` se construit et passe. Les conversions JSON des coupes, images et mesures sont prêtes
-  pour la route. **Ce n'est pas encore branché** : prochaine étape, créer `/gulliver/v1/profile/prompt`,
-  documenter son contrat dans OpenAPI, puis faire appeler la route par `fitContext` en gardant dans la
-  page ses effets sur la conversation. Le test complet reste à lancer après l'intégration.
+- **2026-12-14 : l'ajustement du prompt est branché (9.3.2).** Route `POST /gulliver/v1/profile/prompt`
+  (décrite dans OpenAPI, classée par le test de la passerelle) ; `fitContext` de la page l'appelle : un
+  sondage (`probe`), puis l'ajustement complet ; la compression, le déplacement du début et la
+  réindexation restent dans la page (chemin A). `shortenOldest` est parti de la page. **Vérifié** :
+  `test_prompt`, `test_openapi`, test complet (0 échec), banc de la page (69 scénarios, vrai modèle, dont un
+  qui appelle la route sur une liste qui tient et sur des listes trop grandes). **Non vérifié** : une vraie
+  discussion qui déclenche la compression par `next_start` ; le coût du transport de la discussion entière à
+  chaque étape (si trop lourd, prendre la discussion par son id) ; `test_comptes` à la main garde six
+  échecs de recherche de documents, à comparer à l'état d'avant. **Le service réel tourne encore l'ancienne
+  version** : redémarrage à demander à l'humain. Suite : relever le compte de tokens d'une longue discussion
+  avant/après (mesure en service réel du plan).
 - **2026-12-10 : la recherche dans les documents cherche désormais par le sens, avec le tri fin (9.3.0).**
   Travail en cours. **Qui a demandé quoi** : les quatre points (charger un corpus réel, activer
   `rag_rerank`, un cross-encoder, Qwen3-Embedding-4B) sont **un conseil de l'agent**, réponse à sa

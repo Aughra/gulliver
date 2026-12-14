@@ -11,8 +11,8 @@ import * as tools from './tools.js';
 import * as web from './web.js';
 import { cancelWarmup, compactLater, errorText, nameConversation, needsTitle, warmBeginning } from './background.js';
 import { generationOf, generations, prepareQuestion, searchDocumentsOf, unread } from './composer.js';
-import { answerReserve, apiMessages, compact, documentsOf, keptShare, measureImages, requestMedia, systemPrompt,
-  tokenEstimate } from './context.js';
+import { answerReserve, apiMessages, compact, documentsOf, imageTokenCache, keptShare, measureImages, requestMedia,
+  systemPrompt } from './context.js';
 import { deleted, persist } from './conversations.js';
 import { toast } from './dom.js';
 import { contextImages } from './files.js';
@@ -134,32 +134,37 @@ export function keptTokens(fixed, room) {
   return fixed + keptShare * Math.max(0, room - fixed);
 }
 
+// Des coupes vides, telles que la route de l'ajustement les rend (host/prompt.h : cuts_to_json).
+export function emptyCuts() {
+  return { texts: {}, results: {}, no_reasoning: [], summary: -1, steps: 0 };
+}
+
 /*
-    Ajuste la conversation au contexte du modèle.  Quand elle ne tient plus, les échanges les plus
-    anciens partent d'un seul coup, jusqu'à ce qu'ils prennent keptShare de la place que leur
-    laissent le message système et les outils, et le point où elle commence désormais reste avec la
-    conversation : les questions suivantes partent de ce même point, pour que le moteur réutilise
-    ce qu'il a déjà lu, et la coupe suivante ne vient qu'après plusieurs questions.  Les échanges
-    qui partent sont compressés dans le résumé de la discussion, que le modèle reçoit avec la
-    première question qui reste (compact) ; les échanges partent sans lui quand le modèle ne peut
-    pas l'écrire.  Quand la dernière question seule ne tient pas, les textes les plus anciens
-    perdent leur début, à la fin d'une phrase, puis les étapes les plus anciennes de la réponse en
-    cours d'écriture partent (shortenOldest).  Le message système et la dernière question restent
-    toujours.  onCompact signale le démarrage d'une compression, et model nomme le modèle pour
+    Ajuste la conversation au contexte du modèle.  Le calcul (construire la liste, la faire compter, raccourcir les
+    textes les plus anciens jusqu'à ce qu'elle tienne) est celui du service, la route /gulliver/v1/profile/prompt ;
+    ce qui touche à la discussion reste ici.  Quand la conversation ne tient plus, les échanges les plus anciens partent
+    d'un seul coup, jusqu'à ce qu'ils prennent keptShare de la place que leur laissent le message système et les
+    outils, et le point où elle commence désormais reste avec la conversation : les questions suivantes partent de ce
+    même point, pour que le moteur réutilise ce qu'il a déjà lu, et la coupe suivante ne vient qu'après plusieurs
+    questions.  Les échanges qui partent sont compressés dans le résumé de la discussion, que le modèle reçoit avec la
+    première question qui reste (compact) ; les échanges partent sans lui quand le modèle ne peut pas l'écrire.  Quand
+    la dernière question seule ne tient pas, le service raccourcit les textes les plus anciens, à la fin d'une phrase,
+    puis omet les étapes les plus anciennes de la réponse en cours d'écriture.  Le message système et la dernière
+    question restent toujours.  onCompact signale le démarrage d'une compression, et model nomme le modèle pour
     lequel les tokens sont comptés.  Renvoie {messages, trimmed, compacted, context, tokens}.
 
-    La réponse de l'agent s'ajuste à son contexte avant chacune de ses étapes, avec les coupes de
-    ses étapes précédentes (kept, qu'une compression vide), pour que le début du prompt reste d'une
-    étape à la suivante ; une fois ses étapes coupées, un quart de la place des échanges est libéré
-    au-delà du nécessaire, pour que les étapes suivantes tiennent sans nouvelle coupe.
+    turn est la réponse en cours d'écriture, dont la dernière étape est celle qu'on demande, et system le message
+    système, media les images (requestMedia).  La réponse de l'agent s'ajuste à son contexte avant chacune de ses
+    étapes, avec les coupes de ses étapes précédentes (kept, qu'une compression vide), pour que le début du prompt reste
+    d'une étape à la suivante ; une fois ses étapes coupées, un quart de la place des échanges est libéré au-delà du
+    nécessaire, pour que les étapes suivantes tiennent sans nouvelle coupe.
 
-    Une compression que l'arrière-plan a lancée après une réponse précédente (compactLater) n'est
-    attendue que quand la conversation ne tient pas sans elle, et une compression terminée pendant
-    l'écriture de la réponse (generations) s'applique alors ; un résumé en cours de réécriture après
-    une suppression (rewriteSummary) est attendu dans tous les cas.  signal met fin à ces attentes
-    aussi.
+    Une compression que l'arrière-plan a lancée après une réponse précédente (compactLater) n'est attendue que quand la
+    conversation ne tient pas sans elle, et une compression terminée pendant l'écriture de la réponse (generations)
+    s'applique alors ; un résumé en cours de réécriture après une suppression (rewriteSummary) est attendu dans tous les
+    cas.  signal met fin à ces attentes aussi.
 */
-async function fitContext(c, build, toolDefs, reserve, signal, onCompact, model, kept) {
+async function fitContext(c, turn, system, media, toolDefs, reserve, signal, onCompact, model, kept) {
   let trimmed = false;
   let compacted = false;
   const waited = new Set();
@@ -170,31 +175,49 @@ async function fitContext(c, build, toolDefs, reserve, signal, onCompact, model,
   };
   const first = compactions.get(c.id);
   if (first && first.always) await wait(first);
-  const cuts = kept || { summary: null, texts: new Map(), steps: 0 };
+  const cuts = kept || emptyCuts();
   // Une compression déplace le début de la conversation, et les textes sont de nouveau mesurés en entier.
-  const restart = () => {
-    cuts.summary = null;
-    cuts.texts.clear();
-    cuts.steps = 0;
-  };
+  const restart = () => Object.assign(cuts, emptyCuts());
   // Les étapes de la réponse en cours d'écriture que contient la requête, le dernier message de c contenant celle qui
   // est demandée.
   const answer = c.messages[c.messages.length - 1];
   let spare = answer && answer.role === 'assistant' && (answer.steps || []).length > 1 ? 0.25 : 0;
   const counted = model || 'gulliver-' + chatRole(c);
+  // Les images lues par le modèle, par leur URL de données ; une image que ce navigateur ne contient pas est absente.
+  const urls = {};
+  for (const [id, url] of media.urls || []) if (url) urls[id] = url;
+  const ask = (probe) => {
+    const measured = imageTokenCache.get(counted);
+    return api.fitPrompt({
+      model: counted,
+      conversation: {
+        messages: c.messages.slice(0, -1).concat([Object.assign({}, turn, { steps: turn.steps.slice(0, -1) })]),
+        contextStart: c.contextStart || 0,
+        summary: c.summary || undefined
+      },
+      system,
+      media: { read: media.read, urls },
+      measured: measured ? Object.fromEntries(measured) : {},
+      reserve,
+      cuts,
+      spare,
+      tools: toolDefs || undefined,
+      probe
+    }, signal);
+  };
+  // Les images que le service n'a pas encore mesurées pour ce modèle, une fois : mesurées sur la liste telle que le
+  // modèle la reçoit, avant le premier compte.
+  if (media.read && contextImages(c)) {
+    await measureImages(counted, apiMessages(Object.assign({}, c, {
+      messages: c.messages.slice(0, -1).concat([Object.assign({}, turn, { steps: turn.steps.slice(0, -1) })])
+    }), system, null, media));
+  }
+  let last = null;
   for (let attempt = 0; attempt < 12; ++attempt) {
-    const list = build(cuts);
-    // Les images que le service n'a pas encore mesurées pour ce modèle, une fois.
-    if (!attempt) await measureImages(counted, list);
-    let r;
-    try {
-      r = await api.count(counted, list, toolDefs);
-    } catch (e) {
-      return { messages: list, trimmed, compacted, context: 0 };
-    }
-    if (!r || typeof r.tokens !== 'number' || !r.context) return { messages: list, trimmed, compacted, context: 0 };
-    const room = r.context - Math.min(reserve, Math.floor(r.context / 2));
-    if (r.tokens <= room) return { messages: list, trimmed, compacted, context: r.context, tokens: r.tokens };
+    let r = await ask(true);
+    last = r.messages;
+    if (!r.context) return { messages: r.messages, trimmed, compacted, context: 0 };
+    if (r.fits) return { messages: r.messages, trimmed, compacted, context: r.context, tokens: r.tokens };
     // La conversation ne tient pas : la compression terminée ou en cours déplace son début, et elle est mesurée de
     // nouveau.
     const g = generations.get(c.id);
@@ -212,19 +235,23 @@ async function fitContext(c, build, toolDefs, reserve, signal, onCompact, model,
       await wait(job);
       continue;
     }
-    // Les tokens d'une liste de messages : ses images par leurs tokens, ses textes d'après leurs caractères mis à
-    // l'échelle de la mesure.  Le message système et les outils sont mesurés à part, puisqu'ils restent.
-    const estimate = tokenEstimate(list, r.tokens, counted);
-    const scale = estimate.scale;
-    const base = await api.count(counted, list.slice(0, 1), toolDefs).catch(() => null);
+    // Le service raccourcit les textes les plus anciens, ou dit où la conversation devrait commencer.
+    r = await ask(false);
+    last = r.messages;
     if (signal && signal.aborted) throw new DOMException('The answer was stopped.', 'AbortError');
-    const fixed = base && typeof base.tokens === 'number' ? base.tokens : estimate.of(list.slice(0, 1));
-    const next = nextStart(c, () => build(cuts), estimate.of, keptTokens(fixed, room));
-    if (next > (c.contextStart || 0)) {
+    if (!r.context) return { messages: r.messages, trimmed, compacted, context: 0 };
+    Object.assign(cuts, r.cuts);
+    if (r.trimmed) {
+      trimmed = true;
+      spare = 0;
+    }
+    if (r.next_start > (c.contextStart || 0)) {
+      const next = r.next_start;
+      const room = r.context - Math.min(reserve, Math.floor(r.context / 2));
       try {
         if (onCompact) onCompact();
         cancelWarmup(c.id);
-        applyCompaction(c, await compact(c, c.contextStart || 0, next, room, scale, signal));
+        applyCompaction(c, await compact(c, c.contextStart || 0, next, room, r.scale, signal));
         compacted = true;
       } catch (e) {
         if (e.name === 'AbortError') throw e;
@@ -235,93 +262,11 @@ async function fitContext(c, build, toolDefs, reserve, signal, onCompact, model,
       restart();
       continue;
     }
-    // Plus rien ne peut partir en entier : les textes les plus anciens perdent leur début, avec la place de réserve une
-    // fois.
-    const excess = Math.ceil((r.tokens - room + spare * Math.max(0, room - fixed)) / scale) + 200;
-    spare = 0;
-    if (!shortenOldest(c, cuts, excess)) {
-      return { messages: list, trimmed, compacted, context: r.context, tokens: r.tokens, overflow: true };
-    }
-    trimmed = true;
+    if (r.overflow) return { messages: r.messages, trimmed, compacted, context: r.context, tokens: r.tokens, overflow: true };
+    return { messages: r.messages, trimmed, compacted, context: r.context, tokens: r.tokens };
   }
-  return { messages: build(cuts), trimmed, compacted, context: 0 };
-}
-
-/*
-    Retire les caractères en trop des textes que reçoit le modèle, les plus anciens d'abord : le
-    résumé, les documents et les textes des questions précédentes avec les résultats des outils de
-    leurs réponses, puis le raisonnement et les résultats des outils des étapes de la réponse en
-    cours d'écriture, le dernier message de c, sauf ceux de sa dernière étape, puis les documents
-    et le texte de la question à laquelle elle répond, et les résultats de la dernière étape de la
-    réponse en dernier.  cuts contient les caractères que chacun d'eux garde : un texte garde sa fin
-    et un résultat son début, 200 caractères au moins, et le raisonnement d'une étape part en
-    entier.  Quand les textes d'avant la question n'ont plus rien à donner, les étapes les plus
-    anciennes de la réponse partent en entier, la dernière étape de la requête restant
-    (cuts.steps).  Renvoie false quand il ne reste rien à retirer.
-*/
-function shortenOldest(c, cuts, excess) {
-  const messages = c.messages.slice(c.contextStart || 0);
-  const lastUser = messages.map((m) => m.role).lastIndexOf('user');
-  const end = messages[messages.length - 1];
-  const answer = end && end.role === 'assistant' && messages.length - 1 > lastUser ? end : null;
-  // La requête contient les étapes de la réponse d'avant la dernière, qui est celle qui est demandée.
-  const latest = answer && answer.steps.length > 1 ? answer.steps[answer.steps.length - 2] : null;
-  const early = [];
-  const reasoning = [];
-  const results = [];
-  const question = [];
-  const last = [];
-  if (c.summary && c.summary.text && (c.contextStart || 0) > 0) early.push({ key: 'summary', text: c.summary.text });
-  messages.forEach((m, i) => {
-    if (m.role === 'user') {
-      const list = i === lastUser ? question : early;
-      for (const a of m.attachments || []) if (a.mode !== 'search') list.push({ key: a.id, text: a.text || '' });
-      list.push({ key: m.id, text: m.content || '' });
-      return;
-    }
-    for (const s of m.steps || []) {
-      if (m === answer && s.reasoning) reasoning.push({ key: s, text: s.reasoning, whole: true });
-      for (const tc of s.toolCalls || []) {
-        if (tc.result == null) continue;
-        const list = m !== answer ? early : s === latest ? last : results;
-        list.push({ key: tc, text: tc.result });
-      }
-    }
-  });
-  const keptOf = (key, text) => {
-    const kept = key === 'summary' ? cuts.summary : cuts.texts.get(key);
-    return kept == null ? text.length : kept;
-  };
-  const take = (list) => {
-    for (const x of list) {
-      if (excess <= 0) return;
-      const length = keptOf(x.key, x.text);
-      // Un texte garde 200 caractères au moins : les dernières phrases d'une question, le début d'un résultat.
-      const n = x.whole ? length : Math.min(excess, length - Math.min(length, 200));
-      if (n <= 0) continue;
-      if (x.key === 'summary') cuts.summary = length - n;
-      else cuts.texts.set(x.key, length - n);
-      excess -= n;
-    }
-  };
-  take(early);
-  take(reasoning);
-  take(results);
-  if (excess > 0 && answer) {
-    const steps = answer.steps.length - 1;
-    while (excess > 0 && cuts.steps < steps - 1) {
-      const s = answer.steps[cuts.steps];
-      let n = 60 + (s.content || '').length + (s.reasoning ? keptOf(s, s.reasoning) : 0);
-      for (const tc of s.toolCalls || []) {
-        if (tc.result != null) n += 80 + (tc.arguments || '').length + keptOf(tc, tc.result);
-      }
-      excess -= n;
-      cuts.steps += 1;
-    }
-  }
-  take(question);
-  take(last);
-  return excess <= 0;
+  // Douze essais sans tenir : la dernière liste, et le contexte à 0.
+  return { messages: last, trimmed, compacted, context: 0 };
 }
 
 /*
@@ -427,7 +372,7 @@ export async function runTurn(c, abort, turn) {
       toast(t('imagesNamed', { model: modelName(model) }), false, 9000);
     }
     // Les coupes des textes que partagent les étapes de la réponse (fitContext).
-    const cuts = { summary: null, texts: new Map(), steps: 0 };
+    const cuts = emptyCuts();
     /*
         Les appels qu'un modèle répète ne s'exécutent pas (tools.callGuard, repris de l'original, Albireo 1.0.15).  Une
         recherche au-delà du budget, un second appel refusé ou la dernière étape de l'agent arrêtent les outils : l'étape
@@ -445,11 +390,8 @@ export async function runTurn(c, abort, turn) {
       turn.steps.push(s);
       const stepTools = closing ? null : toolDefs;
       const system = closing ? systemPrompt(c, caps, null, set) : systemPrompt(c, caps, set);
-      // La conversation, avec les étapes de cette réponse déjà faites (celles de l'agent).
-      const build = (x) => apiMessages(Object.assign({}, c, {
-        messages: c.messages.slice(0, -1).concat([Object.assign({}, turn, { steps: turn.steps.slice(0, -1) })])
-      }), system, x, media);
-      const fitted = await fitContext(c, build, stepTools, answerReserve(caps, reasoning), signal, () => {
+      // La conversation, avec les étapes de cette réponse déjà faites (celles de l'agent), que fitContext envoie au service.
+      const fitted = await fitContext(c, turn, system, media, stepTools, answerReserve(caps, reasoning), signal, () => {
         turn.compacting = true;
         scheduleRender(c);
       }, 'gulliver-' + role, cuts);
@@ -464,9 +406,7 @@ export async function runTurn(c, abort, turn) {
         const asked = c.messages.filter((x) => x.role === 'user');
         if (asked.length) await prepareQuestion(c, asked[asked.length - 1], signal);
         // Les coupes de l'ajustement qui n'a pas tenu partent : les textes sont de nouveau mesurés en entier.
-        cuts.summary = null;
-        cuts.texts.clear();
-        cuts.steps = 0;
+        Object.assign(cuts, emptyCuts());
         turn.steps.pop();
         --step;
         continue;

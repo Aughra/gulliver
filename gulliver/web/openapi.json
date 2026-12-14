@@ -2,7 +2,7 @@
  "openapi": "3.0.3",
  "info": {
   "title": "Interface locale d'Gulliver Community Edition",
-  "version": "9.3.1",
+  "version": "9.3.2",
   "description": "L'interface du service Gulliver, servie sur https://localhost (port 8443 sauf changement dans l'onglet « Service » de l'application web) et, une fois l'accès réseau activé, en HTTP simple sur chaque adresse du Mac, à son port réseau (8444 par défaut). Les routes sous /v1 suivent l'interface d'OpenAI, pour que ses bibliothèques clientes fonctionnent avec base_url https://localhost:8443/v1 et n'importe quelle clé d'API. Les fonctions gulliver-general, gulliver-code et gulliver-security désignent les modèles activés pour chaque fonction, gulliver-background le modèle livré avec Gulliver, que l'application web utilise pour son travail en arrière-plan, et gulliver-embedding le modèle d'embedding de la recherche dans les documents.\n\nUne version personnelle pour macOS. Les données d'un profil demandent sa session (en-tête X-Gulliver-Session, ouverte par /gulliver/v1/login puis /gulliver/v1/login/code). Les actions qui changent le service (modèles, réglages, redémarrage, mesures, journal) sont libres depuis le Mac lui-même ; depuis le port réseau, elles demandent la session de l'administrateur (401 session_required, 403 admin_required) ; par la passerelle de Cloudflare, elles sont refusées. Les autres routes (discussion, état, catalogue) sont ouvertes.\n\nLes requêtes portent des corps JSON de 64 Mo et 524 288 valeurs au plus, avec leur longueur : un corps sans longueur est refusé avec 411, un plus long avec 413, un autre type avec 415. GET, HEAD, DELETE et OPTIONS ne prennent pas de corps (400). Tant que les corps JSON lus en même temps occupent les valeurs de leur budget, une route qui en lit un répond 503 avec le code busy et un Retry-After de 2 secondes. Une réponse en cours d'écriture dont le modèle n'a plus de mémoire pour ses clés et valeurs se termine par le code d'erreur out_of_memory.\n\nAvant toute route, le serveur refuse, en texte simple, un corps de plus de 8 Mo pendant que quatre corps de cette taille sont en cours de lecture (503, avec un en-tête Retry-After).",
   "license": {
    "name": "Boost Software License 1.0",
@@ -7159,6 +7159,233 @@
           "type": "string",
           "description": "Le texte brut du document ; le service le découpe."
          }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/gulliver/v1/profile/prompt": {
+   "post": {
+    "tags": [
+     "Profils"
+    ],
+    "summary": "Ajuste le prompt d'une discussion au contexte du modèle",
+    "description": "Construit la liste de messages de la discussion, la fait compter par le moteur (comme /gulliver/v1/count), et raccourcit les textes les plus anciens jusqu'à ce qu'elle tienne, au plus douze essais. La route ne fait que le calcul : écrire un résumé, déplacer le début de la discussion (next_start) et réindexer les documents restent à l'appelant, qui rappelle la route avec les coupes rendues. Avec probe, un seul compte : la liste telle quelle, et fits dit si elle tient.",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/ProfileHeader"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "model",
+         "conversation"
+        ],
+        "properties": {
+         "model": {
+          "type": "string",
+          "description": "Le modèle dont les tokens sont comptés (gulliver-<rôle>)"
+         },
+         "conversation": {
+          "type": "object",
+          "properties": {
+           "messages": {
+            "type": "array",
+            "items": {
+             "type": "object"
+            }
+           },
+           "contextStart": {
+            "type": "integer"
+           },
+           "summary": {
+            "type": "object"
+           }
+          }
+         },
+         "system": {
+          "type": "string",
+          "description": "Le message système, déjà calculé"
+         },
+         "media": {
+          "type": "object",
+          "properties": {
+           "read": {
+            "type": "boolean"
+           },
+           "placeholders": {
+            "type": "boolean"
+           },
+           "urls": {
+            "type": "object",
+            "additionalProperties": {
+             "type": "string"
+            }
+           }
+          }
+         },
+         "measured": {
+          "type": "object",
+          "additionalProperties": {
+           "type": "number"
+          },
+          "description": "Les tokens des images déjà mesurées, par identifiant"
+         },
+         "reserve": {
+          "type": "integer",
+          "description": "La place laissée à la réponse"
+         },
+         "cuts": {
+          "type": "object",
+          "properties": {
+           "texts": {
+            "type": "object",
+            "additionalProperties": {
+             "type": "number"
+            }
+           },
+           "results": {
+            "type": "object",
+            "additionalProperties": {
+             "type": "number"
+            }
+           },
+           "no_reasoning": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           },
+           "summary": {
+            "type": "number"
+           },
+           "steps": {
+            "type": "number"
+           }
+          }
+         },
+         "spare": {
+          "type": "number",
+          "description": "La part de place libérée en plus aux étapes de l'agent (0 ou 0,25)"
+         },
+         "tools": {
+          "type": "array",
+          "items": {
+           "$ref": "#/components/schemas/Tool"
+          }
+         },
+         "probe": {
+          "type": "boolean"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "La liste ajustée et ce qu'il a fallu couper",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "messages": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Message"
+           }
+          },
+          "tokens": {
+           "type": "number"
+          },
+          "context": {
+           "type": "integer",
+           "description": "0 quand le moteur n'a pas répondu"
+          },
+          "cuts": {
+           "type": "object",
+           "properties": {
+            "texts": {
+             "type": "object",
+             "additionalProperties": {
+              "type": "number"
+             }
+            },
+            "results": {
+             "type": "object",
+             "additionalProperties": {
+              "type": "number"
+             }
+            },
+            "no_reasoning": {
+             "type": "array",
+             "items": {
+              "type": "string"
+             }
+            },
+            "summary": {
+             "type": "number"
+            },
+            "steps": {
+             "type": "number"
+            }
+           }
+          },
+          "trimmed": {
+           "type": "boolean"
+          },
+          "overflow": {
+           "type": "boolean"
+          },
+          "next_start": {
+           "type": "integer",
+           "description": "Le début qu'il faudrait prendre ; -1 : rien à déplacer"
+          },
+          "fits": {
+           "type": "boolean"
+          },
+          "scale": {
+           "type": "number"
+          }
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "conversation ou model manquant",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Pas de session valable (code session_required)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "X-Gulliver-Profile nomme un autre profil que celui de la session (code profile_mismatch)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
         }
        }
       }

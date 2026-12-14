@@ -280,7 +280,8 @@ namespace gulliver
         std::map<std::string, long> measured;   // les tokens des images que le service a déjà mesurées
         long reserve = 0;                       // la place laissée à la réponse
         context_cuts kept;                      // les coupes des étapes précédentes, à reprendre
-        double spare = 0;                       // la part de place libérée en plus aux étapes de l'agent (0 ou 0,3)
+        double spare = 0;                       // la part de place libérée en plus aux étapes de l'agent (0 ou 0,25)
+        bool probe = false;                     // ne faire que le premier compte : rendre la main si la liste ne tient pas
     };
 
     struct fit_result
@@ -292,6 +293,8 @@ namespace gulliver
         bool trimmed = false;       // des textes ont été raccourcis
         bool overflow = false;      // plus rien à retirer, et la liste ne tient toujours pas
         long next_start = -1;       // le début que l'appelant devrait prendre ; -1 : rien à faire de ce côté
+        bool fits = false;          // la liste rendue tient dans la place des messages
+        double scale = 0;           // les tokens par caractère déduits du compte, quand il a fallu l'estimer ; 0 sinon
     };
 
     /*

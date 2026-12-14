@@ -76,6 +76,7 @@
 #include "titles.h"
 #include "memory.h"
 #include "text_search.h"
+#include "prompt.h"
 #include "pseudalis.h"
 #include "relay.h"
 #include "service.h"
@@ -1913,6 +1914,57 @@ namespace gulliver
             return true;
         }
 
+        /*
+            Les tokens de messages ou d'un texte pour un modèle, par le moteur ; la route /count et l'ajustement du
+            prompt s'en servent.  status vaut 200, 400 quand le moteur refuse le compte, et 404 quand le relais n'est
+            pas prêt (la réponse porte alors « reason »).
+        */
+        json count_tokens(service& svc, const json& body, int& status)
+        {
+            status = 200;
+            json q = json::object();
+            q["op"] = body["messages"].is_array() ? "count" : "tokenize";
+            if (body["model"].as_string() == relay_model_id)
+            {
+                /*
+                    Les tokens d'une discussion du relais tels que le modèle général du Mac les compte,
+                    ou environ quatre octets par token sans lui, dans le contexte du modèle extérieur.
+                */
+                const json r = svc.relay_status();
+                if (!r["ready"].as_bool(false))
+                {
+                    status = 404;
+                    return r;
+                }
+                q["model"] = svc.resolve_model("general");
+                if (body["messages"].is_array()) q["messages"] = body["messages"];
+                if (body["text"].is_string()) q["text"] = body["text"];
+                json counted = q["model"].as_string().empty() ? json() : svc.engine().query(q);
+                json out = json::object();
+                long long tokens = counted["tokens"].is_array() ? static_cast<long long>(counted["tokens"].size())
+                    : counted["tokens"].as_int(-1);
+                if (tokens < 0 || counted.contains("error"))
+                {
+                    const size_t bytes = body["messages"].is_array() ? body["messages"].dump().size()
+                        : body["text"].as_string().size();
+                    tokens = static_cast<long long>((bytes + 3) / 4);
+                }
+                out["tokens"] = tokens;
+                out["context"] = r["context"];
+                out["estimated"] = true;
+                return out;
+            }
+            q["model"] = svc.resolve_model(body["model"].as_string());
+            if (body["messages"].is_array()) q["messages"] = body["messages"];
+            if (body["tools"].is_array()) q["tools"] = body["tools"];
+            if (body["text"].is_string()) q["text"] = body["text"];
+            json r = svc.engine().query(q);
+            if (q["op"].as_string() == "tokenize" && r["tokens"].is_array())
+                r["tokens"] = static_cast<long long>(r["tokens"].size());
+            if (r.contains("error")) status = 400;
+            return r;
+        }
+
         // La réponse d'une route de l'accès au web (web_access.h) : son corps, ou son erreur avec son code.
         void send_web_reply(httplib::Response& res, const web_reply& r)
         {
@@ -2970,47 +3022,62 @@ namespace gulliver
         srv.Post("/gulliver/v1/count", [s](const httplib::Request& req, httplib::Response& res) {
             json body;
             if (!parse_body(req, res, body)) return;
-            json q = json::object();
-            q["op"] = body["messages"].is_array() ? "count" : "tokenize";
-            if (body["model"].as_string() == relay_model_id)
+            int status = 200;
+            const json r = count_tokens(*s, body, status);
+            if (status == 404)
+                send_error(res, 404, "invalid_request_error", r["reason"].as_string(), "relay_unavailable");
+            else
+                send_json(res, status, r);
+        });
+        /*
+            Le prompt d'une discussion ajusté au contexte du modèle (9.3.1, host/prompt.h : fit_context), à la place de
+            la page.  Corps {model, conversation: {messages, contextStart, summary}, system, media: {read, urls},
+            measured: {image: tokens}, reserve, cuts, spare, tools, probe} ; réponse {messages, tokens, context,
+            cuts, trimmed, overflow, next_start, fits, scale}.  Elle ne fait que le calcul : écrire un résumé,
+            déplacer le début de la discussion et réindexer restent à la page, qui rappelle la route avec les coupes
+            rendues.  Avec probe, un seul compte : la liste rendue, et fits dit si elle tient.
+        */
+        srv.Post("/gulliver/v1/profile/prompt", [s](const httplib::Request& req, httplib::Response& res) {
+            profile prof;
+            if (!resolve_profile(*s, req, res, prof)) return;
+            json body;
+            if (!parse_body(req, res, body)) return;
+            if (!body["conversation"].is_object() || !body["conversation"]["messages"].is_array()
+                || !body["model"].is_string() || body["model"].as_string().empty())
             {
-                /*
-                    Les tokens d'une discussion du relais tels que le modèle général du Mac les compte,
-                    ou environ quatre octets par token sans lui, dans le contexte du modèle extérieur.
-                */
-                const json r = s->relay_status();
-                if (!r["ready"].as_bool(false))
-                {
-                    send_error(res, 404, "invalid_request_error", r["reason"].as_string(), "relay_unavailable");
-                    return;
-                }
-                q["model"] = s->resolve_model("general");
-                if (body["messages"].is_array()) q["messages"] = body["messages"];
-                if (body["text"].is_string()) q["text"] = body["text"];
-                json counted = q["model"].as_string().empty() ? json() : s->engine().query(q);
-                json out = json::object();
-                long long tokens = counted["tokens"].is_array() ? static_cast<long long>(counted["tokens"].size())
-                    : counted["tokens"].as_int(-1);
-                if (tokens < 0 || counted.contains("error"))
-                {
-                    const size_t bytes = body["messages"].is_array() ? body["messages"].dump().size()
-                        : body["text"].as_string().size();
-                    tokens = static_cast<long long>((bytes + 3) / 4);
-                }
-                out["tokens"] = tokens;
-                out["context"] = r["context"];
-                out["estimated"] = true;
-                send_json(res, 200, out);
+                send_error(res, 400, "invalid_request_error", "conversation (with messages) and model are required");
                 return;
             }
-            q["model"] = s->resolve_model(body["model"].as_string());
-            if (body["messages"].is_array()) q["messages"] = body["messages"];
-            if (body["tools"].is_array()) q["tools"] = body["tools"];
-            if (body["text"].is_string()) q["text"] = body["text"];
-            json r = s->engine().query(q);
-            if (q["op"].as_string() == "tokenize" && r["tokens"].is_array())
-                r["tokens"] = static_cast<long long>(r["tokens"].size());
-            send_json(res, r.contains("error") ? 400 : 200, r);
+            fit_request fit;
+            fit.conversation = body["conversation"];
+            fit.system = body["system"].as_string();
+            fit.media = media_from_json(body["media"]);
+            fit.measured = measured_from_json(body["measured"]);
+            fit.reserve = static_cast<long>(body["reserve"].as_double(0));
+            cuts_from_json(body["cuts"], fit.kept);
+            fit.spare = body["spare"].as_double(0);
+            fit.probe = body["probe"].as_bool(false);
+            const std::string model = body["model"].as_string();
+            const json tools = body["tools"].is_array() ? body["tools"] : json();
+            const fit_result done = fit_context(fit, [&](const json& list) {
+                json one = json::object();
+                one["model"] = model;
+                one["messages"] = list;
+                if (tools.is_array()) one["tools"] = tools;
+                int status = 200;
+                return count_tokens(*s, one, status);
+            });
+            json out = json::object();
+            out["messages"] = done.messages;
+            out["tokens"] = done.tokens;
+            out["context"] = static_cast<double>(done.context);
+            out["cuts"] = cuts_to_json(done.cuts);
+            out["trimmed"] = done.trimmed;
+            out["overflow"] = done.overflow;
+            out["next_start"] = static_cast<double>(done.next_start);
+            out["fits"] = done.fits;
+            out["scale"] = done.scale;
+            send_json(res, 200, out);
         });
         /*
             L'accès au web du mode agent (web_access.h) : routes locales de l'application web, de

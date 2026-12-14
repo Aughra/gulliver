@@ -629,6 +629,24 @@ namespace
         r = call("POST", "/gulliver/v1/profile/search", obj({{"question", "x"}, {"owners", json::array()}, {"library", true},
             {"limit", 100000LL}, {"budget", 1000000000000LL}}), lui);
         check(r.status == 200, "une recherche aux bornes démesurées reste servie, bornée par le service");
+        // L'ajustement du prompt (9.3.1) : une session, un corps complet ; sans modèle chargé il rend la liste telle
+        // quelle, avec le message système en tête et la question après, et le contexte à 0.
+        json asked = json::array();
+        asked.push_back(obj({{"id", "q1"}, {"role", "user"}, {"content", "Bonjour"}}));
+        const json fit = obj({{"model", "gulliver-general"}, {"system", "Consigne."}, {"reserve", 100LL},
+            {"conversation", obj({{"messages", asked}, {"contextStart", 0LL}})}});
+        check(call("POST", "/gulliver/v1/profile/prompt", fit).status == 401,
+            "sans session, pas d'ajustement du prompt");
+        r = call("POST", "/gulliver/v1/profile/prompt", obj({{"model", "gulliver-general"}}), lui);
+        check(r.status == 400, "un ajustement sans discussion est refusé");
+        r = call("POST", "/gulliver/v1/profile/prompt", fit, lui);
+        const json& listed_messages = r.body["messages"];
+        check(r.status == 200 && listed_messages.is_array() && listed_messages.size() == 2
+            && listed_messages[size_t(0)]["role"].as_string() == "system"
+            && listed_messages[size_t(0)]["content"].as_string() == "Consigne."
+            && listed_messages[size_t(1)]["content"].as_string() == "Bonjour" && r.body["cuts"]["summary"].as_double(0) == -1
+            && r.body["next_start"].as_double(0) == -1 && !r.body["overflow"].as_bool(true),
+            "l'ajustement rend le message système et la question, sans coupe, quand le moteur ne compte pas");
         const int s4 = put_doc("rhino.txt", "Compte rendu. Le mot secret de ce document est RHINOCEROS.", lui).status;
         check(s4 == 200 && indexed(lui, {"rhino.txt", false}) && !has(found(lui, "Quelle est la capitale de l'Espagne ? Un mot."), "RHINOCEROS")
             && has(found(lui, "Quel est le mot secret du compte rendu ?"), "RHINOCEROS"),

@@ -375,8 +375,8 @@ export function apiMessages(c, system, cuts, media) {
 /*
     Les images que porte la requête d'une question de c, sous forme d'URL de données lues depuis
     leurs Blob au moment de l'envoi : celles des questions de son contexte et celles du projet
-    trouvées pour elles, pour un modèle de role qui lit les images.  Renvoie {read, url(id)}, url
-    donnant null pour une image que ce navigateur ne contient pas.
+    trouvées pour elles, pour un modèle de role qui lit les images.  Renvoie {read, urls, url(id)}, urls les URL par
+    identifiant (que le service reçoit), url donnant null pour une image que ce navigateur ne contient pas.
 */
 export async function requestMedia(c, role) {
   const read = readsImages(role);
@@ -387,7 +387,7 @@ export async function requestMedia(c, role) {
     for (const x of kept) for (const img of x.projectImages || []) ids.add(img.id);
     for (const id of ids) urls.set(id, await images.dataUrl(id).catch(() => null));
   }
-  return { read, url: (id) => urls.get(id) || null };
+  return { read, urls, url: (id) => urls.get(id) || null };
 }
 
 // Les images des estimations, qui ne contiennent pas de données : l'ajustement les pèse par leurs tokens.
