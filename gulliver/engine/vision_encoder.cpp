@@ -443,9 +443,19 @@ namespace gulliver
                 throw std::runtime_error("the projector of the image encoder has an invalid width");
             input_proj_ = readable(f.matrix("mm.input_projection.weight", out_dim_, D));
             count(input_proj_);
-            if (f.has("v.std_bias") || f.has("v.std_scale"))
-                throw std::runtime_error("the Gemma 4 image encoder standardizes its output, which this engine does "
-                    "not do");
+            /*
+                La standardisation de certains encodeurs (Gemma 4 26B-A4B, 31B) : chaque carré regroupé, moins un
+                décalage, multiplié par une échelle, avant la norme et la projection (Gemma4VisionModel.forward de
+                transformers, config.standardize). Les deux vont ensemble.
+            */
+            if (f.has("v.std_bias") != f.has("v.std_scale"))
+                throw std::runtime_error("the Gemma 4 image encoder has only half of its standardization "
+                    "(v.std_bias, v.std_scale)");
+            if (f.has("v.std_bias"))
+            {
+                std_bias_ = f.floats("v.std_bias", static_cast<size_t>(D));
+                std_scale_ = f.floats("v.std_scale", static_cast<size_t>(D));
+            }
         }
         else if (gemma3)
         {
@@ -1582,6 +1592,9 @@ namespace gulliver
                 for (long dx = 0; dx < k; ++dx)
                     qk_add(dst, j.x_.data() + ((oy * k + dy) * j.pw_ + ox * k + dx) * D, D);
             for (long i = 0; i < D; ++i) dst[i] *= scale;
+            if (!std_bias_.empty())
+                for (long i = 0; i < D; ++i)
+                    dst[i] = (dst[i] - std_bias_[static_cast<size_t>(i)]) * std_scale_[static_cast<size_t>(i)];
             const float s = 1.0f / std::sqrt(qk_dot_f32(dst, dst, D) / static_cast<float>(D) + eps);
             for (long i = 0; i < D; ++i) dst[i] *= s;
         });

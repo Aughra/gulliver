@@ -4,6 +4,10 @@
 
 ## État actuel
 
+- **2026-12-15 : Gemma 4 26B-A4B se charge (9.5.1).** Son projecteur standardise sa sortie (`v.std_bias`,
+  `v.std_scale`) ; le moteur l'applique désormais (`project_gemma` de `engine/vision_encoder.cpp`) au lieu
+  de refuser tout le modèle. Demande relayée par la session TortueTech, pour la fonction general (conseil
+  du 2026-12-14) et `/v1/chat/completions`.
 - **2026-12-14 : morceau 12 en partie (9.5.0) : l'avis sur les modèles calculé par le service**
   (`host/model_assess.cpp`, `assessment` de `/gulliver/v1/models`, identique à la page sur 40 824 cas).
   Morceau 12 fini (les capacités restent dans la page : rien à calculer). Morceaux 10 et 11 marqués « à

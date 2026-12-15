@@ -2,6 +2,19 @@
 
 Gulliver, le service de chat local pour macOS sur puce Apple, dérivé d'Albireo Community Edition (Cydral Technology) et maintenu par papy cyber. Les numéros suivent la gestion sémantique des versions : majeur pour une rupture, mineur pour une fonction nouvelle, correctif pour une correction. Les versions sont présentées de la plus récente à la plus ancienne. (Les sections antérieures à la 6.0.0 nomment le service « Albireo », son nom avant le renommage.)
 
+## 9.5.1
+
+### Corrections
+
+- **Gemma 4 26B-A4B se charge de nouveau, avec ses images.** Son encodeur d'images standardise sa sortie
+  (tenseurs `v.std_bias` et `v.std_scale` du projecteur) ; le moteur refusait ce projecteur, et avec lui le
+  modèle entier, texte compris. Le moteur applique maintenant cette standardisation, comme le modèle d'origine
+  (transformers, `Gemma4VisionModel`) : chaque carré de patchs regroupé, moins le décalage, multiplié par
+  l'échelle, avant la norme et la projection. Vérifié sur le perroquet et le zèbre du test complet ; les
+  projecteurs sans standardisation (Gemma 4 E2B) ne changent pas.
+
+---
+
 ## 9.5.0
 
 ### Interne

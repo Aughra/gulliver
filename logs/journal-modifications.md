@@ -1,3 +1,10 @@
+## 2026-12-15 — Appliquer la standardisation de l'encodeur d'images de Gemma 4 (9.5.1)
+
+- **Quoi** : `vision_encoder` lit `v.std_bias` et `v.std_scale` quand le projecteur Gemma 4 les a, et les applique dans `project_gemma` (`(h − bias) × scale`, entre le regroupement et la norme), au lieu de refuser le projecteur.
+- **Fichiers** : `gulliver/engine/vision_encoder.cpp`, `gulliver/engine/vision_encoder.h`, version 9.5.1, `gulliver/web/changelog.md`, `logs/reprise.md`.
+- **Pourquoi** : Gemma 4 26B-A4B, choix « general » du conseil du 2026-12-14, ne se chargeait pas (`load_failed`) : le refus de l'encodeur faisait échouer tout le modèle. Demande de l'humain relayée par la session TortueTech (« fais marcher gemma-4-26B-A4B »), pour l'appeler par `/v1/chat/completions`. Place de l'opération prise dans transformers (`Gemma4VisionModel.forward`, `config.standardize`).
+- **Étapes** : `engine_chat` sur le 26B : le perroquet (« macaw ») et le zèbre recadré (« zebra ») décrits juste ; Gemma 4 E2B (sans standardisation) inchangé (« macaw ») ; test complet ; activation pour la fonction general sur le service.
+
 ## 2026-12-14 — Faire calculer l'avis sur les modèles par le service (morceau 12)
 
 - **Quoi** : `host/model_assess.{h,cpp}` (`assess_model`, `model_is_moe`, `model_on_gpu`, `gib_text`) ; `/gulliver/v1/models` ajoute `assessment` à chaque entrée ; `assess` de `web/js/models.js` lit cet avis (le calcul, `isMoe`, `onGpu` et les mesures du M2 sont retirés de la page ; les mesures voyagent dans `assessment.measured`, que la fiche cite).

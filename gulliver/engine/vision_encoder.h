@@ -340,6 +340,8 @@ namespace gulliver
         // fichier, et la projection vers le modèle de langage.
         weight_matrix pos_table_, input_proj_;
         long pos_cells_ = 0;
+        // Gemma 4 : la standardisation des carrés regroupés (v.std_bias, v.std_scale), vides quand le fichier n'en a pas.
+        std::vector<float> std_bias_, std_scale_;
         // Gemma 3 : la norme finale des patchs (v.post_ln, dans final_.norm_w et final_.norm_b) et celle des carrés
         // regroupés ; sa projection, transposée au chargement, est input_proj_.
         std::vector<float> soft_norm_;
