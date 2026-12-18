@@ -20,7 +20,7 @@ SIZES=${BENCH_SIZES:-512 4096 16384}
 STEPS=64
 BENCH=$ROOT/build/macos-gulliver/tests/bench_runtime
 LLAMA=$(command -v llama-bench)
-MLX=$ROOT/build/mlx-venv/bin/mlx_lm.benchmark
+MLX=$ROOT/build/mlx-venv/bin/python   # lancé par -m : les scripts de bin/ gardent le chemin de leur dossier de création
 M=$ROOT/build/bench-moteurs/models
 [ -x "$BENCH" ] || { echo "no $BENCH: build Gulliver first"; exit 1; }
 
@@ -42,6 +42,7 @@ add "Qwen3-VL 2B Instruct Q4_K_M" "$ROOT/build/models/Qwen3VL-2B-Instruct-Q4_K_M
 add "Gemma 3 4B Q4_K_M" "$ROOT/build/models/gemma-3-4b-it-Q4_K_M.gguf" "$M/gemma-3-4b-it-4bit"
 add "LFM2.5-1.2B Q8_0" "$ROOT/build/models/LFM2.5-1.2B-Instruct-Q8_0.gguf" "$M/LFM2.5-1.2B-Instruct-8bit"
 add "Qwen3-30B-A3B Q4_K_M (MoE)" "$ROOT/build/models/Qwen3-30B-A3B-Instruct-2507-Q4_K_M.gguf" "$M/Qwen3-30B-A3B-Instruct-2507-4bit"
+add "Qwen3-Coder-30B-A3B Q4_K_M (MoE)" "$ROOT/build/gulliver-home/models/hf-unsloth-qwen3-coder-30b-a3b-instruct-q4_k_m.gguf" ""
 # Les modèles conseillés de la semaine (ajoutés le 2026-11-27, demande de l'humain : MLX vaut-il le changement ?).
 add "Granite 4.2 8B Q4_K_M" "$ROOT/build/gulliver-home/models/granite-4.2-8b.gguf" "$M/granite-4.2-8b-MLX-4bit"
 add "Gemma 4 26B-A4B Q4_K_M (MoE)" "$ROOT/build/gulliver-home/models/hf-unsloth-gemma-4-26b-a4b-it-q4_k_m.gguf" "$M/gemma-4-26b-a4b-it-4bit"
@@ -68,7 +69,7 @@ llama() {  # $1 nom, $2 fichier, $3 taille, $4 clé du réglage, $5… options
 }
 mlx() {  # $1 nom, $2 dossier, $3 taille
   local out p g
-  out=$("$MLX" --model "$2" -p "$3" -g "$STEPS" -n 2 2>&1)
+  out=$("$MLX" -m mlx_lm.benchmark --model "$2" -p "$3" -g "$STEPS" -n 2 2>&1)
   printf '== mlx %s %s\n%s\n' "$1" "$3" "$out" >> "$LOG"
   p=$(printf '%s\n' "$out" | sed -n 's/.*prompt_tps=\([0-9.]*\).*/\1/p' | tail -1)
   g=$(printf '%s\n' "$out" | sed -n 's/.*generation_tps=\([0-9.]*\).*/\1/p' | tail -1)
@@ -107,7 +108,7 @@ TEMP_END=$(chip_temp)
   echo "| macOS | $(sw_vers -productVersion) ($(sw_vers -buildVersion)) |"
   echo "| Gulliver | $(sed -n 's/.*GULLIVER_VERSION "\(.*\)".*/\1/p' "$ROOT/common/version.h" | head -1) ($(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null)) |"
   echo "| llama.cpp | $("$LLAMA" --version 2>&1 | sed -n 's/^version: //p' | head -1) (Homebrew) |"
-  echo "| MLX | $("$ROOT/build/mlx-venv/bin/pip" show mlx 2>/dev/null | awk '/^Version/{print $2}') (mlx-lm $("$ROOT/build/mlx-venv/bin/pip" show mlx-lm 2>/dev/null | awk '/^Version/{print $2}'), $("$ROOT/build/mlx-venv/bin/python" --version 2>&1)) |"
+  echo "| MLX | $("$MLX" -m pip show mlx 2>/dev/null | awk '/^Version/{print $2}') (mlx-lm $("$MLX" -m pip show mlx-lm 2>/dev/null | awk '/^Version/{print $2}'), $("$ROOT/build/mlx-venv/bin/python" --version 2>&1)) |"
   echo "| Charge | $LOAD_START au début, $LOAD_END à la fin |"
   [ -n "$TEMP_START$TEMP_END" ] && echo "| Puce, sonde la plus chaude | ${TEMP_START:-?} au début, ${TEMP_END:-?} à la fin |"
   echo

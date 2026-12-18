@@ -5,9 +5,10 @@
 ## État actuel
 
 - **2026-12-18 : chantier « experts MoE » (branche `macmoe`).** Mesures dans `docs/mesures/experts-moe.md`.
-  Qwen3-Coder-30B passe sur le GPU (9.5.3). **En cours** : comparaison avec llama.cpp et MLX (Qwen3 30B,
-  Qwen3-Coder, Gemma 4), priorité à la lecture ; ne rien écrire sur le SSD pour les experts. Donner chiffres
-  et avis avant tout gros chantier.
+  Qwen3-Coder-30B passe sur le GPU (9.5.3). Comparaison faite : MLX devant en lecture (+25 à +38 %),
+  llama.cpp devant à 512 tokens seulement ; Gemma 4 en retard à l'écriture. **Prochain, avec l'accord de
+  l'humain** : sonde du produit dense quantifié à la taille des matrices d'experts, contre MPS, avant de
+  toucher à `mm_id_nax`. Priorité à la lecture ; ne rien écrire sur le SSD pour les experts.
 - **2026-12-15 : Gemma 4 26B-A4B se charge (9.5.1).** Son projecteur standardise sa sortie (`v.std_bias`,
   `v.std_scale`) ; le moteur l'applique désormais (`project_gemma` de `engine/vision_encoder.cpp`) au lieu
   de refuser tout le modèle. Demande relayée par la session TortueTech, pour la fonction general (conseil

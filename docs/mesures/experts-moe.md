@@ -39,9 +39,27 @@ Lecture et écriture : les deux passes, en tokens par seconde.
 
 Cause : le contrôle du GPU exigeait un bloc dense de largeur multiple de 256, y compris sur les couches à experts qui n'en ont pas (le fichier annonce 5 472). Après correction, à 512 tokens : lecture 1 598 tokens/s (contre 96-97), écriture 91,5 (contre 37-38). Perplexité : GPU 12,356, processeur 12,331, llama.cpp 12,369.
 
+## Comparaison avec llama.cpp et MLX (9.5.3, le même jour)
+
+`BENCH_ONLY=MoE BENCH_SIZES="512 4096" bash tools/bench_moteurs.sh 2` : service arrêté, moteurs en alternance, 2 essais, puce graphique, 64 tokens écrits. llama.cpp build 12359, MLX 0.32.4 (mlx-lm 0.32.2). Charge 3,90 au début, 2,99 à la fin ; puce à 83 °C. En tokens par seconde ; l'écart est donné par rapport à Gulliver.
+
+| Modèle | Question | Lecture Gulliver | Lecture llama.cpp | Lecture MLX | Écriture Gulliver | Écriture llama.cpp | Écriture MLX |
+|---|---|---|---|---|---|---|---|
+| Qwen3-30B-A3B | 512 | 1 670 | 1 952 (+17 %) | 2 109 (+26 %) | 93 | 97 (+4 %) | 104 (+11 %) |
+| Qwen3-30B-A3B | 4 096 | 1 861 | 1 361 (−27 %) | 2 514 (+35 %) | 76 | 78 (+1 %) | 87 (+14 %) |
+| Qwen3-Coder-30B-A3B | 512 | 1 624 | 1 898 (+17 %) | — | 92 | 97 (+5 %) | — |
+| Qwen3-Coder-30B-A3B | 4 096 | 1 835 | 1 313 (−28 %) | — | 76 | 78 (+2 %) | — |
+| Gemma 4 26B-A4B | 512 | 1 672 | 1 867 (+12 %) | 2 089 (+25 %) | 52 | 63 (+21 %) | 85 (+65 %) |
+| Gemma 4 26B-A4B | 4 096 | 1 675 | 1 506 (−10 %) | 2 314 (+38 %) | 44 | 59 (+34 %) | 61 (+40 %) |
+
+- **MLX est devant partout** : lecture de 25 à 38 %, écriture de 11 à 65 %.
+- **llama.cpp** lit plus vite à 512 tokens, moins vite à 4 096.
+- MLX lit ses propres fichiers en 4 bits, pas les mêmes GGUF Q4_K_M, et sa justesse n'est pas mesurée ici. Pas de version MLX de Qwen3-Coder sur le Mac.
+- Une première passe donnait « — » pour MLX : son script de lancement gardait le chemin de l'ancien dossier du projet. `bench_moteurs.sh` l'appelle maintenant par son Python.
+
 ## Limites
 
 - Les parts viennent d'une somme de chronomètres par noyau : ils se chevauchent, et les produits denses d'Apple (MPS) n'y sont pas comptés. Ce sont des ordres de grandeur.
 - Profil d'écriture sur 4 ou 5 tokens seulement : le plus fragile (LFM2.5 à 512 et Qwen3.6 à 512 ont des durées par token très hautes).
 - La charge était élevée pour les trois derniers modèles : ne pas comparer leurs vitesses à une autre séance sans les remesurer en alternance.
-- Rien n'est comparé à llama.cpp ici.
+- Le premier tableau (parts des experts) ne compare pas à d'autres moteurs.

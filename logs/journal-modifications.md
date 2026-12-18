@@ -1,3 +1,10 @@
+## 2026-12-18 — Comparer les experts MoE avec llama.cpp et MLX
+
+- **Quoi** : lecture et écriture de trois modèles à experts contre llama.cpp et MLX ; mesure MLX réparée ; épisode 93.
+- **Fichiers** : `tools/bench_moteurs.sh`, `docs/mesures/experts-moe.md`, `blog/93-les-specialistes-restes-a-la-porte.md`, `blog/README.md`, `logs/reprise.md`, ce journal.
+- **Pourquoi** : demande de l'humain, avant de choisir quoi accélérer.
+- **Étapes** : deux passes (la première sans MLX : environnement pointant vers l'ancien dossier), service arrêté puis relancé ; commit et push sur `macmoe`.
+
 ## 2026-12-18 — Faire passer Qwen3-Coder-30B sur le GPU (9.5.3)
 
 - **Quoi** : la largeur feed-forward dense n'est plus contrôlée sur les couches à experts qui n'ont pas de bloc dense.
