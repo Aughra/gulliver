@@ -4,9 +4,12 @@
 
 ## État actuel
 
+- **2026-12-18 : chantier « experts » fini** (Gulliver 9.5.4, branche `macmoe`) : la grille de `mm_id_nax`
+  en (tuiles, lignes / 64) lit 4 096 tokens 20 % plus vite (Qwen3-30B ~2 303 tokens/s, Gemma 4 26B +19,5 %),
+  perplexité identique, test complet sans échec ; épisode 96. Non fait : juge PyTorch (pas de modèle
+  d'origine à experts), vitesse de MLX non remesurée. Écarté : demi-précision des activations.
 - **2026-12-18 : lecture de 4 096 tokens mesurée dans le moteur** (épisode 95) : experts 59 % du temps GPU ;
-  les porter au niveau de MPS gagnerait 17 à 21 % (estimation). **En attente : ouvrir ou non le chantier de
-  `mm_id_nax`** (sans perdre l'avance à 512 tokens ; perplexité et juge de référence).
+  les porter au niveau de MPS gagnerait 17 à 21 % (estimation). Chantier ouvert ensuite (ci-dessus).
 - **2026-12-18 : plan de la mesure « où passe une lecture de 4 096 tokens »** (Qwen3-30B ; accord de
   l'humain, parti dormir). 1. Copie de travail à part (`git worktree`, hors du dépôt), pour ne pas
   recompiler sous le service en marche ; instrumentation jetable, jamais commitée. 2. Mode normal : temps
@@ -19,7 +22,7 @@
   travail passe avant tout le reste, et aucune optimisation n'est lancée à la suite (avis d'abord).
 - **2026-12-18 : sonde des experts faite** (`docs/mesures/experts-moe.md`). Avis donné à l'humain : pas de
   réécriture de `mm_id_nax` pour l'instant (gain estimé ≈ 13 % en lecture) ; d'abord mesurer dans le moteur
-  où passe le reste du temps d'une lecture de 4 096 tokens. **En attente de son choix.**
+  où passe le reste du temps d'une lecture de 4 096 tokens. (Chantier ouvert et fini depuis.)
 - **2026-12-18 : plan de la sonde des experts** (`macos/metal-sonde/experts_probe.swift`, hors moteur).
   1. Compiler les vrais noyaux (`metal_formats` + `metal_kernels_nax`) et chronométrer `mm_id_nax64` sur
   des experts au hasard, aux tailles de Qwen3-30B (768×2048 et 2048×768, 128 experts, 8 par token).

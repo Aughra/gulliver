@@ -2593,6 +2593,7 @@ struct tiles_args
     uint tiles_a;
     uint tiles_b;
     uint per_tile;     // les cases d'une tuile : MM_TT pour mm_id, 64 pour mm_id_nax (accélérateurs du M5)
+    uint tiles_first;  // 1 : grille (tuiles, lignes), pour mm_id_nax ; 0 : (lignes, tuiles)
 };
 kernel void moe_tiles(device const int* counts [[buffer(0)]], device int2* work [[buffer(1)]],
     device uint* dispatch [[buffer(2)]], constant tiles_args& a [[buffer(3)]],
@@ -2612,11 +2613,11 @@ kernel void moe_tiles(device const int* counts [[buffer(0)]], device int2* work 
         for (uint first = 0; first < uint(counts[e]); first += a.per_tile) work[w++] = int2(int(e), int(first));
     if (tid == 255)
     {
-        dispatch[0] = a.tiles_a;
-        dispatch[1] = w;
+        dispatch[0] = a.tiles_first ? w : a.tiles_a;
+        dispatch[1] = a.tiles_first ? a.tiles_a : w;
         dispatch[2] = 1;
-        dispatch[3] = a.tiles_b;
-        dispatch[4] = w;
+        dispatch[3] = a.tiles_first ? w : a.tiles_b;
+        dispatch[4] = a.tiles_first ? a.tiles_b : w;
         dispatch[5] = 1;
     }
 }

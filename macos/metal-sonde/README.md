@@ -174,3 +174,6 @@ aux mêmes tailles. Résultats : `docs/mesures/experts-moe.md`.
 swiftc -O -o build/experts-sonde macos/metal-sonde/experts_probe.swift
 build/experts-sonde engine 10
 ```
+
+Depuis la 9.5.4, le moteur et la sonde lancent ce noyau sur une grille (tuiles, lignes / 64) : des groupes
+voisins prennent les tuiles voisines du même bloc de lignes (4 à 21 % de gagné à 4 096 tokens dans la sonde).

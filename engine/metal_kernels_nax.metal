@@ -716,8 +716,8 @@ template [[host_name("attention_flat_split_512")]] [[kernel]] void attention_fla
 // metal_kernels.metal (y[s][r] = sum_i W_e[r][i] x[s / x_div][i] pour les cases s d'une tuile, e leur expert), mais
 // par tuiles de TT cases (64 ou 128, au lieu de 16 : les poids d'un expert sont relus et développés quatre à huit fois
 // moins souvent) et 64 lignes de poids, les produits par matmul2d.  Les cases de la tuile et les poids développés en demi-précision passent par la
-// mémoire de threadgroup, MMN_KC colonnes à la fois ; chaque simdgroup calcule 16 cases x 64 lignes.  Grille : (lignes / 64,
-// tuiles), TT / 16 simdgroups.  Les tuiles viennent de moe_tiles, réglé sur TT cases.
+// mémoire de threadgroup, MMN_KC colonnes à la fois ; chaque simdgroup calcule 16 cases x 64 lignes.  Grille : (tuiles,
+// lignes / 64), TT / 16 simdgroups.  Les tuiles viennent de moe_tiles, réglé sur TT cases.
 #define MMN_NR 64
 // Les colonnes d'un morceau (chantier Vitesse, 2026-11-23) : 16 plutôt que 64, une fois les boucles déroulées (6.38.0) :
 // moins de mémoire de threadgroup (4 Ko au lieu de 16), donc plus de threadgroups à la fois sur chaque cœur ;
@@ -737,6 +737,9 @@ struct mm_args
 
 // Les petites boucles déroulées entièrement (chantier Vitesse, 2026-11-22, comme dans l'attention de MLX) : les
 // registres des produits ne sont plus indexés par une variable ; Qwen3-VL 30B-A3B lit 512 tokens 23 % plus vite.
+// Les tuiles d'abord dans la grille (2026-12-18) : les groupes voisins prennent des tuiles voisines pour un même bloc
+// de lignes, au lieu de parcourir les blocs d'une même tuile ; le produit de Qwen3-30B-A3B à 4 096 tokens va 4 à 21 %
+// plus vite (macos/metal-sonde/experts_probe.swift), sans rien perdre à 512.
 template <typename F, uint TT>
 kernel void mm_id_nax(device const uchar* W [[buffer(0)]], device const float* x [[buffer(1)]],
     device float* y [[buffer(2)]], device const int* list [[buffer(3)]], device const int* counts [[buffer(4)]],
@@ -747,12 +750,12 @@ kernel void mm_id_nax(device const uchar* W [[buffer(0)]], device const float* x
     threadgroup half xs[TT * MMN_KC];
     threadgroup half ws[MMN_NR * MMN_KC];
     threadgroup int src[TT];
-    const int2 job = work[tg.y];
+    const int2 job = work[tg.x];
     const uint e = uint(job.x), first = uint(job.y);
     const uint n = min(uint(TT), uint(counts[e]) - first);
     if (tid < TT) src[tid] = tid < n ? list[ulong(e) * a.capacity + first + tid] : -1;
     threadgroup_barrier(mem_flags::mem_threadgroup);
-    const uint row0 = tg.x * MMN_NR;
+    const uint row0 = tg.y * MMN_NR;
     device const uchar* We = W + ulong(e) * a.expert_bytes;
     const short2 c = nax_coord(lane);
 

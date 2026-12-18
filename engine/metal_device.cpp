@@ -850,7 +850,7 @@ namespace gulliver
         };
         struct tiles_args
         {
-            unsigned experts, tiles_a, tiles_b, per_tile;
+            unsigned experts, tiles_a, tiles_b, per_tile, tiles_first;
         };
         struct mm_args
         {
@@ -936,7 +936,8 @@ namespace gulliver
         impl_->bind(counts, 0);
         impl_->bind(work, 1);
         impl_->bind(dispatch, 2);
-        const tiles_args b = { experts, rows_a / tile_rows, rows_b / tile_rows, impl_->mm_nax ? impl_->mm_tt : mm_tile_slots };
+        const tiles_args b = { experts, rows_a / tile_rows, rows_b / tile_rows, impl_->mm_nax ? impl_->mm_tt : mm_tile_slots,
+            impl_->mm_nax ? 1u : 0u };
         impl_->args(b, 3);
         impl_->groups(1, 1, 1, 256);
     }

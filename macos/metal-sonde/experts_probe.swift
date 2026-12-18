@@ -196,7 +196,7 @@ for (format, tokens, rows, cols) in [("q4_K", 512, 768, 2048), ("q4_K", 512, 204
                 enc.setBuffer(l.1, offset: 0, index: 4)
                 enc.setBuffer(l.2, offset: 0, index: 5)
                 enc.setBytes(&a, length: MemoryLayout<MMArgs>.stride, index: 6)
-                enc.dispatchThreadgroups(MTLSize(width: rows / tileRows, height: l.3, depth: 1),
+                enc.dispatchThreadgroups(MTLSize(width: l.3, height: rows / tileRows, depth: 1),
                     threadsPerThreadgroup: MTLSize(width: (path == 4 ? 32 : tileSlots) * 2, height: 1, depth: 1))
                 enc.endEncoding()
             }

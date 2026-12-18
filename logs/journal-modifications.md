@@ -1,3 +1,10 @@
+## 2026-12-18 — Lire 20 % plus vite les longues questions des modèles à experts (9.5.4)
+
+- **Quoi** : la grille de `mm_id_nax` passe à (tuiles, lignes / 64) ; lecture de 4 096 tokens +20 % (Qwen3-30B), +19,5 % (Gemma 4 26B) ; réponses identiques ; épisode 96.
+- **Fichiers** : `engine/metal_kernels.metal`, `engine/metal_kernels_nax.metal`, `engine/metal_device.cpp`, `macos/metal-sonde/experts_probe.swift`, version 9.5.4, notes de version, `docs/mesures/experts-moe.md`, notes pour l'auteur, tableau des différences, `blog/96-les-voisins-de-table.md`, `logs/reprise.md`, ce journal.
+- **Pourquoi** : demande de l'humain (ouvrir le chantier des experts et le mener seul jusqu'au bout).
+- **Étapes** : variantes dans la sonde ; bancs alternés (copie de travail à part pour l'« avant ») ; perplexité identique ; `justesse_moteurs.sh` ; test complet sans échec ; commit et push sur `macmoe`.
+
 ## 2026-12-18 — Mesurer dans le moteur une lecture de 4 096 tokens
 
 - **Quoi** : répartition du temps GPU sur Qwen3-30B : experts 59 %, attention 13 %, produits MPS de l'attention 13 %, processeur 4 à 6 % du total ; corrige l'estimation de 41 % ; conclusion dans l'épisode 95.

@@ -100,3 +100,30 @@ Qwen3-30B-A3B Q4_K_M, `bench_runtime … 6 4096 1 0 q8 metal`, `BENCH_GPU_CONTEX
 - **Les experts font 59 % du temps du GPU**, et non 41 % : l'estimation tirée de la sonde était trop basse (36 couches Q4_K à 25,6 ms mesurées, contre 18,6 ms d'après la sonde).
 - **Estimation du gain** : si les experts allaient à la vitesse de MPS (temps × 0,69 à 0,74, rapport de la sonde en Q4_K à 4 096), la lecture gagnerait **17 à 21 %**, soit environ 2 300 tokens/s, encore sous MLX (2 514). Non vérifié : rien n'est réécrit, et la sonde donne à MPS des données déjà préparées.
 - Limite : le prompt du banc est fait de tokens artificiels ; l'aiguillage vers les experts d'un vrai texte peut différer.
+
+## L'ordre de la grille du produit groupé (9.5.4, le même jour)
+
+La sonde a essayé des variantes de `mm_id_nax`, une différence à la fois. Ce qui coûtait : les activations d'un même bloc de 64 lignes étaient relues depuis la mémoire par des groupes éloignés les uns des autres (le produit lui-même ne pèse qu'environ 12 %). La grille passe de (lignes / 64, tuiles) à (tuiles, lignes / 64) : des groupes voisins prennent les tuiles voisines d'un même bloc de lignes. Aucun calcul ne change.
+
+| Sonde, 128 experts, 4 096 tokens | Gain de temps |
+|---|---|
+| Q4_K | 4 à 12 % |
+| Q6_K | 5 à 11 % |
+| Q8_0 | 21 % |
+| 512 tokens (tous formats) | à peu près nul |
+
+Écartés : activations en demi-précision (peu de gain en plus, +5 % de temps en Q4_K à 512), morceaux de 32 colonnes, 128 lignes par groupe, opérandes en mémoire de threadgroup, activations rassemblées d'avance.
+
+Dans le moteur, `bench_runtime … 6 4096 1 0 q8 metal`, `BENCH_GPU_CONTEXT=8192`, avant et après en alternance, trois tours, charge 2,0 à 2,3 :
+
+| Lecture (tokens/s) | Avant | Après |
+|---|---|---|
+| Qwen3-30B-A3B Q4_K_M, 4 096 tokens | 1 911, 1 919, 1 911 | 2 306, 2 311, 2 293 (+20 %) |
+| Qwen3-30B-A3B Q4_K_M, 512 tokens | 1 680, 1 666, 1 680 | 1 721, 1 693, 1 732 (+2 %) |
+| Gemma 4 26B-A4B, 4 096 tokens (une passe) | 1 838 | 2 197 (+19,5 %) |
+
+L'écriture ne change pas (environ 73 à 74 tokens/s après 4 096 tokens, 93 après 512).
+
+Justesse : `perplexity_runtime … metal` identique avant et après sur les deux modèles (Qwen3-30B 4 × 4 096 : 6,0829 ; 8 × 512 : 10,9629). `tools/justesse_moteurs.sh` (`BENCH_ONLY=MoE`) : Qwen3-30B GPU 10,963, processeur 10,902, llama.cpp 10,926, MLX 11,549. Le juge PyTorch n'a pas été lancé (modèle d'origine à experts absent). MLX n'a pas été remesuré en vitesse : son chiffre de 2 514 tokens/s vient d'une autre séance.
+
+Le gain dépasse l'estimation de l'épisode 95 (17 à 21 %) sans que les experts aient rejoint MPS dans la sonde (5,72 ms contre 4,50 en Q4_K à 4 096).

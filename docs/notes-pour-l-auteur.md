@@ -3616,6 +3616,7 @@ deux consommateurs : ici il annonçait une contention qui n'existe pas.
 | Génération après 4 096 tokens | pas mesuré | 26,5 à 28,5 tokens/s sur le GPU ; 20 à 23 sur le processeur (9 en 8 bits sans le changement 7 ; 7,5 à 9 avec les changements 1 et 2 seuls) |
 | Mac mini M5 Pro, 4B Thinking, lecture de 512 tokens sur le GPU | pas mesuré | 2 041 à 2 100 tokens/s avec le changement 30 (750 à 761 avant) ; 16 384 tokens en 31 s (44 avant) |
 | Mac mini M5 Pro, Qwen3-30B-A3B (mélange d'experts) | lecture de 512 tokens sur le processeur, environ 96 à 115 tokens/s (rien d'autre) | 592 tokens/s sur le GPU avec le changement 29 |
+| Mac mini M5 Pro, Qwen3-30B-A3B, lecture de 4 096 tokens | pas mesuré | 2 293 à 2 311 tokens/s avec le changement 98 (1 911 à 1 919 avant) |
 | Mac mini M5 Pro, Qwen3.6-35B-A3B (fork seulement) | non lu par le moteur | lecture de 512 tokens 464 à 465 tokens/s sur le GPU avec le changement 28 (103 à 124 sur le processeur) ; écriture 49 à 52 (29 à 36) |
 | Mac mini M5 Pro, 4B Thinking, écriture de plusieurs séquences sur le GPU | pas mesuré | 4 séquences 239 tokens/s au total, 8 séquences 465 (123 et 130 avant le changement 38) |
 | Mac mini M5 Pro, étapes de plusieurs séquences sur le GPU | pas mesuré | deux séquences : Granite 4.2 8B 26,5 ms avec les changements 62 et 63 (28,5 avant), Qwen3.6-35B-A3B 20,8 ms (22,1) ; trois à huit séquences, Granite 26,8 à 28,6 ms avec le changement 63 (28,7 à 30,8) |
@@ -3753,3 +3754,16 @@ Mac mini M5 Pro, `bench_runtime`, cache en 8 bits, 512 tokens : lecture 96-97 �
 37-38 → 91,5 (une seule passe après correction, à confirmer en alternance). Perplexité (8 morceaux de 512) :
 GPU 12,356, processeur 12,331, llama.cpp 12,369. Le juge PyTorch n'a pas été lancé (modèle d'origine non
 présent sur la machine) ; aucun calcul n'a changé, seul le chemin.
+
+### Changement 98 : la grille du produit groupé des experts faisait relire les activations (Gulliver 9.5.4)
+
+Propre au Mac (noyau Metal `mm_id_nax` du fork, accélérateurs du M5). La grille était (lignes / 64, tuiles
+de poids) : des groupes de calcul voisins travaillaient sur des blocs de lignes différents, et chaque bloc
+d'activations revenait de la mémoire pour chaque tuile. La grille est désormais (tuiles, lignes / 64) : les
+voisins prennent les tuiles voisines du même bloc de lignes (`engine/metal_kernels.metal`,
+`engine/metal_kernels_nax.metal`, `engine/metal_device.cpp`). L'explication par le cache de la puce est une
+déduction des mesures, pas une observation directe.
+
+Mac mini M5 Pro, `bench_runtime`, cache en 8 bits, 4 096 tokens, trois alternances : Qwen3-30B-A3B Q4_K_M
+1 911-1 919 → 2 293-2 311 tokens/s (+20 %) ; 512 tokens +2 % ; Gemma 4 26B-A4B 1 838 → 2 197 (une passe).
+Perplexité identique avant et après.
