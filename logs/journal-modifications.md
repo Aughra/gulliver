@@ -1,3 +1,10 @@
+## 2026-12-18 — Compléter les règles des nouveaux épisodes du blog
+
+- **Quoi** : explication de la marmotte, Carnet de bord, méfiance de méthode, question du jalon avant chaque commit, annonce de chaque mise à jour du blog.
+- **Fichiers** : `CLAUDE.md` (« Le blog du portage »), ce journal.
+- **Pourquoi** : demande de l'humain.
+- **Étapes** : ajout sans toucher aux anciens épisodes, commit et push sur `dev`.
+
 ## 2026-12-18 — Sortir le code du dossier `gulliver/` à la racine du dépôt (9.5.2)
 
 - **Quoi** : le contenu de `gulliver/` monte à la racine, `gulliver/docs/images` rejoint `docs/images` ; chemins des scripts, de `CMakeLists.txt`, du sommaire du carnet, de Cloudflare et des documents corrigés ; dépôt déplacé dans `~/dev/macmini/gulliver` et renommé `Aughra/gulliver`.
