@@ -15,7 +15,7 @@
   "CLAUDE.md",
   "macos/metal-sonde/README.md",
   "macos/site-docs/README.md",
-  "gulliver/README.md",
+  "docs/albireo-original.md",
   "gulliver/web/changelog.md",
   "gulliver/tools/page_test/README.md",
   "gulliver/pseudalis/README.md",
@@ -197,8 +197,8 @@
      "desc": "Le banc d'essai de l'interface."
     },
     {
-     "path": "gulliver/README.md",
-     "title": "README d'Gulliver",
+     "path": "docs/albireo-original.md",
+     "title": "Documentation d’origine (Albireo)",
      "desc": "De l'original, traduit en français."
     }
    ]

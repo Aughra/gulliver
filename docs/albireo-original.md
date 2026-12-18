@@ -13,7 +13,7 @@ avec celle d'OpenAI, une application web servie par ce service, une icône dans 
 pour le gérer, et un installateur. Les conversations, les documents et les modèles restent sur la
 machine, et rien ne demande de compte.
 
-![Une question sur un graphique dans l'application web d'Albireo, à laquelle répond le modèle livré avec lui](docs/images/chat.png)
+![Une question sur un graphique dans l'application web d'Albireo, à laquelle répond le modèle livré avec lui](../gulliver/docs/images/chat.png)
 
 Albireo a été créé par Aldric Pierrain (cydraltechnology@gmail.com). Son nom est celui
 d'une étoile double de la constellation du Cygne, l'une dorée et l'autre bleue, que dessine son icône. Cette
@@ -128,13 +128,13 @@ modèle livré avec Albireo (Qwen3-VL-4B-Thinking-albireo) sur un processeur à 
 
 | | |
 |---|---|
-| ![La page d'un projet](docs/images/project.png) | ![Une discussion du projet](docs/images/project-chat.png) |
+| ![La page d'un projet](../gulliver/docs/images/project.png) | ![Une discussion du projet](../gulliver/docs/images/project-chat.png) |
 | Un projet : ses instructions, ses documents et ses images avec leurs descriptions | Une discussion du projet, qui cite la politique et le document numérisé donné sous forme d'image |
-| ![Du code dans le thème sombre](docs/images/code-dark.png) | ![La mémoire des discussions](docs/images/memory.png) |
+| ![Du code dans le thème sombre](../gulliver/docs/images/code-dark.png) | ![La mémoire des discussions](../gulliver/docs/images/memory.png) |
 | Du code, dans le thème sombre | La mémoire des discussions, écrite en arrière-plan |
-| ![La fenêtre Modèles](docs/images/models.png) | ![L'onglet À propos](docs/images/about.png) |
+| ![La fenêtre Modèles](../gulliver/docs/images/models.png) | ![L'onglet À propos](../gulliver/docs/images/about.png) |
 | La fenêtre Modèles de l'icône | Version, moteur, processeur et utilisation du service |
-| ![L'installateur](docs/images/setup.png) | ![La documentation de l'interface](docs/images/api.png) |
+| ![L'installateur](../gulliver/docs/images/setup.png) | ![La documentation de l'interface](../gulliver/docs/images/api.png) |
 | L'installateur, qui porte les modèles | La documentation de l'interface, à `/docs/` |
 
 ## Comment il est construit
@@ -142,7 +142,7 @@ modèle livré avec Albireo (Qwen3-VL-4B-Thinking-albireo) sur un processeur à 
 ### Moteurs
 
 Un moteur est une bibliothèque (`engines\albireo-engine-<variant>.dll`) qui exporte les fonctions de
-[`common/engine_api.h`](common/engine_api.h) : décrire, créer, charger et décharger un modèle, soumettre une
+[`common/engine_api.h`](../gulliver/common/engine_api.h) : décrire, créer, charger et décharger un modèle, soumettre une
 requête dont les tokens reviennent sous forme d'événements, l'annuler, et répondre à des interrogations (statistiques, tokens,
 modèles). Chaque variante est construite à partir des mêmes sources :
 
@@ -162,7 +162,7 @@ l'installation les bibliothèques des moteurs AVX-512 qu'installaient les versio
 Les conversions en demi-précision de F16C appartiennent à `cpu-avx2` : tout processeur doté d'AVX2 les possède,
 et les échelles des clés et des valeurs de l'attention, ainsi que ces clés et valeurs elles-mêmes quand
 les réglages les gardent en demi-précision, passent par elles. Les variantes
-ne diffèrent que par leurs noyaux quantifiés ([`engine/qkernels.cpp`](engine/qkernels.cpp)), compilés pour
+ne diffèrent que par leurs noyaux quantifiés ([`engine/qkernels.cpp`](../gulliver/engine/qkernels.cpp)), compilés pour
 les instructions de chaque variante (`/arch:AVX2` et la macro `ALBIREO_AVX_VNNI` avec Visual Studio ;
 `-mavxvnni` avec GCC et Clang) tandis que le reste de la bibliothèque reste en AVX2 : la description d'une
 bibliothèque s'exécute sur tout processeur doté d'AVX2 et signale les instructions qui manquent au processeur, pour que le
@@ -181,7 +181,7 @@ famille la plus riche qu'exécute le processeur et propose ses périphériques (
 demandent des instructions qui manquent au processeur est signalée comme telle sans être chargée, car l'environnement d'exécution
 d'un périphérique met des secondes à démarrer.
 
-La passe avant ([`engine/cpu_runtime.cpp`](engine/cpu_runtime.cpp)) garde les poids dans la
+La passe avant ([`engine/cpu_runtime.cpp`](../gulliver/engine/cpu_runtime.cpp)) garde les poids dans la
 projection en mémoire du fichier GGUF, sous leur forme quantifiée, et les multiplie avec des noyaux qui
 quantifient les activations sur 8 bits par bloc, pour qu'un token généré lise chaque poids une seule fois.
 Quand plusieurs réponses sont écrites ensemble, les noyaux Q4_K et Q6_K d'AVX2 et d'AVX-VNNI calculent
@@ -195,7 +195,7 @@ dépendent de sa taille : à température 0, la première réponse à un prompt,
 au sein du prompt entier, peut différer des suivantes, qui prennent le prompt dans le cache.
 Les clés et les valeurs vivent dans des pages de 256 positions, une séquence par requête, sur 8 bits par défaut
 (`kv_type`) : des groupes de 32 valeurs qui partagent une échelle en demi-précision, 34 octets contre 64 en demi-précision
-([`engine/kv_cache.h`](engine/kv_cache.h)). Les clés sont tournées avant leur arrondi,
+([`engine/kv_cache.h`](../gulliver/engine/kv_cache.h)). Les clés sont tournées avant leur arrondi,
 par les signes d'un motif fixe puis la transformée de Walsh-Hadamard normalisée, et les requêtes de même,
 ce qui conserve leurs produits : quelques canaux des clés de Qwen3 portent des valeurs dix fois plus grandes que
 les autres, que les groupes arrondiraient avec un pas grossier, et la rotation les répartit sur la
@@ -231,7 +231,7 @@ seule une conversation de cette longueur atteint, le fichier d'échange ou le sw
 physique ne contient pas. Les clés et valeurs restent dans la mémoire de l'ordinateur avec tous les moteurs : les
 moteurs graphiques gardent l'attention sur le processeur, et V²RAM étend la mémoire de la carte pour
 les poids. L'application web dimensionne ses propres choix dans ce contexte (voir le prompt d'une
-question ci-dessous). L'ordonnanceur ([`engine/engine.cpp`](engine/engine.cpp)) construit chaque passe à partir
+question ci-dessous). L'ordonnanceur ([`engine/engine.cpp`](../gulliver/engine/engine.cpp)) construit chaque passe à partir
 du token suivant de chaque requête en cours de génération et d'une tranche des prompts en cours de lecture, et tire
 les tokens suivants de la passe en parallèle. Quand les pages s'épuisent, un prompt en cours de lecture rend ses
 pages aux réponses en cours d'écriture et est relu dès qu'il y a de la place ; le contexte d'un
@@ -245,9 +245,9 @@ lisait un prompt de 2 182 tokens 1 à 6 % plus vite avec Qwen3 0.6B et 7 à 11 %
 Qwen3-VL 4B, pour 283 Mo de bibliothèques dans l'installation. Les moteurs CUDA multiplient sur la carte
 avec cuBLAS, dont les installateurs portent les bibliothèques.
 
-Les moteurs des périphériques ajoutent un `matmul_offload` ([`engine/offload.h`](engine/offload.h)) qui
+Les moteurs des périphériques ajoutent un `matmul_offload` ([`engine/offload.h`](../gulliver/engine/offload.h)) qui
 reçoit chaque produit avec la façon de le calculer sur le processeur
-([`engine/tensor_backend.cpp`](engine/tensor_backend.cpp)). Le produit part vers le périphérique par
+([`engine/tensor_backend.cpp`](../gulliver/engine/tensor_backend.cpp)). Le produit part vers le périphérique par
 les tenseurs de dlib, avec une copie de la matrice des poids conservée tant que les copies de tous les modèles tiennent
 dans un budget :
 
@@ -337,7 +337,7 @@ en simple précision, six fois plus d'octets, et traversait le bus deux fois pou
 produits de sa passe. Les produits pour lesquels la carte manque de place s'exécutent sur le processeur à partir de leurs
 poids quantifiés.
 
-Les formats de conversation sont écrits nativement ([`engine/chat_format.cpp`](engine/chat_format.cpp)),
+Les formats de conversation sont écrits nativement ([`engine/chat_format.cpp`](../gulliver/engine/chat_format.cpp)),
 le modèle de discussion (chat template) d'un modèle désignant son format : ChatML (Qwen2.5, Qwen3, Qwen3-VL, EuroLLM, avec le
 raisonnement entre `<think>` et `</think>`), Mistral (Ministral 3, Devstral Small 2), Llama 3,
 Granite 3, Granite 4.2 (ChatML avec les appels d'outils sous la forme XML `<function=...>`), Phi-4-mini,
@@ -386,7 +386,7 @@ du code qu'on lui a donné continue, ni ceux du raisonnement pour la réponse, q
 Un modèle lit les images quand son décodeur prend les tokens d'un encodeur d'images, le projecteur : un
 second fichier GGUF (`mmproj`, architecture `clip`) que le catalogue télécharge avec le décodeur et
 que le moteur charge avec lui (option `projector` du modèle). Le moteur lit trois familles
-([`engine/vision_encoder.cpp`](engine/vision_encoder.cpp)) :
+([`engine/vision_encoder.cpp`](../gulliver/engine/vision_encoder.cpp)) :
 
 - Qwen3-VL (projecteur `qwen3vl_merger`) : l'image, redimensionnée à des multiples de 32 pixels, est découpée en
   patchs de 16 pixels, fusionnés par carrés de quatre en tokens du décodeur ; les positions
@@ -480,7 +480,7 @@ minutes pour un démarrage automatique différé pendant les 15 premières minut
 service qui s'arrête, 30 secondes pour un service qui a déjà répondu, une minute pour un service
 arrêté. L'application ouverte
 depuis l'icône pendant un démarrage s'ouvre dès que le service répond. Le service donne ses erreurs avec un code et ses valeurs
-([`host/user_error.h`](host/user_error.h)), et les moteurs les raisons pour lesquelles ils ne peuvent pas s'exécuter
+([`host/user_error.h`](../gulliver/host/user_error.h)), et les moteurs les raisons pour lesquelles ils ne peuvent pas s'exécuter
 (`reason_code`), que les fenêtres expliquent dans la langue de l'interface ; un modèle par défaut
 qui n'a pas pu être téléchargé montre son téléchargement en erreur, avec la raison, dans la fenêtre Modèles.
 Les réglages de la mémoire étendue s'appliquent au moteur CUDA et sont grisés sans lui. Le
@@ -497,8 +497,8 @@ classés à égalité restant dans l'ordre du catalogue. La fenêtre de l'ordina
 et le menu mettent à jour leurs listes sur place, sans scintillement, et l'icône garde sa connexion au
 service entre deux interrogations. `albireo-setup.exe` porte les programmes sous forme de charge utile ZIP, les installe
 avec un assistant ou en silence, enregistre le service et l'entrée d'Applications et fonctionnalités, et les désinstalle.
-L'application web ([`web/`](web)) est faite de simples modules ES avec ses bibliothèques dans
-[`web/vendor`](web/vendor), servie par le service avec une politique de sécurité du contenu qui n'autorise aucune
+L'application web ([`web/`](../gulliver/web)) est faite de simples modules ES avec ses bibliothèques dans
+[`web/vendor`](../gulliver/web/vendor), servie par le service avec une politique de sécurité du contenu qui n'autorise aucune
 autre origine. Le navigateur vérifie chaque fichier de l'application à chaque chargement (`Cache-Control:
 no-cache`, auquel répond 304 tant que le fichier est inchangé), pour que les pages et les scripts d'une
 mise à jour apparaissent aussitôt. L'application fonctionne sans aucun réseau : elle ne charge rien d'une autre
@@ -517,14 +517,14 @@ envoyée ou la discussion supprimée), les fichiers pour l'onglet, et une discus
 
 ### Documents et contexte
 
-Le texte d'un document est extrait par le service ([`host/doc_extract.cpp`](host/doc_extract.cpp)) :
+Le texte d'un document est extrait par le service ([`host/doc_extract.cpp`](../gulliver/host/doc_extract.cpp)) :
 la page lui envoie le fichier, ou seulement son nom pour un document du dossier « Documents du Mac », et
 reçoit le texte. Chaque profil a sa bibliothèque, son dossier de documents sur le Mac
 (`<données>/profiles/<id>/documents`), à côté du dossier commun à tous (`<données>/documents`) : le
 service indexe lui-même chaque document posé, et chaque question y cherche, avec les pièces jointes,
 tant que l'interrupteur « Bibliothèque » de la discussion est allumé. Les formats Office et OpenDocument sont des archives ZIP de XML, lues avec des limites
 par entrée (taille et taux de compression) qui écartent les archives piégées ; le PDF est lu par PDFKit, le
-cadriciel de macOS ([`host/doc_extract_pdf.mm`](host/doc_extract_pdf.mm)). Le texte marque chaque page,
+cadriciel de macOS ([`host/doc_extract_pdf.mm`](../gulliver/host/doc_extract_pdf.mm)). Le texte marque chaque page,
 diapositive et feuille d'une ligne qui commence par `## `, qui nomme les passages de la recherche et permet
 aux outils de l'agent de lire un document partie par partie. Le fichier ne va nulle part ailleurs que sur le Mac : la page et le
 service sont sur la même machine, ou sur le réseau de la maison.
@@ -533,7 +533,7 @@ Le navigateur n'embarque aucun lecteur de PDF. Un fichier chiffré avec un mot d
 comme n'importe quel autre ; un fichier protégé par un mot de passe, ou endommagé, est refusé avec un message. Un PDF fait
 uniquement d'images, comme un document numérisé, n'a pas de texte à extraire : pour un modèle qui lit les images, l'application
 propose de joindre ses pages sous forme d'images, que le service dessine par CoreGraphics
-([`host/pdf_render.cpp`](host/pdf_render.cpp), route `POST /gulliver/v1/extract/pages`), dans la limite des places que la discussion a laissées ; pour
+([`host/pdf_render.cpp`](../gulliver/host/pdf_render.cpp), route `POST /gulliver/v1/extract/pages`), dans la limite des places que la discussion a laissées ; pour
 un autre modèle, une boîte de dialogue indique que son texte ne peut pas être lu. Un PDF dont certaines pages ne contiennent que des images
 est ajouté avec un avertissement donnant le nombre de ces pages, dont le texte manque. Les mêmes règles s'appliquent
 aux fichiers joints à une question et à la base de connaissances d'un projet. Un document de plus de
@@ -545,7 +545,7 @@ un message qui les compte et nomme les premiers. Un projet d'une version antéri
 davantage les garde, et n'en prend aucun autre tant qu'il n'en contient pas moins de 100. Les ajouts d'une page s'appliquent
 l'un après l'autre, chacun au projet tel que l'a laissé le précédent.
 
-Les images d'une question ([`web/js/images.js`](web/js/images.js)) sont réduites dans le navigateur à
+Les images d'une question ([`web/js/images.js`](../gulliver/web/js/images.js)) sont réduites dans le navigateur à
 1 536 pixels au plus sur leur plus long côté et conservées dans sa base de données ; le message les donne avant
 son texte. Une discussion garde au plus dix images dans son contexte : la zone de saisie montre les places restantes,
 et les images des échanges qu'une compression a résumés quittent le contexte avec eux et
@@ -555,7 +555,7 @@ sont cherchées avec les documents, et une question dont les extraits viennent d
 l'image elle-même, quatre au plus, quand son modèle lit les images. Un modèle qui ne lit que du texte reçoit
 les noms des images.
 
-La recherche ([`web/js/rag.js`](web/js/rag.js)) découpe les documents en passages de 1 200
+La recherche ([`web/js/rag.js`](../gulliver/web/js/rag.js)) découpe les documents en passages de 1 200
 caractères qui se chevauchent de 240, nommés d'après leur document et leur partie. Le modèle d'embedding du
 service calcule le vecteur de chaque passage une seule fois, par `/v1/embeddings`, et les passages
 sont conservés avec leurs vecteurs dans la base de données du navigateur (IndexedDB), ou en mémoire pour une
@@ -582,12 +582,12 @@ ses tokens et le nombre de ses passages (« MD · ≈ 265 tokens · 3 passages �
 qu'ils n'ont pas de vecteurs du modèle d'embedding), et sa carte de la base de connaissances prend les fichiers déposés
 sur elle comme le fait son bouton ; un fichier déposé là où rien ne le prend est refusé au lieu d'être ouvert
 par le navigateur. Les nombres de l'interface prennent leur singulier et leur pluriel dans chaque langue
-(`tn()` de [`web/js/i18n.js`](web/js/i18n.js), via `Intl.PluralRules`), et ses décimales et ses
+(`tn()` de [`web/js/i18n.js`](../gulliver/web/js/i18n.js), via `Intl.PluralRules`), et ses décimales et ses
 tailles les formes de la langue (« 23,5 jetons/s », « 2,4 Mo »).
 
 Le prompt d'une question est construit pour le cache du moteur, qui garde les clés et valeurs de
 chaque conversation et ne recalcule que les tokens qui diffèrent de ce qu'il a déjà lu
-([`web/js/app.js`](web/js/app.js)) :
+([`web/js/app.js`](../gulliver/web/js/app.js)) :
 
 L'application dimensionne ses choix à partir du contexte de travail du modèle : son contexte, tel que le
 moteur le donne, dans la limite de ce que l'ordinateur lit en quatre minutes à la vitesse que le moteur a mesurée
@@ -734,8 +734,8 @@ qu'il change ; une valeur laissée sur automatique garde le choix du service, et
 arrière-plan garde ses propres valeurs.
 
 La page des composants tiers, ouverte depuis À propos, liste les composants de l'application
-web ([`web/vendor/components.json`](web/vendor/components.json), que
-[`tools/update_web_vendor.sh`](tools/update_web_vendor.sh) tient à jour avec leurs versions),
+web ([`web/vendor/components.json`](../gulliver/web/vendor/components.json), que
+[`tools/update_web_vendor.sh`](../gulliver/tools/update_web_vendor.sh) tient à jour avec leurs versions),
 ceux des programmes et des moteurs, depuis le dossier `licenses` de l'installation, et les
 modèles installés, chacun avec sa version, son rôle et sa licence, dont le texte s'ouvre dans la page.
 
@@ -743,20 +743,20 @@ modèles installés, chacun avec sa version, son rôle et sa licence, dont le te
 
 | Dossier                  | Contenu                                                                      |
 |--------------------------|------------------------------------------------------------------------------|
-| [`engine/`](engine)      | le moteur d'inférence : environnement d'exécution, noyaux, ordonnanceur, formats de conversation, périphériques |
-| [`host/`](host)          | le service : serveur, réglages, stockage, modèles, mises à jour, certificats, accès au web |
-| [`common/`](common)      | l'interface C des moteurs, JSON, journaux, détails de la plateforme et du processeur |
-| [`windows/`](windows)    | l'icône, l'installateur, leurs fenêtres et leurs textes en cinq langues       |
-| [`web/`](web)            | l'application web, la page Swagger et la description OpenAPI                  |
-| [`resources/`](resources)| icônes, images, licence, ressources de version, modèles livrés avec Albireo   |
-| [`cmake/`](cmake)        | chaîne de compilation MinGW-w64, charge utile de l'installateur, bibliothèques d'exécution des périphériques, téléchargements des modèles |
-| [`tests/`](tests)        | tests des noyaux, de l'environnement d'exécution, du tokenizer et des périphériques, pilote du moteur, banc de mesure |
-| [`tools/`](tools)        | scripts de build et de test, préparation des modèles livrés avec Albireo, catalogue, flux, publication, paquet hors ligne, images |
+| [`engine/`](../gulliver/engine)      | le moteur d'inférence : environnement d'exécution, noyaux, ordonnanceur, formats de conversation, périphériques |
+| [`host/`](../gulliver/host)          | le service : serveur, réglages, stockage, modèles, mises à jour, certificats, accès au web |
+| [`common/`](../gulliver/common)      | l'interface C des moteurs, JSON, journaux, détails de la plateforme et du processeur |
+| [`windows/`](../gulliver/windows)    | l'icône, l'installateur, leurs fenêtres et leurs textes en cinq langues       |
+| [`web/`](../gulliver/web)            | l'application web, la page Swagger et la description OpenAPI                  |
+| [`resources/`](../gulliver/resources)| icônes, images, licence, ressources de version, modèles livrés avec Albireo   |
+| [`cmake/`](../gulliver/cmake)        | chaîne de compilation MinGW-w64, charge utile de l'installateur, bibliothèques d'exécution des périphériques, téléchargements des modèles |
+| [`tests/`](../gulliver/tests)        | tests des noyaux, de l'environnement d'exécution, du tokenizer et des périphériques, pilote du moteur, banc de mesure |
+| [`tools/`](../gulliver/tools)        | scripts de build et de test, préparation des modèles livrés avec Albireo, catalogue, flux, publication, paquet hors ligne, images |
 
 ## Construire sous Windows
 
 Prérequis : Windows 10 ou 11 sur x64, un accès à Internet, direct ou par un proxy, et
-l'espace libre indiqué ci-dessous. Le script [`tools/build_windows.ps1`](tools/build_windows.ps1) commence
+l'espace libre indiqué ci-dessous. Le script [`tools/build_windows.ps1`](../gulliver/tools/build_windows.ps1) commence
 par une étape, « vérification des prérequis », qui vérifie ce dont le build a besoin, installe ce qui
 manque et affiche un tableau de ce qu'il a trouvé et installé :
 
@@ -798,7 +798,7 @@ la boîte à outils, son intégration à Visual Studio ou cuDNN manque, le scrip
 archives redistribuables que NVIDIA publie pour Windows : CUDA 12.9.1 (le compilateur, l'environnement
 d'exécution, les en-têtes de CCCL, cuBLAS, cuRAND, cuSOLVER et l'intégration à Visual Studio) et
 cuDNN 9.11.0, les versions qui gardent les séries GeForce GTX 900 et 10.
-[`cmake/cuda_redist.cmake`](cmake/cuda_redist.cmake) les télécharge une seule fois, 1,6 Go, dans
+[`cmake/cuda_redist.cmake`](../gulliver/cmake/cuda_redist.cmake) les télécharge une seule fois, 1,6 Go, dans
 `%LOCALAPPDATA%\Albireo\build-cache\cuda` (`-CudaCache <folder>` place ce cache ailleurs),
 vérifie chacune par rapport au SHA-256 des manifestes de NVIDIA, retélécharge une archive qui ne
 correspond pas, et les y dispose sous forme d'une boîte à outils et d'un dossier cuDNN, 4,2 Go avec les archives ; une
@@ -812,7 +812,7 @@ moteurs, quel que soit son propre matériel.
 
 dlib est configuré pour un périphérique par arbre de build, si bien que les moteurs des périphériques sont construits dans leurs
 propres arbres et rejoignent l'installateur par `ALBIREO_EXTRA_ENGINE_DIRS`. Le script
-[`tools/build_windows.ps1`](tools/build_windows.ps1) exécute toute la séquence depuis la racine du
+[`tools/build_windows.ps1`](../gulliver/tools/build_windows.ps1) exécute toute la séquence depuis la racine du
 dépôt :
 
 ```
@@ -916,7 +916,7 @@ moteur OpenVINO utilise l'environnement d'exécution partagé des propres biblio
 
 Le service, les moteurs processeur et les tests se construisent sous Linux, qui sert au développement
 (`--console` lance le service dans le terminal, `ALBIREO_HOME` désigne son dossier de données).
-[`tools/prerequisites_linux.sh`](tools/prerequisites_linux.sh) vérifie d'abord les outils du build,
+[`tools/prerequisites_linux.sh`](../gulliver/tools/prerequisites_linux.sh) vérifie d'abord les outils du build,
 CMake 3.21 ou suivant, un compilateur C++23, make ou ninja, Python 3.8 ou suivant, git et curl, et
 installe ceux qui manquent avec apt-get (Debian, Ubuntu) ou dnf (Fedora), via sudo, après
 avoir nommé les paquets ; `--dry-run` affiche la commande sans la lancer, et
@@ -1224,10 +1224,10 @@ que les fenêtres expliquent dans la langue de l'utilisateur.
 ## Accès au web
 
 Le bouton Web de la zone de saisie donne au modèle deux outils qui atteignent le web par le service
-([`host/web_access.h`](host/web_access.h)) : `web_search`, qui cherche dans Wikipédia, et
+([`host/web_access.h`](../gulliver/host/web_access.h)) : `web_search`, qui cherche dans Wikipédia, et
 `fetch_page`, qui lit une page à une adresse, l'un des résultats ou une adresse que l'utilisateur a donnée. Le
 service fait les requêtes, pour que l'application ne charge toujours rien d'une autre origine, et
-rend les octets qu'il a lus, que l'application décode ([`web/js/web.js`](web/js/web.js)) : un
+rend les octets qu'il a lus, que l'application décode ([`web/js/web.js`](../gulliver/web/js/web.js)) : un
 texte avec `TextDecoder` et son jeu de caractères, le HTML avec `DOMParser`, le PDF avec son lecteur.
 
 | Route | Corps | Réponse |
@@ -1485,7 +1485,7 @@ dont la largeur est la largeur de ses tokens, les noms les plus proches départa
 
 ## Modèles livrés avec Albireo
 
-[`resources/builtin_models.json`](resources/builtin_models.json) nomme les modèles que porte l'installateur
+[`resources/builtin_models.json`](../gulliver/resources/builtin_models.json) nomme les modèles que porte l'installateur
 complet, le fichier dont chacun provient, épinglé à un commit avec sa taille et son SHA-256,
 et la quantification que livre Albireo :
 
@@ -1498,14 +1498,14 @@ Le build les récupère et les convertit de la même façon que l'exemple d'impo
 ([`examples/slm_gguf_import_ex.cpp`](https://github.com/Aughra/gulliver/blob/archive/dlib-2026-12-03/examples/slm_gguf_import_ex.cpp)), avec le code
 du moteur :
 
-1. [`cmake/builtin_models.cmake`](cmake/builtin_models.cmake) télécharge chaque fichier une seule fois dans le
+1. [`cmake/builtin_models.cmake`](../gulliver/cmake/builtin_models.cmake) télécharge chaque fichier une seule fois dans le
    cache, `%LOCALAPPDATA%\Albireo\build-cache` (`~/.cache/albireo` sous Linux, `ALBIREO_MODEL_CACHE`
    ou `-ModelCache` sinon), nommé d'après son SHA-256, qu'il vérifie ; un fichier déjà présent n'est gardé
    que si sa taille et son SHA-256 correspondent, et un téléchargement s'arrête après deux minutes sans données ;
    derrière un proxy, le téléchargement prend celui de `HTTPS_PROXY`. `build_windows.ps1` donne d'abord au cache les fichiers déjà présents sur
    l'ordinateur, dans le dossier des modèles d'une installation d'Albireo ou dans `$HOME\models`, dont le
    SHA-256 correspond ;
-2. [`tools/albireo_builtin.cpp`](tools/albireo_builtin.cpp) le lit avec le lecteur GGUF de dlib,
+2. [`tools/albireo_builtin.cpp`](../gulliver/tools/albireo_builtin.cpp) le lit avec le lecteur GGUF de dlib,
    résout sa géométrie comme le fait le moteur, ce qui rejette une architecture ou une configuration que le
    moteur n'exécute pas, vérifie que son tokenizer restitue un texte qu'il a encodé et que le moteur
    reconnaît son chat template ;
@@ -1521,7 +1521,7 @@ du moteur :
 4. le fichier converti est relu et revérifié, puis gardé dans le cache sous le nom de sa
    conversion, pour que les builds suivants le réutilisent ; il atteint `bin/models` de l'arbre de build par un
    lien physique, avec son manifeste `builtin.json`, et l'installateur complet comme la surcouche qui
-   suit son programme ([`common/builtin_models.h`](common/builtin_models.h)), ou dans
+   suit son programme ([`common/builtin_models.h`](../gulliver/common/builtin_models.h)), ou dans
    `albireo-setup.models` à côté de lui quand les deux atteindraient les 4 Gio qu'exécute Windows ; la surcouche est
    relue avant de prendre son nom.
 
@@ -1597,7 +1597,7 @@ pendant que le service indique au gestionnaire des services de Windows que son a
 
 Le flux et le catalogue vivent dans [`dist/albireo`](https://github.com/Cydral/Dlib-Transformer-extensions/tree/main/dist/albireo) du dépôt, chacun
 avec une signature détachée (ECDSA P-256 sur ses octets exacts) que les programmes vérifient avec la clé
-publique intégrée à [`host/crypto.cpp`](host/crypto.cpp). La clé privée reste chez l'éditeur ;
+publique intégrée à [`host/crypto.cpp`](../gulliver/host/crypto.cpp). La clé privée reste chez l'éditeur ;
 `albireo-sign keygen` refuse un chemin qui existe, pour que la clé du flux ne soit jamais remplacée, et
 ne donne la clé privée qu'au compte qui l'exécute. Les programmes voyagent dans l'installateur, qui
 porte le service, l'icône, chaque moteur avec les bibliothèques d'exécution de son périphérique, et l'application
@@ -1609,11 +1609,11 @@ derniers venant de leurs adresses officielles quand l'espace ne les sert pas (vo
 signatures et les empreintes vérifient chaque fichier. (Le fork macOS ne garde de cet espace ni le lien, ni son
 mot de passe, ni le nom de l'hébergeur.)
 
-[`tools/publish_release.py`](tools/publish_release.py) écrit le flux d'une version à partir de son
+[`tools/publish_release.py`](../gulliver/tools/publish_release.py) écrit le flux d'une version à partir de son
 installateur sans modèles : il vérifie que l'installateur porte la version de
-[`common/version.h`](common/version.h), écrit le flux avec le nom de l'installateur dans le lien,
+[`common/version.h`](../gulliver/common/version.h), écrit le flux avec le nom de l'installateur dans le lien,
 sa taille et son SHA-256, le signe, vérifie la signature, met en place le flux et sa signature
-et affiche les commandes qui les envoient. [`tools/fill_public_link.py`](tools/fill_public_link.py)
+et affiche les commandes qui les envoient. [`tools/fill_public_link.py`](../gulliver/tools/fill_public_link.py)
 remplit ensuite la copie locale du lien, le dossier que synchronise le service de stockage : `dist` copie le
 flux et le catalogue signés avec leurs signatures, vérifiés avec `albireo-sign`, et les deux installateurs
 sous leurs noms, vérifiés par rapport au flux, avec le fichier des modèles de l'installateur complet

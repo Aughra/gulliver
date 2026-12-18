@@ -134,7 +134,7 @@ Documents du fork qui doivent toujours rester **vrais** :
 
 **À la fin de chaque sous-étape**, avant de la déclarer terminée : relire ces documents et corriger ce que le changement rend faux ou incomplet. Une doc qui décrit un état dépassé est un défaut, au même titre qu'un test qui ment. Critère vérifiable : aucune commande, option, cible ou résultat cité dans ces documents ne contredit le code ni le dernier build.
 
-Les documents de l'original (les articles de `docs/` en anglais, les README de Gulliver et de Pseudalis ; le `Readme.md` de la racine présente le fork depuis le retrait de dlib) ne sont modifiés que si un changement du fork les rend faux, et le plus légèrement possible (règle de fusion).
+Les documents de l'original (les articles de `docs/` en anglais, la documentation d'origine (`docs/albireo-original.md`), le README de Pseudalis ; le `README.md` de la racine présente le fork depuis le retrait de dlib) ne sont modifiés que si un changement du fork les rend faux, et le plus légèrement possible (règle de fusion).
 
 ### Les notes pour l'auteur (à transmettre à l'auteur de l'original)
 
