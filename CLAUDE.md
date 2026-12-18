@@ -34,7 +34,7 @@ Les solutions propres au Mac sont la règle (instructions NEON, `__fp16`, Accele
 
 | Nom | Dépôt | Rôle |
 |---|---|---|
-| `origin` | `Aughra/gulliver` | Le fork (public, comme l'original), où l'on pousse. Le compte `gh` connecté sur le Mac est `Aughra`. |
+| `origin` | `Aughra/gulliver` | Le dépôt de Gulliver (public), où l'on pousse. Recréé le 2026-12-18 hors du réseau de forks de GitHub (demande de l'humain) ; l'ancien, resté fork de l'original, est `Aughra/gulliver-ancien`, gardé en secours : ne rien y pousser. Le compte `gh` connecté sur le Mac est `Aughra`. |
 
 ### Détaché de l'original (depuis le 2026-11-11)
 
@@ -42,7 +42,7 @@ Décision de l'humain : l'original avance trop vite pour être suivi (16 commits
 
 - Les fichiers de l'original peuvent être modifiés quand le travail le demande, sans la règle du plus petit changement sous `#ifdef __APPLE__`. Rester propre et lisible : ne pas reformater ni réorganiser sans raison.
 - Préférer encore un fichier neuf pour un module nouveau (le moteur Metal, par exemple).
-- **Mises à jour de l'original bloquées** (décision de l'humain, 2026-12-18 : « pour ne pas le faire par erreur ») : la liaison `upstream` est retirée et la branche `main` de `origin` refuse les « force push » et la suppression. Ne pas rajouter `upstream`, ne pas utiliser « Sync fork » sur GitHub. On peut reprendre une idée ou une correction de l'original **à la main**, en la lisant sur GitHub et en le disant dans le journal.
+- **Mises à jour de l'original bloquées** (décision de l'humain, 2026-12-18 : « pour ne pas le faire par erreur ») : la liaison `upstream` est retirée et la branche `main` de `origin` refuse les « force push » et la suppression. Ne pas rajouter `upstream`. On peut reprendre une idée ou une correction de l'original **à la main**, en la lisant sur GitHub et en le disant dans le journal.
 - **Branche `original`** : copie figée de l'original au 2026-12-18 au plus tard, jamais fusionnée dans `main` ni modifiée ; elle n'est plus mise à jour. Pour lire ses fichiers : `git show original:<chemin>`.
 - Gulliver ne garde que macOS (voir « Le projet ») ; ne jamais regénérer ni re-signer les flux ou clés de l'original.
 
