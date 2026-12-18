@@ -3740,3 +3740,16 @@ Le fork modifie aussi dlib depuis le 2026-11-14, quand le portage le demande. Ch
 ---
 
 *Écrit pour l'auteur de l'original et tenu à jour par le fork : les entrées les plus récentes peuvent se trouver en fin de section. Ce document ne contient aucun chemin de machine privée, aucune clé et aucun jeton.*
+
+### Changement 97 : un modèle à experts restait sur le processeur pour une largeur qu'il n'emploie pas (Gulliver 9.5.3)
+
+Propre au Mac (moteur Metal du fork). Le contrôle qui décide si le GPU prend un modèle exigeait, pour chaque
+couche, une largeur de bloc feed-forward dense multiple de 256. Une couche à experts sans bloc dense à côté
+n'emploie pas cette largeur ; Qwen3-Coder-30B-A3B annonce pourtant 5 472, et restait entier sur le processeur
+(`GPU: the passes stay on the processor, the kernels do not cover widths that are not multiples of 256`).
+Correction : la largeur n'est plus contrôlée sur ces couches (`engine/cpu_runtime_metal.cpp`).
+
+Mac mini M5 Pro, `bench_runtime`, cache en 8 bits, 512 tokens : lecture 96-97 → 1 598 tokens/s, écriture
+37-38 → 91,5 (une seule passe après correction, à confirmer en alternance). Perplexité (8 morceaux de 512) :
+GPU 12,356, processeur 12,331, llama.cpp 12,369. Le juge PyTorch n'a pas été lancé (modèle d'origine non
+présent sur la machine) ; aucun calcul n'a changé, seul le chemin.

@@ -35,6 +35,10 @@ Lecture et écriture : les deux passes, en tokens par seconde.
 - **En écriture**, leur part va de 29 à 88 % ; l'attention et les autres couches pèsent davantage.
 - **Qwen3-Coder-30B ne montre aucun travail de la puce graphique** et lit environ 17 fois moins vite que les autres Qwen3 30B. Il semble tourner sur le processeur (la mesure de la semaine le note aussi). Cause inconnue.
 
+## Correction de Qwen3-Coder (9.5.3, le même jour)
+
+Cause : le contrôle du GPU exigeait un bloc dense de largeur multiple de 256, y compris sur les couches à experts qui n'en ont pas (le fichier annonce 5 472). Après correction, à 512 tokens : lecture 1 598 tokens/s (contre 96-97), écriture 91,5 (contre 37-38). Perplexité : GPU 12,356, processeur 12,331, llama.cpp 12,369.
+
 ## Limites
 
 - Les parts viennent d'une somme de chronomètres par noyau : ils se chevauchent, et les produits denses d'Apple (MPS) n'y sont pas comptés. Ce sont des ordres de grandeur.

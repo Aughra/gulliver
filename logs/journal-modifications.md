@@ -1,3 +1,10 @@
+## 2026-12-18 — Faire passer Qwen3-Coder-30B sur le GPU (9.5.3)
+
+- **Quoi** : la largeur feed-forward dense n'est plus contrôlée sur les couches à experts qui n'ont pas de bloc dense.
+- **Fichiers** : `engine/cpu_runtime_metal.cpp`, version, notes de version, `docs/notes-pour-l-auteur.md`, `docs/differences-mac-windows.md`, `docs/mesures/experts-moe.md`, `logs/reprise.md`, ce journal.
+- **Pourquoi** : le modèle restait sur le processeur à cause d'une valeur qu'il n'emploie pas.
+- **Étapes** : compilation, lecture 97 → 1 598 tokens/s, perplexité comparée (GPU, processeur, llama.cpp), test complet ; juge PyTorch non lancé (modèle d'origine absent).
+
 ## 2026-12-18 — Mesurer le temps des experts MoE (branche macmoe)
 
 - **Quoi** : vitesse et part des experts sur six modèles à experts ; Qwen3-Coder-30B semble tourner sur le processeur.

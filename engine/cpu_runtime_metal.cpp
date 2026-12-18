@@ -228,7 +228,12 @@ namespace gulliver
         };
         auto layer_widths = [&]() {
             for (long li = 0; li < cfg_.n_layers; ++li)
-                if (!ffn_width(li) || cfg_.layer_q_dim(li) % 256 != 0) return false;
+            {
+                // Une couche à experts sans bloc dense à côté n'emploie pas la largeur feed-forward annoncée
+                // (Qwen3-Coder-30B : 5 472, le modèle restait sur le processeur pour cette seule raison).
+                const bool dense = !cfg_.moe_layer(li) || cfg_.dense_beside_experts;
+                if ((dense && !ffn_width(li)) || cfg_.layer_q_dim(li) % 256 != 0) return false;
+            }
             return true;
         };
         if (cfg_.is_moe() && cfg_.n_experts_used > 32) why = "more than 32 experts per token";

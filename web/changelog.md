@@ -2,6 +2,15 @@
 
 Gulliver, le service de chat local pour macOS sur puce Apple, dérivé d'Albireo Community Edition (Cydral Technology) et maintenu par papy cyber. Les numéros suivent la gestion sémantique des versions : majeur pour une rupture, mineur pour une fonction nouvelle, correctif pour une correction. Les versions sont présentées de la plus récente à la plus ancienne. (Les sections antérieures à la 6.0.0 nomment le service « Albireo », son nom avant le renommage.)
 
+## 9.5.3
+
+### Performances
+
+- **Qwen3-Coder-30B passe sur la puce graphique** (il restait sur le processeur). Sur le Mac mini, pour une
+  question de 512 tokens : lecture de 97 à 1 598 tokens/s, écriture de 37 à 91 tokens/s.
+
+---
+
 ## 9.5.2
 
 ### Corrections
