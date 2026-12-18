@@ -30,21 +30,20 @@ Les solutions propres au Mac sont la règle (instructions NEON, `__fp16`, Accele
 
 **Priorité : le Gulliver le plus rapide possible sur le Mac mini** (décision de l'humain, 2026-11-21, qui lève l'arrêt des mesures de vitesse du 2026-11-20). Le but est que Gulliver devance llama.cpp et MLX en lecture et en écriture, sur les modèles des tests, **sans rien perdre en justesse**. Méthode : la rubrique « Tests de vitesse » ([docs/mesures/tests-de-vitesse.md](docs/mesures/tests-de-vitesse.md)) donne les écarts et l'ordre des chantiers (chantier « Vitesse » de la feuille de route) ; on **apprend de MLX** (licence MIT : on lit ses noyaux Metal et on reprend ses techniques dans le moteur de Gulliver, en le citant), sans l'embarquer, pour garder Gulliver indépendant. Chaque optimisation est mesurée en alternance contre la version d'avant (règle de mesure ci-dessous) **et** sa perplexité vérifiée identique (`tools/justesse_moteurs.sh`) avant d'être gardée ; pour un changement qui touche aux calculs, le juge de référence (`build/torch-venv/bin/python tools/justesse_reference.py <gguf> build/hf-models/<modèle>`, le modèle d'origine calculé par PyTorch, outil à côté dont Gulliver ne dépend pas) doit garder son accord avec l'origine.
 
-### Deux dépôts distants
+### Un seul dépôt distant
 
 | Nom | Dépôt | Rôle |
 |---|---|---|
 | `origin` | `Aughra/gulliver` | Le fork (public, comme l'original), où l'on pousse. Le compte `gh` connecté sur le Mac est `Aughra`. |
-| `upstream` | `Cydral/Dlib-Transformer-extensions` | L'original, qui continue d'avancer ; on ne fait qu'y lire, et on ne le fusionne plus (voir ci-dessous). |
 
 ### Détaché de l'original (depuis le 2026-11-11)
 
-Décision de l'humain : l'original avance trop vite pour être suivi (16 commits en deux jours), et le moteur Metal demande des changements profonds. **Le fork ne fusionne plus `upstream/main`** ; la dernière fusion est `535a6fb` (original à `184ea00`, Albireo 1.0.12). Donc :
+Décision de l'humain : l'original avance trop vite pour être suivi (16 commits en deux jours), et le moteur Metal demande des changements profonds. **Le fork ne fusionne plus l'original** ; la dernière fusion est `535a6fb` (original à `184ea00`, Albireo 1.0.12). Donc :
 
 - Les fichiers de l'original peuvent être modifiés quand le travail le demande, sans la règle du plus petit changement sous `#ifdef __APPLE__`. Rester propre et lisible : ne pas reformater ni réorganiser sans raison.
 - Préférer encore un fichier neuf pour un module nouveau (le moteur Metal, par exemple).
-- `upstream` reste en lecture : on peut y reprendre une idée ou une correction **à la main**, en le disant dans le journal, jamais par `git merge`.
-- **Branche `original`** (demande de l'humain, 2026-11-27 : « le suivre, dans une autre branche, pour voir ce qu'il fait en parallèle ») : une branche qui suit `upstream/main` (aussi poussée sur `origin`, pour la lire sur GitHub), jamais fusionnée dans `main` ni modifiée. Mise à jour : `git fetch upstream main:original` (avance la branche sans la sortir), puis `git push origin original` ; ce qui a changé : `git log --oneline <avant>..original`. Pour lire ses fichiers sans quitter `main` : `git show original:<chemin>`, ou un worktree hors du dépôt. Au début de chaque session, après le `git fetch upstream`, dire aussi ce que les nouveaux commits de l'original apportent (en quelques lignes, surtout ce qui touche Albireo, le moteur ou dlib).
+- **Mises à jour de l'original bloquées** (décision de l'humain, 2026-12-18 : « pour ne pas le faire par erreur ») : la liaison `upstream` est retirée et la branche `main` de `origin` refuse les « force push » et la suppression. Ne pas rajouter `upstream`, ne pas utiliser « Sync fork » sur GitHub. On peut reprendre une idée ou une correction de l'original **à la main**, en la lisant sur GitHub et en le disant dans le journal.
+- **Branche `original`** : copie figée de l'original au 2026-12-18 au plus tard, jamais fusionnée dans `main` ni modifiée ; elle n'est plus mise à jour. Pour lire ses fichiers : `git show original:<chemin>`.
 - Gulliver ne garde que macOS (voir « Le projet ») ; ne jamais regénérer ni re-signer les flux ou clés de l'original.
 
 ---
@@ -75,7 +74,7 @@ Outils présents sur le Mac : AppleClang (Xcode), CMake et Ninja (Homebrew), `gh
 
 ## Méthode de travail
 
-- **Au début de chaque session : lire [logs/reprise.md](logs/reprise.md) en premier**, puis, pour information seulement, lancer `git fetch upstream` et dire combien de commits l'original a reçus depuis la dernière fusion.
+- **Au début de chaque session : lire [logs/reprise.md](logs/reprise.md) en premier**.
 - **Chantier Gulliver en cours (depuis le 2026-11-17)** : le projet est renommé **Albireo → Gulliver**, avec un stockage par profil côté service puis le RAG en C++. Pour le reprendre ou le continuer, **lire d'abord l'avancement [logs/chantier-gulliver.md](logs/chantier-gulliver.md) (où on en est, quoi ensuite) et le plan [docs/chantier-gulliver-plan.md](docs/chantier-gulliver-plan.md)**. Mettre à jour l'avancement **à la fin de chaque sous-étape**, avant la suivante. Tant que le chantier n'est pas fini, le nom « Albireo » reste présent dans beaucoup de documents (dont ce fichier) : la mise à jour du nom suit les sous-étapes du bloc 0.
 - **Mener le chantier Gulliver jusqu'au bout sans s'arrêter** (demande de l'humain, 2026-11-17 : « tu continues tout le projet sans t'arrêter, vraiment tout le projet pas les étapes ») : enchaîner **toutes** les sous-étapes des blocs 0, A et B sans rendre la main entre elles ni attendre de validation. **Trancher soi-même** les choix de conception (y compris ceux qui auraient été des questions) selon ce qui sert le mieux le projet, les noter dans l'avancement avec leur raison, et continuer. Garder les garde-fous : chaque sous-étape compile/teste, est commitée et poussée, l'avancement et la non-régression sont tenus à jour. Ne s'arrêter que pour un vrai blocage technique (ne compile pas, test échoue sans correction évidente) ou un risque de perte de données/sécurité réel — et même alors, tenter d'abord de le résoudre.
 - **Un plan de codage avant d'écrire du code, repassé trois fois** (demande de l'humain, 2026-12-06) : ne jamais se mettre à coder directement. D'abord un plan **assez long** : ce que le changement touche fichier par fichier, dans quel ordre, ce qui se vérifie à chaque étape et comment, les critères vérifiables, et ce qui pourrait casser ailleurs. Puis **le relire trois fois** pour l'améliorer, en disant à chaque passe ce qu'elle a changé : **retirer** ce qui ne sert pas, **ajouter** ce qui manque, **changer** ce qui est mal ordonné ou mal posé. Le plan d'une sous-étape de chantier est consigné là où vit son avancement (`logs/reprise.md`, le carnet du jour) ; un plan court pour une correction d'une ligne reste une exception à dire.
@@ -142,13 +141,13 @@ Les documents de l'original (les articles de `docs/` en anglais, la documentatio
 
 - **Chaque fois qu'on trouve une erreur de l'original**, l'y ajouter dans la même sous-étape. Une erreur, c'est un bug sur toute plateforme, un test fragile, un avertissement du compilateur, un réglage de serveur suspect, ou un code propre à Linux ou à x86 qui casse sur Mac. Ranger l'entrée dans la bonne partie : bugs et tests fragiles, portabilité macOS, ou remarques. Mettre à jour le tableau du résumé.
 - **Chaque entrée donne** :
-  - l'endroit exact dans l'original (fichier et ligne dans `upstream/main`, avec le commit de référence en tête du document) ;
+  - l'endroit exact dans l'original (fichier et ligne dans la branche `original`, avec le commit de référence en tête du document) ;
   - ce qui se passe, avec le message d'erreur copié ;
   - comment le reproduire ;
   - la correction du fork, avec son commit, ou une suggestion marquée **non testée** ;
   - ce qui est vérifié et ce qui ne l'est pas ;
   - une ligne **« Mac ou Windows »** : « aussi sous Windows » quand le défaut est dans du code ou un service communs (l'humain en fait alors une PR vers l'original), « propre au Mac » (ou à Linux) quand il tient au système. Faute de machine Windows, dire que c'est déduit du code, non vérifié. Reporter le classement dans la colonne « Mac ou Windows » du résumé.
-  - pour une entrée « aussi sous Windows » qui se corrige dans le code : le **nom du fichier**, l'**extrait du code avant** (avec ses numéros de ligne dans `upstream/main`) et le **code après la correction**, **corrigé dans le fork** dans la même sous-étape (le fork est détaché : plus de copie hors du dépôt), avec le commit, et marqué non testé sous Windows.
+  - pour une entrée « aussi sous Windows » qui se corrige dans le code : le **nom du fichier**, l'**extrait du code avant** (avec ses numéros de ligne dans la branche `original`) et le **code après la correction**, **corrigé dans le fork** dans la même sous-étape (le fork est détaché : plus de copie hors du dépôt), avec le commit, et marqué non testé sous Windows.
 - **Chaque gain de vitesse** y est consigné dans la partie « Vitesse » : les temps d'avant, le changement (quoi, exactitude, commit) et les temps d'après, en mesures alternées selon la règle de mesure. Mettre aussi à jour le tableau « Bilan ».
 - Quand l'original corrige un point après une fusion, le marquer comme corrigé, avec le commit de l'original, plutôt que de l'effacer.
 - Ni secret, ni chemin privé (`/Users/...`), ni adresse e-mail.
@@ -227,7 +226,7 @@ CLAUDE.md est le document d'autorité du fork. En cas de contradiction avec un a
 
 - On travaille sur `main`. Pour garder un état, poser un tag (`archive/<sujet>-<date>`).
 - **Commit de soi-même** après chaque unité de travail cohérente et **vérifiée** (build ou test réussi), avec son entrée dans le journal. Messages en français, concis, à l'impératif : le *quoi* et le *pourquoi*.
-- **Push vers `origin` seulement**, après chaque commit (la pause GitHub du 25 novembre 2026 est levée depuis le 27, demande de l'humain : push, `fetch` et `gh` reprennent). Jamais de push vers `upstream`, jamais de `--force`, jamais de PR vers l'original sans demande explicite.
-- **Ne plus fusionner l'original** (décision du 2026-11-11, voir « Détaché de l'original ») ; si l'humain revenait dessus : `git fetch upstream` puis `git merge upstream/main`, seulement à sa demande. En cas de conflit, s'arrêter, montrer les deux versions et expliquer le choix à faire.
+- **Push vers `origin` seulement**, après chaque commit (la pause GitHub du 25 novembre 2026 est levée depuis le 27, demande de l'humain : push, `fetch` et `gh` reprennent). Jamais de `--force`, jamais de PR vers l'original sans demande explicite.
+- **Ne jamais fusionner l'original** (voir « Détaché de l'original »).
 - Ne jamais commiter `build/`, les modèles `.gguf` ni les `.dat` (déjà ignorés).
 - **GitHub Actions au minimum** (demande de l'humain, 2026-11-27, répétée : « surtout » ; forfait épuisé) : ce dépôt n'a aucun workflow, et n'en prend un que s'il sert vraiment ; jamais de déclenchement à chaque push ni à chaque PR, mais un lancement à la main ou planifié, **deux fois par jour au plus**. Un workflow superflu se remplace par un simple commit et push. La même règle vaut pour tous ses projets (`~/.claude/CLAUDE.md`).
