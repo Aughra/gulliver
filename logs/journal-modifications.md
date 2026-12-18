@@ -1,3 +1,10 @@
+## 2026-12-18 — Mesurer dans le moteur une lecture de 4 096 tokens
+
+- **Quoi** : répartition du temps GPU sur Qwen3-30B : experts 59 %, attention 13 %, produits MPS de l'attention 13 %, processeur 4 à 6 % du total ; corrige l'estimation de 41 % ; conclusion dans l'épisode 95.
+- **Fichiers** : `docs/mesures/experts-moe.md`, `blog/95-le-gros-du-temps-est-bien-chez-les-experts.md`, `blog/README.md`, `logs/reprise.md`, ce journal.
+- **Pourquoi** : demande de l'humain.
+- **Étapes** : copie de travail à part (instrumentation jetable, non commitée), trois alternances, somme découpée égale au temps normal ; moteur et service inchangés ; commit et push sur `macmoe`.
+
 ## 2026-12-18 — Sonder le produit des experts MoE contre MPS
 
 - **Quoi** : sonde qui chronomètre `mm_id_nax64` contre MPS aux tailles de Qwen3-30B ; à 4 096 tokens MPS est 35 à 45 % devant, à 512 le noyau du moteur ; épisode 94.

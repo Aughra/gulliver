@@ -4,6 +4,19 @@
 
 ## État actuel
 
+- **2026-12-18 : lecture de 4 096 tokens mesurée dans le moteur** (épisode 95) : experts 59 % du temps GPU ;
+  les porter au niveau de MPS gagnerait 17 à 21 % (estimation). **En attente : ouvrir ou non le chantier de
+  `mm_id_nax`** (sans perdre l'avance à 512 tokens ; perplexité et juge de référence).
+- **2026-12-18 : plan de la mesure « où passe une lecture de 4 096 tokens »** (Qwen3-30B ; accord de
+  l'humain, parti dormir). 1. Copie de travail à part (`git worktree`, hors du dépôt), pour ne pas
+  recompiler sous le service en marche ; instrumentation jetable, jamais commitée. 2. Mode normal : temps
+  total, temps occupé du GPU, donc part du processeur. 3. Mode découpé : un tampon de commandes par suite
+  d'un même noyau **ou produit MPS**, attendu, chronométré par le GPU ; tableau par nom. 4. Contrôle :
+  la somme découpée doit rester proche du temps occupé normal ; trois passes alternées, charge notée.
+  5. Noter dans `docs/mesures/experts-moe.md`, épisode 95 en conclusion, journal, commit, push.
+  Relectures : (1) retiré `GULLIVER_GPU_PROFILE` comme source principale, il ne voit pas MPS ;
+  (2) ajouté le mode normal de contrôle, le découpage seul pouvant fausser le total ; (3) la copie de
+  travail passe avant tout le reste, et aucune optimisation n'est lancée à la suite (avis d'abord).
 - **2026-12-18 : sonde des experts faite** (`docs/mesures/experts-moe.md`). Avis donné à l'humain : pas de
   réécriture de `mm_id_nax` pour l'instant (gain estimé ≈ 13 % en lecture) ; d'abord mesurer dans le moteur
   où passe le reste du temps d'une lecture de 4 096 tokens. **En attente de son choix.**

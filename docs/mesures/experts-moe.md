@@ -80,3 +80,23 @@ Cause : le contrôle du GPU exigeait un bloc dense de largeur multiple de 256, y
 - La décompression des poids n'explique pas l'écart : en Q8_0, plus simple à lire, le noyau groupé ne va pas plus vite (15,7 contre 16,2).
 - Des tuiles de 32 cases, pour remplir les tuiles à 512 tokens, **perdent** partout en Q4_K.
 - **Estimation** : à 4 096 tokens, les trois produits des 48 couches font environ 0,9 s sur les 2,2 s de la lecture, soit **41 %**, loin des 80 % du profil par noyau (qui ne compte pas MPS et dont les chronomètres se chevauchent). Égaler MPS ferait gagner environ 13 % en lecture, moins que l'avance de MLX (35 %). Cette part de 41 % reste à vérifier dans le moteur.
+
+## Dans le moteur : où passe une lecture de 4 096 tokens (9.5.3, le même jour)
+
+Qwen3-30B-A3B Q4_K_M, `bench_runtime … 6 4096 1 0 q8 metal`, `BENCH_GPU_CONTEXT=8192`, sur une copie de travail à part avec une instrumentation jetable (non commitée) : passe normale (temps occupé du GPU) et passe découpée (un tampon de commandes par suite d'un même noyau ou produit MPS, attendu et chronométré par le GPU), en alternance, trois fois. Charge 1,9 à 2,3.
+
+- **Contrôle** : la somme découpée (1 986 à 1 993 ms) égale le temps occupé normal (1 987 à 2 003 ms).
+- Lecture normale : 2 063 à 2 118 ms (1 934 à 1 986 tokens/s). **Le processeur ne compte que pour 4 à 6 %** (temps total moins temps du GPU).
+
+| Poste (GPU) | ms | Part |
+|---|---|---|
+| Experts (`mm_id_nax64`, Q4_K : 36 couches) | 916 à 922 | 46 % |
+| Experts (`mm_id_nax64`, Q6_K : 12 couches) | 255 à 257 | 13 % |
+| Attention (`attention_flat_128`) | 253 à 254 | 13 % |
+| Produits denses de l'attention (MPS : q, o, k, v) | ≈ 256 | 13 % |
+| Routeur (MPS) | ≈ 17 | 1 % |
+| Tout le reste (normes, activations, copies, cache) | ≈ 280 | 14 % |
+
+- **Les experts font 59 % du temps du GPU**, et non 41 % : l'estimation tirée de la sonde était trop basse (36 couches Q4_K à 25,6 ms mesurées, contre 18,6 ms d'après la sonde).
+- **Estimation du gain** : si les experts allaient à la vitesse de MPS (temps × 0,69 à 0,74, rapport de la sonde en Q4_K à 4 096), la lecture gagnerait **17 à 21 %**, soit environ 2 300 tokens/s, encore sous MLX (2 514). Non vérifié : rien n'est réécrit, et la sonde donne à MPS des données déjà préparées.
+- Limite : le prompt du banc est fait de tokens artificiels ; l'aiguillage vers les experts d'un vrai texte peut différer.
