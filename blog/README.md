@@ -101,3 +101,4 @@ Chaque sujet est proposé par l'humain. Le premier jet vient de l'humain, et rel
 93. [Les spécialistes restés à la porte](93-les-specialistes-restes-a-la-porte.md)
 
 Pseudalis a eu son propre carnet, clos à son épisode 8, quand il a été fusionné dans Gulliver : [le blog de Pseudalis](pseudalis/README.md).
+94. [Le suspect n'était pas seul](94-le-suspect-n-etait-pas-seul.md)

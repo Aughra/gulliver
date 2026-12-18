@@ -63,3 +63,20 @@ Cause : le contrôle du GPU exigeait un bloc dense de largeur multiple de 256, y
 - Profil d'écriture sur 4 ou 5 tokens seulement : le plus fragile (LFM2.5 à 512 et Qwen3.6 à 512 ont des durées par token très hautes).
 - La charge était élevée pour les trois derniers modèles : ne pas comparer leurs vitesses à une autre séance sans les remesurer en alternance.
 - Le premier tableau (parts des experts) ne compare pas à d'autres moteurs.
+
+## La sonde : notre noyau des experts contre celui d'Apple (9.5.3, le même jour)
+
+`build/experts-sonde engine 10` (`macos/metal-sonde/experts_probe.swift`) : le vrai `mm_id_nax64`, compilé depuis les sources du moteur, sur des poids au hasard aux tailles de Qwen3-30B (128 experts, 8 par token). Chemins alternés sur trois tours. Charge 1,05 au début, 1,13 à la fin. Écart à un calcul en double : 1e-6 au plus, pour nous comme pour MPS. Débit en Tflop/s (milliers de milliards d'opérations par seconde), Q4_K.
+
+| Tokens, taille | Notre noyau, 128 experts | MPS, 128 experts | Notre noyau, 1 expert | MPS, un seul bloc | Nous, tuiles de 32 |
+|---|---|---|---|---|---|
+| 512, 768 × 2048 | 10,1 | 4,1 | 20,4 | 30,5 | 7,5 |
+| 512, 2048 × 768 | 10,2 | 5,9 | 21,4 | 30,8 | 8,6 |
+| 4 096, 768 × 2048 | 16,2 | 23,6 | 21,8 | 29,5 | 10,6 |
+| 4 096, 2048 × 768 | 17,7 | 24,0 | 22,6 | 24,6 | 12,4 |
+
+- **À 512 tokens, notre noyau va 1,7 à 2,5 fois plus vite que MPS** expert par expert.
+- **À 4 096 tokens, MPS est 35 à 45 % plus rapide**, et il travaille là avec des poids déjà développés et des activations déjà rassemblées, deux travaux non chronométrés.
+- La décompression des poids n'explique pas l'écart : en Q8_0, plus simple à lire, le noyau groupé ne va pas plus vite (15,7 contre 16,2).
+- Des tuiles de 32 cases, pour remplir les tuiles à 512 tokens, **perdent** partout en Q4_K.
+- **Estimation** : à 4 096 tokens, les trois produits des 48 couches font environ 0,9 s sur les 2,2 s de la lecture, soit **41 %**, loin des 80 % du profil par noyau (qui ne compte pas MPS et dont les chronomètres se chevauchent). Égaler MPS ferait gagner environ 13 % en lecture, moins que l'avance de MLX (35 %). Cette part de 41 % reste à vérifier dans le moteur.

@@ -4,6 +4,18 @@
 
 ## État actuel
 
+- **2026-12-18 : sonde des experts faite** (`docs/mesures/experts-moe.md`). Avis donné à l'humain : pas de
+  réécriture de `mm_id_nax` pour l'instant (gain estimé ≈ 13 % en lecture) ; d'abord mesurer dans le moteur
+  où passe le reste du temps d'une lecture de 4 096 tokens. **En attente de son choix.**
+- **2026-12-18 : plan de la sonde des experts** (`macos/metal-sonde/experts_probe.swift`, hors moteur).
+  1. Compiler les vrais noyaux (`metal_formats` + `metal_kernels_nax`) et chronométrer `mm_id_nax64` sur
+  des experts au hasard, aux tailles de Qwen3-30B (768×2048 et 2048×768, 128 experts, 8 par token).
+  2. Dans la même séance, en alternance : MPS expert par expert (poids déjà développés), MPS d'un seul
+  bloc (plafond), et notre noyau avec un seul expert. 3. Vérifier l'écart à un calcul en double.
+  4. Noter dans `docs/mesures/experts-moe.md`, donner l'avis, s'arrêter là.
+  Relectures : (1) retiré la comparaison au seul gros produit dense, qui n'isole pas les experts ;
+  (2) ajouté le routage inégal (des tuiles à moitié vides à 512 tokens) et Q8_0 pour isoler la
+  décompression ; (3) développement des poids par un noyau GPU qui reprend `dq8`, pas de copie en Swift.
 - **2026-12-18 : chantier « experts MoE » (branche `macmoe`).** Mesures dans `docs/mesures/experts-moe.md`.
   Qwen3-Coder-30B passe sur le GPU (9.5.3). Comparaison faite : MLX devant en lecture (+25 à +38 %),
   llama.cpp devant à 512 tokens seulement ; Gemma 4 en retard à l'écriture. **Prochain, avec l'accord de

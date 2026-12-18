@@ -164,3 +164,13 @@ zone que chacun lit. Sinon la sonde mesure un autre problème. Détail des onze 
 mesures :
 [logs/plan-attention-ecriture.md](../../logs/plan-attention-ecriture.md), mesures 80 et 82 des
 [notes pour l'auteur](../../docs/notes-pour-l-auteur.md).
+
+## Sonde des experts MoE (`experts_probe.swift`)
+
+Le produit groupé des experts du moteur (`mm_id_nax64`, compilé depuis `engine/`) contre `MPSMatrixMultiplication`
+aux mêmes tailles. Résultats : `docs/mesures/experts-moe.md`.
+
+```sh
+swiftc -O -o build/experts-sonde macos/metal-sonde/experts_probe.swift
+build/experts-sonde engine 10
+```

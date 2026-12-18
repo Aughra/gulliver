@@ -1,3 +1,10 @@
+## 2026-12-18 — Sonder le produit des experts MoE contre MPS
+
+- **Quoi** : sonde qui chronomètre `mm_id_nax64` contre MPS aux tailles de Qwen3-30B ; à 4 096 tokens MPS est 35 à 45 % devant, à 512 le noyau du moteur ; épisode 94.
+- **Fichiers** : `macos/metal-sonde/experts_probe.swift`, `macos/metal-sonde/README.md`, `docs/mesures/experts-moe.md`, `blog/94-le-suspect-n-etait-pas-seul.md`, `blog/README.md`, `logs/reprise.md`, ce journal.
+- **Pourquoi** : mesurer avant de toucher à `mm_id_nax`.
+- **Étapes** : sonde compilée et lancée (charge 1,05 à 1,13) ; moteur inchangé ; commit et push sur `macmoe`.
+
 ## 2026-12-18 — Comparer les experts MoE avec llama.cpp et MLX
 
 - **Quoi** : lecture et écriture de trois modèles à experts contre llama.cpp et MLX ; mesure MLX réparée ; épisode 93.
