@@ -6,8 +6,10 @@
 
 - **2026-12-18 : écriture de Gemma 4, cherché sans gain** (épisode 97, `docs/mesures/experts-moe.md`) :
   GPU 18 des 19 ms ; 8 bits lu par quatre sans effet ; MLX lit d'autres poids, l'écart réel est llama.cpp
-  (+22 %), inexpliqué. Aucun changement du moteur. Suite : lecture de Gemma 4 plus lente avec un contexte
-  de 262 144 (1 787 tokens/s) que de 8 192 (2 197).
+  (+22 %), inexpliqué. Aucun changement du moteur. La taille du contexte ne change
+  pas la lecture de Gemma 4 (alterné : 2 127 et 2 138 contre 2 121 et 2 078), le 1 787 du banc ne s'y explique
+  pas. Piste restante, non essayée : en lecture, écrire les normalisations directement en demi-précision
+  (`rms_norm` 12 %, `to_half` 4 % du temps GPU hors MPS ; gain attendu de quelques pour cent).
 - **2026-12-18 : chantier « experts » fini** (Gulliver 9.5.4, branche `macmoe`) : la grille de `mm_id_nax`
   en (tuiles, lignes / 64) lit 4 096 tokens 20 % plus vite (Qwen3-30B ~2 303 tokens/s, Gemma 4 26B +19,5 %),
   perplexité identique, test complet sans échec ; épisode 96. Non fait : juge PyTorch (pas de modèle

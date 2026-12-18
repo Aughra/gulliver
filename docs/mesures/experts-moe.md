@@ -167,3 +167,4 @@ Le gain dépasse l'estimation de l'épisode 95 (17 à 21 %) sans que les experts
 - 270 lancements vides de plus par pas coûtent 0,3 ms : le nombre de lancements n'est pas le frein.
 - Lire les poids 8 bits quatre par quatre au lieu d'un par un : 19,00 ms contre 19,00 (trois passes alternées, charge 2,6 à 3,0). Rien gagné, changement retiré. Hypothèse (non vérifiée) : ces produits sont limités par le débit de la mémoire.
 - L'écart avec llama.cpp (environ 3,4 ms par pas) reste inexpliqué. Aucun changement du moteur.
+- La taille du contexte ne change pas la lecture de 4 096 tokens de Gemma 4 (8 192 : 2 127 et 2 138 tokens/s ; 262 144 : 2 121 et 2 078, alternés, charge 1,4 à 1,7). Le 1 787 du banc des trois moteurs reste inexpliqué.
