@@ -1,3 +1,9 @@
+## 2026-12-18 — Sortir le code du dossier `gulliver/` à la racine du dépôt (9.5.2)
+
+- **Quoi** : le contenu de `gulliver/` monte à la racine, `gulliver/docs/images` rejoint `docs/images` ; chemins des scripts, de `CMakeLists.txt`, du sommaire du carnet, de Cloudflare et des documents corrigés ; dépôt déplacé dans `~/dev/macmini/gulliver` et renommé `Aughra/gulliver`.
+- **Pourquoi** : demande de l'humain ; Gulliver ne dépend plus de dlib.
+- **À savoir** : les entrées plus anciennes de ce journal et du blog gardent les chemins d'alors.
+
 ## 2026-12-15 — Appliquer la standardisation de l'encodeur d'images de Gemma 4 (9.5.1)
 
 - **Quoi** : `vision_encoder` lit `v.std_bias` et `v.std_scale` quand le projecteur Gemma 4 les a, et les applique dans `project_gemma` (`(h − bias) × scale`, entre le regroupement et la norme), au lieu de refuser le projecteur.

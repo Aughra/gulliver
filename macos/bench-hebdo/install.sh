@@ -7,7 +7,7 @@
 LABEL=fr.fork.gulliver.bench-hebdo
 PLIST=$HOME/Library/LaunchAgents/$LABEL.plist
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
-SCRIPT=$ROOT/gulliver/tools/bench_hebdo.sh
+SCRIPT=$ROOT/tools/bench_hebdo.sh
 
 launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null
 if [ "$1" = "--retirer" ]; then rm -f "$PLIST"; echo "agent retiré"; exit 0; fi

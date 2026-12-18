@@ -4,7 +4,7 @@ Plan et raisons : [docs/plan-discussion-en-ligne.md](../docs/plan-discussion-en-
 
 | Fichier | Rôle |
 |---|---|
-| `build.sh` | assemble la page de Gulliver (`gulliver/web`) dans `dist/` |
+| `build.sh` | assemble la page de Gulliver (`web`) dans `dist/` |
 | `functions/[[path]].js` | la passerelle : sert les fichiers avec les en-têtes de sécurité du service, et transmet au Mac les seuls appels permis |
 | `lib/routes.js` | la liste des routes permises ; tout le reste est refusé (403) |
 | `lib/headers.js` | les en-têtes de sécurité, copiés de `host/server.cpp` |
@@ -63,7 +63,7 @@ Le scénario de la page à travers la passerelle (page prête, marque « remote 
 ```sh
 ID=$(curl -s -H 'Content-Type: application/json' -d '{"name":"essai-passerelle"}' http://localhost:8788/gulliver/v1/profiles | build/macos-gulliver/bin/json_get - id)
 PAGE_TEST_WORK=$(mktemp -d) PAGE_URL=http://localhost:8788/ PAGE_TEST_PROFILE=$ID \
-  node gulliver/tools/page_test/cdp.mjs cloudflare/test/page_remote.json
+  node tools/page_test/cdp.mjs cloudflare/test/page_remote.json
 curl -s -X DELETE http://localhost:8788/gulliver/v1/profiles/$ID
 ```
 

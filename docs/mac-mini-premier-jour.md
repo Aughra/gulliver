@@ -41,10 +41,10 @@ Pour le grand modèle à experts, le télécharger directement sur le Mac mini d
 ## 4. Vérifier que tout marche
 
 ```sh
-GULLIVER_TEST_PORT=18453 bash gulliver/tools/test_macos.sh      # 60 étapes sur le M2 (accès réseau d'essai sur 18454)
-PSEUDALIS_TEST_PORT=18456 bash gulliver/pseudalis/tools/test_macos.sh   # 41 étapes
+GULLIVER_TEST_PORT=18453 bash tools/test_macos.sh      # 60 étapes sur le M2 (accès réseau d'essai sur 18454)
+PSEUDALIS_TEST_PORT=18456 bash pseudalis/tools/test_macos.sh   # 41 étapes
 build/macos-gulliver/tests/test_metal                                             # noyaux Metal contre le processeur
-bash gulliver/tools/page_test/page_test.sh                      # ESLint et 131 vérifications de la page
+bash tools/page_test/page_test.sh                      # ESLint et 131 vérifications de la page
 ```
 
 Un écart entre le GPU et le processeur au chargement d'un modèle (« its check disagrees ») renvoie seul le modèle au processeur : le journal du service le dit. Sur une nouvelle puce, c'est la première chose à regarder.
@@ -53,7 +53,7 @@ Un écart entre le GPU et le processeur au chargement d'un modèle (« its check
 
 ```sh
 pmset -g | grep lowpowermode          # doit donner 0
-bash gulliver/tools/bench_macos.sh 2   # tableau dans build/bench/<modèle du Mac>-<date>.md
+bash tools/bench_macos.sh 2   # tableau dans build/bench/<modèle du Mac>-<date>.md
 ```
 
 (Le backend Metal de dlib et ses mesures sont partis avec dlib le 2026-12-03 : étiquette `archive/dlib-2026-12-03`.)

@@ -7,7 +7,7 @@
 # Les fonctions (functions/, la passerelle) sont prises par Pages dans le dossier racine, pas dans dist.
 set -eu
 HERE=$(cd "$(dirname "$0")" && pwd)
-WEB="$HERE/../gulliver/web"
+WEB="$HERE/../web"
 DIST="$HERE/dist"
 rm -rf "${DIST:?}"
 mkdir -p "$DIST"

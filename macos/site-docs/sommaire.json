@@ -16,10 +16,10 @@
   "macos/metal-sonde/README.md",
   "macos/site-docs/README.md",
   "docs/albireo-original.md",
-  "gulliver/web/changelog.md",
-  "gulliver/tools/page_test/README.md",
-  "gulliver/pseudalis/README.md",
-  "gulliver/pseudalis/web/changelog.md",
+  "web/changelog.md",
+  "tools/page_test/README.md",
+  "pseudalis/README.md",
+  "pseudalis/web/changelog.md",
   "build/bench/hebdo/*.md"
  ],
  "sections": [
@@ -182,7 +182,7 @@
    "title": "Gulliver",
    "entries": [
     {
-     "path": "gulliver/web/changelog.md",
+     "path": "web/changelog.md",
      "title": "Notes de version d'Gulliver",
      "desc": "Ce que chaque version apporte."
     },
@@ -192,7 +192,7 @@
      "desc": "Gulliver sur le Mac et sur le téléphone."
     },
     {
-     "path": "gulliver/tools/page_test/README.md",
+     "path": "tools/page_test/README.md",
      "title": "Tests de la page",
      "desc": "Le banc d'essai de l'interface."
     },
@@ -212,7 +212,7 @@
      "desc": "Construire, lancer, utiliser et tester sur le Mac."
     },
     {
-     "path": "gulliver/pseudalis/web/changelog.md",
+     "path": "pseudalis/web/changelog.md",
      "title": "Notes de version de Pseudalis (jusqu’à 4.1.1)",
      "desc": "Ce que chaque version apporte."
     },
@@ -237,7 +237,7 @@
      "desc": "Son carnet de portage, à part."
     },
     {
-     "path": "gulliver/pseudalis/README.md",
+     "path": "pseudalis/README.md",
      "title": "README de Pseudalis",
      "desc": "De l'original, traduit en français."
     }

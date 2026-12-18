@@ -894,7 +894,7 @@ La répartition du temps d'une étape, elle, se lit directement :
 
 ## Le 9 décembre (Gulliver 9.1.1) : le défaut de l'écriture est résorbé contre llama.cpp — et l'avance de MLX n'est pas son format (mais pas non plus son débit)
 
-Mesure de la nuit du 9 décembre (`BENCH_SIZES=16384 bash gulliver/tools/bench_moteurs.sh 2`, trois modèles l'un après l'autre), Mac calme (charge 0,9 à 3,1 ; puce 42,1 → 69,9 °C), Gulliver 9.1.1, llama.cpp 1.0.0 (build 12359), MLX 0.32.4. Les deux moteurs comparés tournent sur le GPU, deux essais en alternance, écriture de 64 jetons après une question de 16 384 tokens — c'est-à-dire **le cas que ce document nommait « le vrai défaut du moteur de Gulliver »**.
+Mesure de la nuit du 9 décembre (`BENCH_SIZES=16384 bash tools/bench_moteurs.sh 2`, trois modèles l'un après l'autre), Mac calme (charge 0,9 à 3,1 ; puce 42,1 → 69,9 °C), Gulliver 9.1.1, llama.cpp 1.0.0 (build 12359), MLX 0.32.4. Les deux moteurs comparés tournent sur le GPU, deux essais en alternance, écriture de 64 jetons après une question de 16 384 tokens — c'est-à-dire **le cas que ce document nommait « le vrai défaut du moteur de Gulliver »**.
 
 | Écriture après 16 384 tokens | Gulliver (8 bits) | llama.cpp (défaut) | llama.cpp (8 bits) | MLX |
 |---|---|---|---|---|
@@ -1275,11 +1275,11 @@ Chaque changement sera mesuré en alternance contre la version d'avant, et sa ju
 
 | Mesure | Commande |
 |---|---|
-| La mesure de la semaine, tous les modèles de Gulliver | `bash gulliver/tools/bench_modeles.sh 2` |
-| Comme le lundi (attente d'une machine au repos, page datée) | `bash gulliver/tools/bench_hebdo.sh` |
+| La mesure de la semaine, tous les modèles de Gulliver | `bash tools/bench_modeles.sh 2` |
+| Comme le lundi (attente d'une machine au repos, page datée) | `bash tools/bench_hebdo.sh` |
 | Les mises à jour des modèles, sans rien lancer | `build/macos-gulliver/bin/modeles_semaine build/gulliver-home --essai` |
-| Moteurs comparés sur six modèles fixes, vitesse | `bash gulliver/tools/bench_moteurs.sh 2` |
-| Moteurs comparés sur six modèles fixes, justesse | `bash gulliver/tools/justesse_moteurs.sh` |
+| Moteurs comparés sur six modèles fixes, vitesse | `bash tools/bench_moteurs.sh 2` |
+| Moteurs comparés sur six modèles fixes, justesse | `bash tools/justesse_moteurs.sh` |
 | Un seul modèle | `BENCH_ONLY="Gemma" bash …/bench_moteurs.sh 1` |
 
 - Gulliver : `tests/bench_runtime` (vitesse) et `tests/perplexity_runtime` (justesse), du build `build/macos-gulliver`.

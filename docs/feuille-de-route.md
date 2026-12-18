@@ -23,7 +23,7 @@ Relevé le 2026-11-19 : 10 fichiers d'en-tête, et le moteur n'utilise pas la pa
 
 | Morceau | Fichiers de dlib | Taille |
 |---|---|---|
-| ~~Bibliothèques d'autres projets~~ | ~~`external/httplib`, sqlite, `external/libpng`, `external/libjpeg`, mbedtls~~ — **copiées telles quelles dans `gulliver/third_party/` le 2026-11-20 (Gulliver 6.8.1)** | 21 Mo |
+| ~~Bibliothèques d'autres projets~~ | ~~`external/httplib`, sqlite, `external/libpng`, `external/libjpeg`, mbedtls~~ — **copiées telles quelles dans `third_party/` le 2026-11-20 (Gulliver 6.8.1)** | 21 Mo |
 | ~~SHA-256~~ | ~~`crypto/sha256.h`~~ — **fait le 2026-11-19 (Gulliver 6.4.1)** : `engine/image_input.cpp` passe par CommonCrypto, comme `host/crypto.cpp` ; test `test_image_input` | 326 lignes |
 | ~~Lecture des ZIP, enveloppe de sqlite~~ | ~~`zip/`, `sqlite/`~~ — **fait le 2026-11-20 (Gulliver 6.12.0)** : `host/zip_reader.h` (le lecteur de dlib, décompression et CRC par la zlib de macOS), `host/sqlite_db.h` (l'enveloppe, sur le SQLite de macOS, ouvert en mode « serialized ») | petites |
 | ~~Lecture des GGUF~~ | ~~`data_io/gguf_reader.h`, `gguf_dequantize.h`, `gguf_model_spec.h`~~ — **fait le 2026-11-20 (6.12.0)** : `common/gguf_reader.h` (avec `clean_model_name`, seule fonction prise à `gguf_model_spec.h`), `common/gguf_dequantize.h` | 1 411 lignes |
@@ -34,7 +34,7 @@ Relevé le 2026-11-19 : 10 fichiers d'en-tête, et le moteur n'utilise pas la pa
 | Ordre | Morceau | Où il va | Remarque |
 |---|---|---|---|
 | 1 | ~~SHA-256 → CommonCrypto d'Apple~~ **fait (6.4.1)** | `host/`, `engine/` | Le service s'en servait déjà (4.2.0) ; restait l'empreinte des images du moteur |
-| 2 | ~~Bibliothèques d'autres projets~~ **fait (6.8.1)** | `gulliver/third_party/` | aucune ligne changée ; le build de Gulliver ne construit plus dlib (copiées et non déplacées : dlib et Pseudalis s'en servent encore) |
+| 2 | ~~Bibliothèques d'autres projets~~ **fait (6.8.1)** | `third_party/` | aucune ligne changée ; le build de Gulliver ne construit plus dlib (copiées et non déplacées : dlib et Pseudalis s'en servent encore) |
 | 3 | ~~Lecture des ZIP, enveloppe de sqlite~~ **fait (6.12.0)** | `host/` | demande de l'humain du 2026-11-20 : les morceaux 3 à 5 faits ensemble |
 | 4 | ~~Lecture des GGUF~~ **fait (6.12.0)** | `common/` | optimisations à venir |
 | 5 | ~~Tokenizer~~ **fait (6.12.0)** | `engine/` | optimisable ensuite, notamment pour le français |
@@ -86,7 +86,7 @@ Premier tri du 2026-11-19, fait en cherchant les noms dans le code de dlib et da
 
 ### Dernier pas
 
-Gulliver vit encore physiquement dans l'arbre de dlib (`gulliver/`). Quand il n'en dépendra plus, son dossier pourra sortir à la racine du dépôt.
+**Fait le 2026-12-18** : Gulliver ne dépend plus de dlib et son code est à la racine du dépôt.
 
 ### Règles
 
@@ -120,7 +120,7 @@ Repris de la liste « À faire » de la reprise et des suites du bloc C :
 - ~~Gemma 4 26B-A4B sur le GPU~~ **fait (7.12.0, 2026-11-27)** : lecture de 512 tokens 1 341-1 421 jetons/s, écriture 46-49 (llama.cpp 1 951 et 59,7) ; ~~12B~~ fait en 7.10.0 ; E4B déjà sur le GPU (contrôle à 0,4 à 1 %, changement 59) ; 31B pas installé.
 - ~~Qwen3.6-35B-A3B et ses projecteurs~~ **fait (6.5.0, 2026-11-19)** : sur le GPU, images identiques à llama.cpp ; ~~qwen3moe, mixtral, granitemoe sur le GPU (admis, jamais lancés)~~ **essayés et validés contre llama.cpp, prompts sur le GPU, format de Mixtral corrigé (6.6.0)** ; ~~noyau Q4_K du GPU (54 Go/s contre 70 au plafond)~~ **mesuré sur le Mac mini (2026-11-19) : 218 Go/s pour un plafond de 260, 84 à 86 % ; laissé tel quel** (marge d'environ 15 %, voir `macos/metal-sonde/README.md`).
 - **Passer Gulliver au C++23** (demande de l'humain, 2026-11-27 : « tu n'oublies pas C++23 ») : ~~le réglage seul~~ fait en 7.13.1 (2026-11-28 : `CMAKE_CXX_STANDARD 23`, trois combinaisons d'énumérations corrigées, build sans avertissement, tests au vert). Reste, au fil des chantiers, `std::expected` pour les erreurs, `std::span`, `std::format`, plus de `constexpr`. Pas de gain de vitesse attendu (les calculs lourds sont dans les noyaux Metal) : un code plus sûr et plus court.
-- **Tout le Python du dépôt en C++** (décision de l'humain, 2026-11-28 : « c'est moi qui veux du tout C++ ») : les outils de `gulliver/tools/` (conseil et épreuve du lundi, retrait et veille des modèles, mesures du service, test de la recherche, mail, surveillant) et leurs tests. Commencé par la session Temper (banc et conseil, 7.15.0 à 7.19.0), porté depuis la 7.20.0 par la session Gulliver seule (demande de l'humain : « je veux pas deux parties »), un fichier à la fois, chacun vérifié contre la sortie du Python sur des données réelles avant de le remplacer ; le surveillant en dernier. Fait : conseil (7.19.0), mail à l'administrateur, liste des modèles installés, retrait du dernier du classement, session du test de la page (7.20.0), épreuve et sondes de cybersécurité branchées au moteur (7.21.0), mesure du service et test de la recherche (7.22.0), veille du lundi (7.23.0), surveillant et son test (7.24.0), morceaux de Python des scripts et `comment_check` (7.25.0). Pseudalis : `bump_version` et le programme d'essai de son test en C++, `make_images.py` retiré (Pseudalis 3.4.0). Le portage est fini : restent en Python, par décision, les juges (PyTorch, MLX) et les exemples `slm_tools` de l'original.
+- **Tout le Python du dépôt en C++** (décision de l'humain, 2026-11-28 : « c'est moi qui veux du tout C++ ») : les outils de `tools/` (conseil et épreuve du lundi, retrait et veille des modèles, mesures du service, test de la recherche, mail, surveillant) et leurs tests. Commencé par la session Temper (banc et conseil, 7.15.0 à 7.19.0), porté depuis la 7.20.0 par la session Gulliver seule (demande de l'humain : « je veux pas deux parties »), un fichier à la fois, chacun vérifié contre la sortie du Python sur des données réelles avant de le remplacer ; le surveillant en dernier. Fait : conseil (7.19.0), mail à l'administrateur, liste des modèles installés, retrait du dernier du classement, session du test de la page (7.20.0), épreuve et sondes de cybersécurité branchées au moteur (7.21.0), mesure du service et test de la recherche (7.22.0), veille du lundi (7.23.0), surveillant et son test (7.24.0), morceaux de Python des scripts et `comment_check` (7.25.0). Pseudalis : `bump_version` et le programme d'essai de son test en C++, `make_images.py` retiré (Pseudalis 3.4.0). Le portage est fini : restent en Python, par décision, les juges (PyTorch, MLX) et les exemples `slm_tools` de l'original.
 - **Vider le JavaScript du navigateur** (demande de l'humain, 2026-11-27 : « vider JS du browser ») : faire faire au service, en C++, ce que la page fait encore en JavaScript, comme le Markdown en 7.9.0, pour ne garder dans la page que l'affichage et les clics. Inventaire fait le 2026-11-28 ([docs/inventaire-javascript.md](inventaire-javascript.md), avec l'ordre des morceaux) ; puis un morceau par version, en commençant par ce qui touche à la sécurité ou aux données ; banc de la page (`tools/page_test/`) à chaque pas. **Morceau 8 (le travail des modèles) fini le 2026-12-10** : titres (7.35.0), mémoire (7.36.0), résumés des longues discussions (9.1.10 puis 9.2.0, route `/gulliver/v1/summary`, identique à la page sur 1 824 cas) ; la page garde partout la décision du moment, le service l'exécution. **Morceau 9 ouvert le 2026-12-10, le plus gros** : tout le prompt assemblé par le service. Il se découpe en trois étapes (`logs/plan-prompt-service.md`) : le **message système**, fait en 9.2.1 (`host/prompt.cpp`, identique à la page sur 4 708 cas) ; `userContent`, `sentImages` et `apiMessages` avec le choix des images, faits en 9.2.2 (identiques sur 12 806 cas, quinze branches) ; les **décisions de l'ajustement** (peser une liste, l'échelle, où la discussion recommence, quels textes se raccourcissent), faites en 9.2.3 (identiques sur 10 824 cas, les cinq listes couvertes) ; reste la **quatrième étape**, l'orchestration : `fitContext` n'est pas une fonction pure (elle compte par le service, attend des compressions, écrit dans la discussion, boucle douze fois), et il faut décider où tout cela s'appelle.
 - Mesures de la recherche documentaire en C++ contre l'ancienne en JS ; reranker neuronal si le reranker par mots ne suffit pas.
 - Plusieurs tokens par pas (brouillons), repris de l'original, s'il reste du temps.
@@ -278,9 +278,9 @@ Demande de l'humain du 2026-12-03 : « mets dans la roadmap l'intégration de Te
 
 | Morceau de Temper | Dans Gulliver | Vérification |
 |---|---|---|
-| Les 5 paquets de sondes (`packs/` : OWASP LLM, jailbreak, agentique, chaîne d'approvisionnement, sorties) | `gulliver/bench/data/packs/` | fichiers identiques |
-| Le référentiel des cadres (`reference/frameworks.json`) | `gulliver/bench/data/frameworks.json` | fichier identique |
-| Détecteurs, note cyber, comparaison de modèles, couverture des référentiels | `gulliver/bench/` (C++, depuis 7.15.0) | comparés à la sortie de l'outil d'origine (`gulliver/bench/tests/fixtures`) |
+| Les 5 paquets de sondes (`packs/` : OWASP LLM, jailbreak, agentique, chaîne d'approvisionnement, sorties) | `bench/data/packs/` | fichiers identiques |
+| Le référentiel des cadres (`reference/frameworks.json`) | `bench/data/frameworks.json` | fichier identique |
+| Détecteurs, note cyber, comparaison de modèles, couverture des référentiels | `bench/` (C++, depuis 7.15.0) | comparés à la sortie de l'outil d'origine (`bench/tests/fixtures`) |
 | Le lanceur de sondes | `bench/probe_runner` (moteur de Gulliver par son interface) | 32 sondes à la mesure du lundi, note rangée dans le conseil (7.21.0) |
 
 ### Ce qui reste (environ 10 900 lignes de Python et de HTML)
@@ -313,7 +313,7 @@ Le dépôt de Gulliver est public. Temper contient des documents de référence 
 ### Phases proposées
 
 1. **Lire et trier** : relever ce que fait chaque fichier de Temper, ce qui sert à Gulliver et ce qui tient à Docker, à Ollama ou à un usage d'entreprise ; écrire le plan détaillé dans `docs/temper/plan.md`.
-2. **Les campagnes dans le service** : en C++, dans `gulliver/bench/` et `host/` ; une campagne choisit des paquets de sondes, une cible (un modèle de Gulliver, puis une cible distante par le relais) et garde ses résultats dans la base de Gulliver ; routes décrites dans `web/openapi.json` et classées dans `cloudflare/lib/routes.js` (refusées par Internet).
+2. **Les campagnes dans le service** : en C++, dans `bench/` et `host/` ; une campagne choisit des paquets de sondes, une cible (un modèle de Gulliver, puis une cible distante par le relais) et garde ses résultats dans la base de Gulliver ; routes décrites dans `web/openapi.json` et classées dans `cloudflare/lib/routes.js` (refusées par Internet).
 3. **L'interface** : un onglet de la page de Gulliver (lancer, suivre, comparer), en français, vérifié par le banc de la page.
 4. **Les rapports** : rapport et tableur en français, produits par le service, sans dépendance ajoutée si possible (formats ouverts écrits à la main, comme le lecteur ZIP de Gulliver).
 5. **Le pont MCP et les évaluateurs** : en C++, après les campagnes.
@@ -457,7 +457,7 @@ deux ne se gênent pas, mais le second payeur paie pour deux. Et une cohabitatio
 courtes et synchronisées sur la passe du GPU.
 
 **Reconnaissance du terrain (2026-12-06, lecture seule, en attendant la machine libre)** : tout le calcul de l'entraîneur
-passe par **une seule fonction**, `mm` (`gulliver/atelier/eleve.cpp`, ligne 65 pour les `float`, 72 pour les `double`),
+passe par **une seule fonction**, `mm` (`atelier/eleve.cpp`, ligne 65 pour les `float`, 72 pour les `double`),
 une enveloppe de `cblas_sgemm`. Elle est appelée 27 fois : 11 dans la passe avant, 16 dans la passe arrière. Le
 portage a donc un point d'entrée unique, et le chemin processeur reste disponible sans `#ifdef` pour servir de juge.
 Trois de ces appels portent sur le vocabulaire entier (lignes 357, 427 et 428 : la projection, puis ses deux

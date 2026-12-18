@@ -10,7 +10,7 @@
 // Puis la charge : le processeur (tous ses cœurs, en %, sur une seconde : host_processor_info relu deux fois) et le GPU
 // (« Device Utilization % » des statistiques de l'IOAccelerator, que macOS publie).
 //
-//   swiftc -O -I gulliver/host/swift_c -o build/temperature macos/temperature/temperature.swift
+//   swiftc -O -I host/swift_c -o build/temperature macos/temperature/temperature.swift
 //   build/temperature
 
 import Foundation

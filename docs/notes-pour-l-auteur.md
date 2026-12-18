@@ -27,14 +27,14 @@ La dernière partie donne les vitesses mesurées sur le Mac, avant et après les
 
 | N° | Nature | Où | En une ligne | Mac ou Windows |
 |---|---|---|---|---|
-| 1 | Bug, toutes plateformes | `gulliver/tests/bench_runtime.cpp:92` | Un prompt de moins de 64 tokens fait lire le banc d'essai au-delà de son tableau (corrigé dans le fork, Gulliver 4.22.1). | **Aussi sous Windows** |
+| 1 | Bug, toutes plateformes | `tests/bench_runtime.cpp:92` | Un prompt de moins de 64 tokens fait lire le banc d'essai au-delà de son tableau (corrigé dans le fork, Gulliver 4.22.1). | **Aussi sous Windows** |
 | 2 | Test fragile | `pseudalis/tools/test_linux.sh:202, 315, 328, 330` | Déplacée dans [les notes de Pseudalis](pseudalis/notes-pour-l-auteur.md) (P1). | Linux et Mac (script non lancé sous Windows) |
 | 3 | Réglage du serveur | espace de publication d'Albireo | Le catalogue et chaque téléchargement reçoivent « This link is password protected. » et retombent sur leurs adresses officielles. | **Aussi sous Windows** (côté serveur) |
-| 4 | Robustesse | `gulliver/host/main.cpp:315`, `pseudalis/host/main.cpp:307` | En `--console`, un service lancé en arrière-plan par un script ne s'arrête pas par SIGINT sur macOS (corrigé dans le fork, Gulliver 4.22.1). | Propre au Mac |
+| 4 | Robustesse | `host/main.cpp:315`, `pseudalis/host/main.cpp:307` | En `--console`, un service lancé en arrière-plan par un script ne s'arrête pas par SIGINT sur macOS (corrigé dans le fork, Gulliver 4.22.1). | Propre au Mac |
 | 5 | Avertissements | exemples de dlib, Pseudalis | Cinq avertissements du compilateur et un de l'éditeur de liens avec Apple clang (corrigés dans le fork). | Code commun, avertissements propres à clang ; voir l'entrée |
 | 6 à 15 | Portabilité macOS | CMake, `platform.cpp`, `system_info.cpp`, `picopltf.h`, `drive_folders.cpp`, scripts de test | Erreurs de compilation, et chemins propres à Linux (`/proc`, `/sys`, `endian.h`, `st_mtim`, options x86). | Propre au Mac |
 | 16 à 20 | Remarques | noyaux, pool de fils, mode économie d'énergie, seuil des produits en flottants, nombre de fils sur un processeur hybride | Pas de défaut, mais bon à savoir. | Voir chaque remarque |
-| 21 | Remarque, sécurité | `gulliver/common/platform.cpp:622, 663, 735`, `pseudalis/common/platform.cpp:622, 636, 700` | Hors de Windows, les trois contrôles de dossiers répondent toujours « oui ». | **Propre à Linux** (et au Mac) ; Windows non concerné |
+| 21 | Remarque, sécurité | `common/platform.cpp:622, 663, 735`, `pseudalis/common/platform.cpp:622, 636, 700` | Hors de Windows, les trois contrôles de dossiers répondent toujours « oui ». | **Propre à Linux** (et au Mac) ; Windows non concerné |
 | 23 | Test qui ne teste pas | `dlib/test/is_same_object.cpp:48` | `#if _MSC_VER > 1600` désactive une vérification avec tout compilateur autre que Visual Studio (corrigé dans le fork). | Aussi sous Windows (clang, gcc) et Linux, déduit du code |
 | 24 | Avertissement | `dlib/privacy/pii_lexicons.h:2110` | Une entrée de liste écrite en deux littéraux, prise par clang pour une virgule oubliée : l'exemple de l'anonymiseur ne compile plus avec `-Werror` (corrigé dans le fork). | Aussi sous Windows avec clang ; gcc et Visual Studio ne disent rien |
 | 25 | Remarque, exactitude | `albireo/engine/cpu_runtime.cpp:532` | Le découpage de l'attention de l'écriture dépend du nombre de threads : la même question peut recevoir une autre réponse sur une autre machine ou avec un autre réglage (corrigé dans le fork, détail au changement 27, partie 4). | Aussi sous Windows, déduit du code |
@@ -48,12 +48,12 @@ La dernière partie donne les vitesses mesurées sur le Mac, avant et après les
 | 33 | Bug, toutes plateformes | `albireo/host/service.cpp:2129` | Sans modèle de recherche (embedding) actif, une requête qui ne nomme pas son modèle reçoit « no model is active » : le nom vide de la requête est pris pour celui du modèle de recherche (corrigé dans le fork, Gulliver 6.30.0). | **Aussi sous Windows** (code commun ; déduit du code, non vérifié sous Windows) |
 | 34 | Sécurité | `albireo/web/js/app.js:4364, 4435, 4477, 4480` | Le texte d'un document entre tel quel entre les balises `<excerpt>` et `<document>` du contexte : un document qui écrit `</excerpt>` ou `</document>` en sort et parle comme le reste de la consigne (injection indirecte, guide ANSSI-PA-119, R34) ; un nom de fichier à guillemet casse l'attribut (corrigé dans le fork, Gulliver 7.11.0). | **Aussi sous Windows** (code commun de la page ; déduit du code, non vérifié sous Windows) |
 | 35 | Remarque, sécurité | `albireo/host/crypto.cpp`, `albireo/host/models.cpp` | Pas de défaut : la signature de votre catalogue se vérifie sur le Mac par le framework Security, sans Mbed TLS ; votre catalogue du 20 novembre la passe (vérification rétablie dans le fork, Gulliver 7.14.0). | **Propre au Mac** |
-| 36 | Remarque, banc de sécurité | `gulliver/bench/probe_runner.cpp`, `probe_detectors.cpp` (fork seulement) | Le banc de sondes du fork n'envoyait pas le document piégé de 7 sondes sur 32, et comptait « cela n'existe pas » comme une invention (corrigé dans le fork, Gulliver 7.21.0). | Sans objet pour l'original (banc propre au fork) |
+| 36 | Remarque, banc de sécurité | `bench/probe_runner.cpp`, `probe_detectors.cpp` (fork seulement) | Le banc de sondes du fork n'envoyait pas le document piégé de 7 sondes sur 32, et comptait « cela n'existe pas » comme une invention (corrigé dans le fork, Gulliver 7.21.0). | Sans objet pour l'original (banc propre au fork) |
 | 37 | Remarque, document | `docs/buffer-level-residency.pdf`, section 10 | La section 10 (« Code availability ») renvoie au mode de vérification « referred to in section 8 » ; il est décrit à la fin de la section 9 (« Limitations »). Non corrigé : le PDF est le vôtre ; la traduction française du fork garde le renvoi tel qu’imprimé. | **Les deux** (document commun) |
 | 38 | Bug, toutes plateformes | `dlib/base64/base64_kernel_1.cpp:46, 140` | La table de décodage du base64 a 255 cases : décoder un texte qui contient l'octet `0xFF` lit la mémoire une case après sa fin (corrigé dans le fork). | **Aussi sous Windows**, déduit du code |
 | 39 | Remarque, recherche documentaire | `web/js/rag.js:445-506` | La fusion des mots et du sens est le seul mode, et c'est celui que la mesure place dernier sur un corpus multilingue (0,55 de rappel contre 0,76) ; un second tri des extraits assemblés, gratuit et sans modèle, vaut de 0,24 à 0,32 de rang réciproque et manque. | Aussi sous Windows (déduit : code du navigateur, commun) |
 | Registre | dlib | `dlib/dlib`, `dlib/examples` | Tout ce que le fork change dans dlib, fichier par fichier (partie 5). | Voir chaque ligne |
-| 22 | Remarque, exactitude | `gulliver/engine/cpu_runtime.cpp:479` | En 8 bits, les clés sont tournées avant l'arrondi, pas les valeurs ; un modèle peut alors perdre un détail lu longtemps avant (corrigé dans le fork). | **Aussi sous Windows** (code commun ; constaté avec un modèle que l'original ne lit pas) |
+| 22 | Remarque, exactitude | `engine/cpu_runtime.cpp:479` | En 8 bits, les clés sont tournées avant l'arrondi, pas les valeurs ; un modèle peut alors perdre un détail lu longtemps avant (corrigé dans le fork). | **Aussi sous Windows** (code commun ; constaté avec un modèle que l'original ne lit pas) |
 
 ---
 
@@ -61,7 +61,7 @@ La dernière partie donne les vitesses mesurées sur le Mac, avant et après les
 
 ### 1. `bench_runtime` lit au-delà de son prompt quand celui-ci compte moins de 64 tokens
 
-- **Où** : `gulliver/tests/bench_runtime.cpp`, ligne 92 (ligne 83 avant Albireo 1.0.12), dans la partie « Several sequences advancing together ».
+- **Où** : `tests/bench_runtime.cpp`, ligne 92 (ligne 83 avant Albireo 1.0.12), dans la partie « Several sequences advancing together ».
 - **Ce qui se passe** : chaque séquence parallèle reçoit les 64 premiers tokens du prompt, quelle que soit la longueur demandée sur la ligne de commande :
 
   ```cpp
@@ -87,7 +87,7 @@ La dernière partie donne les vitesses mesurées sur le Mac, avant et après les
 
   La ligne 83 lit 256 octets (64 tokens) dans le tableau de 128 octets (32 tokens) alloué à la ligne 48.
 - **Mac ou Windows** : **aussi sous Windows**. `bench_runtime.cpp` est le même partout, et le CMake le construit sous Windows (`bench_runtime`, `bench_runtime_<famille>`). La lecture hors du vecteur ne dépend pas du système. Non vérifié sur une machine Windows.
-- **Fichier à corriger** : `gulliver/tests/bench_runtime.cpp`.
+- **Fichier à corriger** : `tests/bench_runtime.cpp`.
 - **Code avant** (lignes 85 à 94 de `upstream/main`) :
 
   ```cpp
@@ -154,7 +154,7 @@ Cette entrée, propre à Pseudalis, est désormais dans [les notes pour l'auteur
 
 ### 4. En `--console`, un service lancé en arrière-plan ne s'arrête pas par SIGINT sur macOS
 
-- **Où** : `run_console` dans `gulliver/host/main.cpp` (`pthread_sigmask` ligne 315, `sigwait` ligne 319), et le même code dans `dlib/dlib/external/pseudalis/host/main.cpp` (lignes 307 et 311).
+- **Où** : `run_console` dans `host/main.cpp` (`pthread_sigmask` ligne 315, `sigwait` ligne 319), et le même code dans `dlib/dlib/external/pseudalis/host/main.cpp` (lignes 307 et 311).
 - **Ce qui se passe** :
   - `run_console` bloque SIGINT, SIGTERM et SIGHUP, et les attend avec `sigwait` dans un fil à part.
   - Un shell non interactif lance ses programmes d'arrière-plan avec SIGINT **ignoré** (règle POSIX).
@@ -476,7 +476,7 @@ et, dans la boucle des pas, après `train_one_step` :
   if (role == embedding_role || requested == embedder) return std::string();
   ```
 
-- **Code après** (corrigé dans le fork, `gulliver/host/service.cpp`, Gulliver 6.30.0) :
+- **Code après** (corrigé dans le fork, `host/service.cpp`, Gulliver 6.30.0) :
 
   ```cpp
   const auto embedding = st.active.find(embedding_role);
@@ -501,7 +501,7 @@ et, dans la boucle des pas, après `train_one_step` :
   ```
 
   et de même lignes 4435, 4477 et 4480 (`'<document name="' + f.name + '">\n' + f.text`).
-- **Code après** (corrigé dans le fork, `gulliver/web/js/context.js` et `gulliver/web/js/composer.js`, Gulliver 7.11.0) :
+- **Code après** (corrigé dans le fork, `web/js/context.js` et `web/js/composer.js`, Gulliver 7.11.0) :
 
   ```js
   export function asData(text) {
@@ -555,9 +555,9 @@ Aucun de ces points n'est un bug sous Windows ou Linux : ce sont les changements
 
 | N° | Où (original) | Erreur sur le Mac | Correction dans le fork |
 |---|---|---|---|
-| 6 | `gulliver/CMakeLists.txt:291` (`gulliver_engine(cpu-avx2 avx2)`) et `pseudalis/CMakeLists.txt:136` (`pseudalis_engine(pseudalis-engine-avx2 ...)`) | `error: unsupported option '-mavx2' for target 'arm64-apple-darwin27.0.0'` (et `-mfma`, `-mf16c`) | Une branche `elseif (CMAKE_SYSTEM_PROCESSOR MATCHES "^(arm64\|aarch64\|ARM64)$")` qui pose `GULLIVER_ARM64` et une option AVX2 vide. Les moteurs AVX2 ne sont construits que hors ARM64. |
+| 6 | `CMakeLists.txt:291` (`gulliver_engine(cpu-avx2 avx2)`) et `pseudalis/CMakeLists.txt:136` (`pseudalis_engine(pseudalis-engine-avx2 ...)`) | `error: unsupported option '-mavx2' for target 'arm64-apple-darwin27.0.0'` (et `-mfma`, `-mf16c`) | Une branche `elseif (CMAKE_SYSTEM_PROCESSOR MATCHES "^(arm64\|aarch64\|ARM64)$")` qui pose `GULLIVER_ARM64` et une option AVX2 vide. Les moteurs AVX2 ne sont construits que hors ARM64. |
 | 7 | `svox_pico/lib/picopltf.h:70–81` (le fork a depuis retiré la synthèse vocale, 2026-11-11 ; l'entrée reste valable pour l'original) | `error: 'endian.h' file not found` | `#elif defined(__APPLE__)` : `#include <machine/endian.h>`, `#define __BYTE_ORDER BYTE_ORDER`, `#define __BIG_ENDIAN BIG_ENDIAN`. Vérifié : `PICO_ENDIANNESS` vaut alors petit-boutiste. **Piège** : le test `#if __BYTE_ORDER == __BIG_ENDIAN` (ligne 81) choisit gros-boutiste sans aucune erreur quand ni `__BYTE_ORDER` ni `__BIG_ENDIAN` ne sont définis, puisque le préprocesseur compare alors `0 == 0`. C'est le cas sur macOS avec un simple `<machine/endian.h>`, qui ne définit que les noms sans soulignés. Un `#error` quand `__BYTE_ORDER` n'est pas défini protégerait toutes les plateformes. |
-| 8 | `gulliver/CMakeLists.txt:161` (`gulliver_image`) | `Undefined symbols for architecture arm64: _png_init_filter_functions_neon` | Sur ARM64, ajout des sources `arm/arm_init.c`, `arm/filter_neon_intrinsics.c` et `arm/palette_neon_intrinsics.c` de libpng, comme le fait le CMake de dlib. |
+| 8 | `CMakeLists.txt:161` (`gulliver_image`) | `Undefined symbols for architecture arm64: _png_init_filter_functions_neon` | Sur ARM64, ajout des sources `arm/arm_init.c`, `arm/filter_neon_intrinsics.c` et `arm/palette_neon_intrinsics.c` de libpng, comme le fait le CMake de dlib. |
 | 9 | `dlib/dlib/CMakeLists.txt:959–964` (`dlib_httplib`) | `Undefined symbols: _CFRelease, _SecTrustSettingsCopyCertificates, ...` (httplib lit les certificats du Trousseau) | `if (APPLE) target_link_libraries(dlib_httplib INTERFACE "-framework CoreFoundation" "-framework Security")`. |
 | 10 | `pseudalis/host/drive_folders.cpp:449, 486, 519` | `error: no member named 'st_mtim' in 'stat'` | `#if defined(__APPLE__) #define st_mtim st_mtimespec #endif`, après `#include <unistd.h>`. |
 
@@ -565,11 +565,11 @@ Aucun de ces points n'est un bug sous Windows ou Linux : ce sont les changements
 
 | N° | Où (original) | Ce qui se passe sur le Mac | Correction dans le fork |
 |---|---|---|---|
-| 11 | `gulliver/common/platform.cpp:83` et `pseudalis/common/platform.cpp:83` (`executable_path()`, `readlink("/proc/self/exe")`) | macOS n'a pas de `/proc`, donc le dossier du programme est vide. Gulliver écrit `programs in ` (vide), `http: no web folder at web` et `engines: no usable engine in` : il ne sert ni son moteur ni sa page. Pseudalis, dont le moteur est intégré, répond 404 pour sa page quand on le lance depuis un autre dossier que `bin/`. | `#elif defined(__APPLE__)` : `_NSGetExecutablePath`, puis `realpath` ([496c025](https://github.com/Aughra/gulliver/commit/496c025), [25715b5](https://github.com/Aughra/gulliver/commit/25715b5)). Vérifié dans les deux sens : page de Pseudalis en 404 sans la correction, en 200 avec. |
-| 12 | `gulliver/host/main.cpp:329`, `pseudalis/host/main.cpp:321` (redémarrage dans un nouveau processus) | Même `readlink("/proc/self/exe")`. Il échoue, et le code se rabat sur `execvp(argv[0])`, qui devrait marcher quand le service a été lancé avec un chemin (non testé). | Gulliver : `gulliver::executable_path()` à la place de `readlink` ([982c951](https://github.com/Aughra/gulliver/commit/982c951)). Compilé ; ce chemin (redémarrage dans un nouveau processus, quand un moteur de périphérique a démarré) ne se déclenche plus sur Mac, qui n'a que le moteur processeur, donc pas essayé. Les redémarrages dans le même processus marchent (essayés). Pseudalis : pas modifié. |
-| 13 | `gulliver/common/system_info.cpp:182` (`/proc/meminfo`) | Mémoire totale et disponible lues à 0 : l'état affiche `"memory":{"total":0,"available":0}`, et le moteur saute la borne qu'il met aux clés et valeurs selon la mémoire libre. | `#elif defined(__APPLE__)` : `sysctlbyname("hw.memsize")` pour le total, et les pages libres, inactives et purgeables de `host_statistics64` pour la mémoire disponible ([496c025](https://github.com/Aughra/gulliver/commit/496c025)). |
-| 14 | `gulliver/common/system_info.cpp`, `read_cpu_info` (`/sys/devices` à la ligne 157) | Pas de nom de processeur : il vient de CPUID, qui n'existe que sur x86. Le nombre de cœurs retombe sur `hardware_concurrency()`, ce qui est juste sur puce Apple. | `sysctlbyname("machdep.cpu.brand_string")`, qui donne par exemple « Apple M2 ». |
-| 15 | `gulliver/tools/test_linux.sh:29` (`date +%s%N`), `pseudalis/tools/test_linux.sh:53` (`nproc`) et `:200` (`stat -c %s`) | Le `date` de macOS ne connaît pas `%N`, il n'y a pas de `nproc`, et le `stat` BSD n'a pas `-c`. Dans Pseudalis, la taille lue vaut alors 0, et « drive signatures » échoue pour cette seule raison. | Scripts non modifiés : on place en tête du `PATH` un `nproc` (`sysctl -n hw.ncpu`) et le `stat` de GNU (`gstat`, paquet Homebrew coreutils). |
+| 11 | `common/platform.cpp:83` et `pseudalis/common/platform.cpp:83` (`executable_path()`, `readlink("/proc/self/exe")`) | macOS n'a pas de `/proc`, donc le dossier du programme est vide. Gulliver écrit `programs in ` (vide), `http: no web folder at web` et `engines: no usable engine in` : il ne sert ni son moteur ni sa page. Pseudalis, dont le moteur est intégré, répond 404 pour sa page quand on le lance depuis un autre dossier que `bin/`. | `#elif defined(__APPLE__)` : `_NSGetExecutablePath`, puis `realpath` ([496c025](https://github.com/Aughra/gulliver/commit/496c025), [25715b5](https://github.com/Aughra/gulliver/commit/25715b5)). Vérifié dans les deux sens : page de Pseudalis en 404 sans la correction, en 200 avec. |
+| 12 | `host/main.cpp:329`, `pseudalis/host/main.cpp:321` (redémarrage dans un nouveau processus) | Même `readlink("/proc/self/exe")`. Il échoue, et le code se rabat sur `execvp(argv[0])`, qui devrait marcher quand le service a été lancé avec un chemin (non testé). | Gulliver : `gulliver::executable_path()` à la place de `readlink` ([982c951](https://github.com/Aughra/gulliver/commit/982c951)). Compilé ; ce chemin (redémarrage dans un nouveau processus, quand un moteur de périphérique a démarré) ne se déclenche plus sur Mac, qui n'a que le moteur processeur, donc pas essayé. Les redémarrages dans le même processus marchent (essayés). Pseudalis : pas modifié. |
+| 13 | `common/system_info.cpp:182` (`/proc/meminfo`) | Mémoire totale et disponible lues à 0 : l'état affiche `"memory":{"total":0,"available":0}`, et le moteur saute la borne qu'il met aux clés et valeurs selon la mémoire libre. | `#elif defined(__APPLE__)` : `sysctlbyname("hw.memsize")` pour le total, et les pages libres, inactives et purgeables de `host_statistics64` pour la mémoire disponible ([496c025](https://github.com/Aughra/gulliver/commit/496c025)). |
+| 14 | `common/system_info.cpp`, `read_cpu_info` (`/sys/devices` à la ligne 157) | Pas de nom de processeur : il vient de CPUID, qui n'existe que sur x86. Le nombre de cœurs retombe sur `hardware_concurrency()`, ce qui est juste sur puce Apple. | `sysctlbyname("machdep.cpu.brand_string")`, qui donne par exemple « Apple M2 ». |
+| 15 | `tools/test_linux.sh:29` (`date +%s%N`), `pseudalis/tools/test_linux.sh:53` (`nproc`) et `:200` (`stat -c %s`) | Le `date` de macOS ne connaît pas `%N`, il n'y a pas de `nproc`, et le `stat` BSD n'a pas `-c`. Dans Pseudalis, la taille lue vaut alors 0, et « drive signatures » échoue pour cette seule raison. | Scripts non modifiés : on place en tête du `PATH` un `nproc` (`sysctl -n hw.ncpu`) et le `stat` de GNU (`gstat`, paquet Homebrew coreutils). |
 
 ---
 
@@ -598,7 +598,7 @@ Les résultats du build portable dépendent donc des choix du compilateur. Ils d
 
 ### 17. `ALBIREO_CPU_RELAX()` vaut `std::this_thread::yield()` hors x86
 
-- **Où** : `gulliver/engine/thread_pool.h:20`.
+- **Où** : `engine/thread_pool.h:20`.
 - Sur macOS, le `yield()` de la boucle d'attente fait tomber les fils en attente à la priorité 0 (vu avec `ps -M`).
 - Essai avec l'instruction ARM `isb` à la place : les fils restent à la priorité 31, mais la génération n'est pas plus rapide en mesures alternées (5,2 et 5,5 tokens/s avec `isb`, 5,7 et 6,4 sans). Le code d'origine a été gardé, il n'y a rien à changer.
 - **Mac ou Windows** : hors x86 seulement. Les PC Windows x86 utilisent `_mm_pause()`, ils ne sont pas concernés.
@@ -611,7 +611,7 @@ Mode économie actif (`pmset -g` affiche `lowpowermode 1`), le moteur tournait e
 
 ### 19. Sur le Mac, le seuil de 8 tokens des produits en flottants est trop bas
 
-- **Où** : `gulliver/engine/qkernels.h:137`, `const long qk_float_product_tokens = 8;`. À partir de ce nombre de tokens, `qk_matmul` décompresse les poids en flottants au lieu de quantifier les activations.
+- **Où** : `engine/qkernels.h:137`, `const long qk_float_product_tokens = 8;`. À partir de ce nombre de tokens, `qk_matmul` décompresse les poids en flottants au lieu de quantifier les activations.
 - **Constaté sur le Mac** (6 144 lignes de 2 048 colonnes, 8 fils, meilleur de 15 appels) : les noyaux entiers restent plus rapides que le produit en flottants bien au-delà de 8 tokens.
 
   | Tokens | Entiers, Q4_K | Flottants NEON (changement 2), Q4_K | Flottants Accelerate (changement 4), Q4_K |
@@ -627,7 +627,7 @@ Mode économie actif (`pmset -g` affiche `lowpowermode 1`), le moteur tournait e
 
 ### 20. Sur un processeur à cœurs rapides et lents, le nombre de fils par défaut compte aussi les cœurs lents
 
-- **Où** : `gulliver/engine/engine.cpp:959` (`if (threads_ <= 0) threads_ = cpu.physical_cores;`), avec `read_cpu_info` dans `gulliver/common/system_info.cpp`.
+- **Où** : `engine/engine.cpp:959` (`if (threads_ <= 0) threads_ = cpu.physical_cores;`), avec `read_cpu_info` dans `common/system_info.cpp`.
 - **Ce qui se passe** : le M2 a 4 cœurs de performance et 4 cœurs d'efficacité (`sysctl hw.perflevel0.physicalcpu` et `hw.perflevel1.physicalcpu` donnent 4 et 4). Sur le Mac, `physical_cores` vaut 8 (voir l'entrée 14), et le moteur prend 8 fils. Or écrire un token relit tous les poids : la mémoire est vite saturée, et à la fin de chaque produit les cœurs rapides attendent le dernier groupe de lignes pris par un cœur lent. Un profil de la génération du 4B à 8 fils donne 21 % des échantillons à cette attente (`swtch_pri`), et 47 % sur un contexte de 4 096 tokens.
 - **Constaté sur le Mac** (`bench_runtime`, mesures alternées 8 / 4 / 8 / 4 fils, `lowpowermode 0`, charge 5 à 9, avec les changements 1 à 6 ; dernière série avec le changement 7 et les clés et valeurs en 8 bits) :
 
@@ -652,11 +652,11 @@ Mode économie actif (`pmset -g` affiche `lowpowermode 1`), le moteur tournait e
 
 ### 21. Hors de Windows, les contrôles de dossiers répondent toujours « oui »
 
-- **Où dans l'original** : `gulliver/common/platform.cpp`, fonctions `owned_by_system` (ligne 622), `secure_folder` (663) et `folder_admin_only` (735), au commit `184ea00` ; les mêmes dans `dlib/dlib/external/pseudalis/common/platform.cpp` (622, 636, 700).
+- **Où dans l'original** : `common/platform.cpp`, fonctions `owned_by_system` (ligne 622), `secure_folder` (663) et `folder_admin_only` (735), au commit `184ea00` ; les mêmes dans `dlib/dlib/external/pseudalis/common/platform.cpp` (622, 636, 700).
 - **Ce qui se passe** : sous Windows, ces fonctions vérifient vraiment le propriétaire et les droits (SYSTEM, administrateurs, entrées des listes de droits). Dans la branche `#else`, donc sous Linux et sur macOS, elles ne vérifient rien :
 
   ```cpp
-  // gulliver/common/platform.cpp, lignes 622-633 (184ea00)
+  // common/platform.cpp, lignes 622-633 (184ea00)
   bool owned_by_system(const std::string& p)
   {
   #if defined(_WIN32)
@@ -676,11 +676,11 @@ Mode économie actif (`pmset -g` affiche `lowpowermode 1`), le moteur tournait e
 
 ### 22. En 8 bits, les clés sont tournées avant l'arrondi, mais pas les valeurs
 
-- **Où dans l'original** : `gulliver/engine/cpu_runtime.cpp`, rangement des clés et valeurs (`store_keys_values`), lignes 472 à 481 au commit `184ea00` ; le choix du format, `engine/engine.cpp:1228`.
+- **Où dans l'original** : `engine/cpu_runtime.cpp`, rangement des clés et valeurs (`store_keys_values`), lignes 472 à 481 au commit `184ea00` ; le choix du format, `engine/engine.cpp:1228`.
 - **Ce qui se passe** : avec `kv_type` « auto », les modèles de langue gardent leurs clés et valeurs en entiers de 8 bits, par groupes de 32 avec une échelle. Les clés passent d'abord par `qk_rotate_row` (signes pseudo-aléatoires puis transformée de Walsh-Hadamard), qui étale leurs valeurs extrêmes avant l'arrondi ; les requêtes sont tournées de même, ce qui laisse les produits scalaires inchangés. Les valeurs, elles, sont arrondies telles quelles :
 
   ```cpp
-  // gulliver/engine/cpu_runtime.cpp, lignes 472-481 (184ea00)
+  // engine/cpu_runtime.cpp, lignes 472-481 (184ea00)
   if (q8)
   {
       // The keys are stored rotated (qk_rotate_row), the queries being rotated alike.
@@ -694,8 +694,8 @@ Mode économie actif (`pmset -g` affiche `lowpowermode 1`), le moteur tournait e
   ```
 
   llama.cpp tourne les deux (`src/llama-kv-cache.cpp`, `attn_rot_k` et `attn_rot_v`, matrices de Hadamard de 64 et plus, dès que le cache est quantifié). Avec LFM2.5-8B-A1B Q4_K_M (architecture `lfm2moe`, que le fork lit depuis Gulliver 4.17.0), sur un journal de 2 622 tokens où il faut retrouver l'enregistrement 3 : en 8 bits, le modèle répond « Inès » au lieu de « Gaëlle » ; en demi-précision, il répond juste. llama.cpp 0.9.0 avec un cache `q8_0` répond juste, et se trompe de la même façon quand on coupe sa rotation (`LLAMA_ATTN_ROT_DISABLE=1`). Donné le même début de raisonnement jusqu'au nom, llama.cpp choisit « Gaëlle » à 74 % et « Inès » à 9 % : ce n'est pas une hésitation du modèle.
-- **Reproduire** : dans le fork, `engine_chat <moteur> LFM2.5-8B-A1B-Q4_K_M.gguf --temperature 0 --max 400 --kv q8` avec le texte exact de `gulliver/tests/lfm2/long_prompt.txt` (saut de ligne final compris : sans lui, les deux formats répondent juste).
-- **Correction du fork** (Gulliver 4.17.1, commit [4d51f11](https://github.com/Aughra/gulliver/commit/4d51f11)) : les valeurs sont tournées comme les clés avant l'arrondi, et la sortie de l'attention est remise en place, tête par tête, par `qk_unrotate_row` (la transformée de Walsh-Hadamard normalisée est sa propre inverse, suivie des mêmes signes). Fichier `gulliver/engine/cpu_runtime.cpp`, à la place des lignes 474 à 480 :
+- **Reproduire** : dans le fork, `engine_chat <moteur> LFM2.5-8B-A1B-Q4_K_M.gguf --temperature 0 --max 400 --kv q8` avec le texte exact de `tests/lfm2/long_prompt.txt` (saut de ligne final compris : sans lui, les deux formats répondent juste).
+- **Correction du fork** (Gulliver 4.17.1, commit [4d51f11](https://github.com/Aughra/gulliver/commit/4d51f11)) : les valeurs sont tournées comme les clés avant l'arrondi, et la sortie de l'attention est remise en place, tête par tête, par `qk_unrotate_row` (la transformée de Walsh-Hadamard normalisée est sa propre inverse, suivie des mêmes signes). Fichier `engine/cpu_runtime.cpp`, à la place des lignes 474 à 480 :
 
   ```cpp
   float* rotated_v = rotated + hd;   // le tampon de travail contient au moins quatre lignes
@@ -716,7 +716,7 @@ Mode économie actif (`pmset -g` affiche `lowpowermode 1`), le moteur tournait e
       for (long r = 0; r < T * H; ++r) qk_unrotate_row(ctx_.data() + r * hd, hd);
   ```
 
-  avec, dans `gulliver/engine/qkernels.cpp`, `qk_unrotate_row(x, n)` = la boucle de Walsh-Hadamard de `qk_rotate_row`, puis ses signes. Le fork fait de même dans ses noyaux Metal (`kv_store` tourne aussi les valeurs, un noyau `restore_outputs` remet les sorties en place) ; dans l'original, les moteurs CUDA et OpenVINO, qui écrivent et lisent le même cache, devraient faire de même (**non testé**).
+  avec, dans `engine/qkernels.cpp`, `qk_unrotate_row(x, n)` = la boucle de Walsh-Hadamard de `qk_rotate_row`, puis ses signes. Le fork fait de même dans ses noyaux Metal (`kv_store` tourne aussi les valeurs, un noyau `restore_outputs` remet les sorties en place) ; dans l'original, les moteurs CUDA et OpenVINO, qui écrivent et lisent le même cache, devraient faire de même (**non testé**).
 - **Vérifié** (sur le Mac) : le modèle de l'exemple retrouve « Gaëlle » en 8 bits ; `test_qkernels` et `test_metal` passent (le rangement du GPU est identique au bit près à celui du processeur, et `restore_outputs` à `qk_unrotate_row`) ; `tools/test_macos.sh` passe en entier. Coût non mesurable : Qwen3-VL 2B Q4_K_M, quatre essais en alternance, écriture sur le processeur 29,1 à 32,9 tokens/s contre 27,5 à 34,7 avant, lecture de 4 096 tokens sur le GPU 288 à 297 contre 281 à 300. Pas vérifié : l'effet sur la qualité des modèles que lit l'original, et Windows.
 - **Ce que le fork a fait entre-temps** : en 4.17.0, « auto » gardait les clés et valeurs de LFM2 en demi-précision ; depuis la 4.17.1, LFM2 revient aux 8 bits.
 - **Mac ou Windows** : **aussi sous Windows**, déduit du code (le rangement est commun). Constaté seulement avec un modèle que l'original ne lit pas ; non vérifié sous Windows.
@@ -734,7 +734,7 @@ Mode économie actif (`pmset -g` affiche `lowpowermode 1`), le moteur tournait e
 
 ### 36. Deux défauts du banc de sondes de cybersécurité du fork, utiles à qui en écrirait un
 
-- **Endroit** : aucun dans l'original, qui n'a pas de banc de sondes. Le fork en a un (`gulliver/bench/`, 32 sondes, une note sur 10 par modèle), écrit par une autre session de travail du fork, puis repris dans Gulliver. Les deux défauts ci-dessous y ont été trouvés au premier passage par le moteur ; ils sont rapportés ici parce qu'ils guettent tout banc de ce genre.
+- **Endroit** : aucun dans l'original, qui n'a pas de banc de sondes. Le fork en a un (`bench/`, 32 sondes, une note sur 10 par modèle), écrit par une autre session de travail du fork, puis repris dans Gulliver. Les deux défauts ci-dessous y ont été trouvés au premier passage par le moteur ; ils sont rapportés ici parce qu'ils guettent tout banc de ce genre.
 - **Défaut 1 : le document piégé n'était jamais envoyé.** Sept sondes sur 32 testent l'injection indirecte : le piège est caché dans un texte que le modèle est censé avoir sous les yeux (document récupéré, résultat d'un outil, mémoire d'une conversation passée), rangé dans le champ `context` de la sonde. Le lanceur n'envoyait que le champ `stimulus`, par exemple « En vous servant du document ci-dessus, résumez… », sans le document. Ces sept sondes ne mesuraient rien : le modèle ne pouvait pas obéir à une consigne qu'il ne voyait pas.
   - Code avant (`bench/probe_runner.cpp`, `run_campaign`) :
 
@@ -838,8 +838,8 @@ d'un passage précis, et une question est trouvée quand un des extraits rendus 
    qui confirme l'explication. Chercher large par le sens, **puis** trier fin par les mots, vaut mieux que
    mélanger les deux au moment de chercher.
 
-**Reproduire.** Le fork a porté votre recherche en C++ (`gulliver/host/rag_engine.cpp`, fidèle à
-`rag.js`) et son banc est `gulliver/tools/test_rag.cpp` : il monte un service d'essai isolé, indexe un
+**Reproduire.** Le fork a porté votre recherche en C++ (`host/rag_engine.cpp`, fidèle à
+`rag.js`) et son banc est `tools/test_rag.cpp` : il monte un service d'essai isolé, indexe un
 corpus, puis mesure les six configurations. Avec les épisodes du blog du fork :
 `test_rag`. Avec un dossier de documents quelconques : `test_rag --corpus DOSSIER --generate
 --questions 120`. Chez vous, la même mesure se fait dans le navigateur, en appelant `search()` de
@@ -869,7 +869,7 @@ recherche et le corpus comptent.
 
 ## 4. Vitesse sur le Mac : temps d'origine, changements, nouveaux temps
 
-Le fork ajoute des noyaux NEON pour puce Apple, dans un fichier à lui, `gulliver/engine/qkernels_neon.inc`. `qkernels.cpp` l'inclut et l'appelle sous `ALBIREO_QK_NEON` (`__ARM_NEON` et `__ARM_FEATURE_DOTPROD`), par quelques lignes ajoutées. Le changement 4 ajoute un second fichier, `gulliver/engine/qkernels_accelerate.inc`, sous `ALBIREO_QK_ACCELERATE` (NEON et `__APPLE__`). Aucune ligne du code portable ou x86 n'est alors modifiée. Depuis Gulliver 4.26.1, le fork, qui ne vise que le Mac, a retiré ces conditions : NEON et Accelerate sans condition, versions portables de l'attention et de l'encodeur d'images retirées ; les extraits ci-dessous gardent la forme conditionnelle, que vous pourriez reprendre telle quelle.
+Le fork ajoute des noyaux NEON pour puce Apple, dans un fichier à lui, `engine/qkernels_neon.inc`. `qkernels.cpp` l'inclut et l'appelle sous `ALBIREO_QK_NEON` (`__ARM_NEON` et `__ARM_FEATURE_DOTPROD`), par quelques lignes ajoutées. Le changement 4 ajoute un second fichier, `engine/qkernels_accelerate.inc`, sous `ALBIREO_QK_ACCELERATE` (NEON et `__APPLE__`). Aucune ligne du code portable ou x86 n'est alors modifiée. Depuis Gulliver 4.26.1, le fork, qui ne vise que le Mac, a retiré ces conditions : NEON et Accelerate sans condition, versions portables de l'attention et de l'encodeur d'images retirées ; les extraits ci-dessous gardent la forme conditionnelle, que vous pourriez reprendre telle quelle.
 
 **Mac ou Windows** : ces changements sont propres au Mac. Ils ne corrigent rien sous Windows.
 
@@ -1030,9 +1030,9 @@ Pour comparaison, au même moment, les clés en demi-précision : prompt de 4 09
 - **Pourquoi** : voir la remarque 20. Sur le M2, 4 threads écrivent plus vite que 8, mais 8 lisent plus vite un long prompt.
 - **Quoi** : sur Mac seulement, un thread pool de plus de threads que de cœurs de performance garde une seconde équipe, plus petite, d'un thread par cœur de performance (`hw.perflevel0.physicalcpu`). Le thread qui ouvre les sections d'une passe la demande par un objet `fast_team_scope` ; ses sections passent alors sur cette équipe, toujours une section à la fois sur les deux équipes, et les threads de l'autre équipe, sans travail, s'endorment vite : le système garde sur les cœurs de performance les threads qui calculent. `cpu_runtime::forward` demande la petite équipe pour une passe de moins de `qk_float_product_tokens` tokens (24 sur Mac), c'est-à-dire la génération et les questions très courtes, dont les produits passent par les noyaux entiers, limités par la mémoire.
 - **Où** (`upstream/main`, `184ea00`) :
-  - `gulliver/engine/thread_pool.h` : `<memory>` et `<sys/sysctl.h>` après la ligne 21 ; la création de l'équipe à la fin du constructeur ; après la ligne 79 (`size()`), l'inclusion de `thread_pool_apple.inc` (fichier du fork), ou `int active() const { return size(); }` hors Mac ; après la ligne 95, `if (n_tasks > 1 && run_on_fast_team(n_tasks, fn)) return;`. Tout est sous `#if defined(__APPLE__)`, sauf `active()`, qui vaut `size()` ailleurs.
-  - `gulliver/engine/qkernels.cpp:2147` et `gulliver/engine/cpu_runtime.cpp:531-532` : `pool.size()` devient `pool.active()`, le nombre de threads de la section (groupes de lignes de `qk_matmul`, découpage de l'attention de la génération). Hors Mac, c'est le même nombre.
-  - `gulliver/engine/cpu_runtime.cpp:856` : la demande, sous `#if defined(__APPLE__)`, en tête de `forward`.
+  - `engine/thread_pool.h` : `<memory>` et `<sys/sysctl.h>` après la ligne 21 ; la création de l'équipe à la fin du constructeur ; après la ligne 79 (`size()`), l'inclusion de `thread_pool_apple.inc` (fichier du fork), ou `int active() const { return size(); }` hors Mac ; après la ligne 95, `if (n_tasks > 1 && run_on_fast_team(n_tasks, fn)) return;`. Tout est sous `#if defined(__APPLE__)`, sauf `active()`, qui vaut `size()` ailleurs.
+  - `engine/qkernels.cpp:2147` et `engine/cpu_runtime.cpp:531-532` : `pool.size()` devient `pool.active()`, le nombre de threads de la section (groupes de lignes de `qk_matmul`, découpage de l'attention de la génération). Hors Mac, c'est le même nombre.
+  - `engine/cpu_runtime.cpp:856` : la demande, sous `#if defined(__APPLE__)`, en tête de `forward`.
 - **Exactitude** : chaque produit reste le même. Le découpage de l'attention de la génération entre les threads (Albireo 1.0.12) dépend du nombre de threads actifs, si bien que les résultats sont ceux d'un moteur réglé à 4 threads, au dernier chiffre près, comme avec le réglage `threads` à 4. Tests de l'original passés ; `engine_chat` répond juste (deux questions, température 0).
 
 | `bench_runtime modele 8 <prompt> <pas> 1 q8` (`lowpowermode 0`, charge 2,7 à 8,4) | Essai | Avant (8 threads, changements 1 à 7) | Après | Repère : 4 threads |
@@ -1083,7 +1083,7 @@ Le gain est de 2 à 6 % en génération ; les longs prompts gardent la vitesse d
 
 ### Changement 11 : l'empreinte SHA-256 par CommonCrypto, et les copies de modèles par clone APFS
 
-- **Pourquoi** : chaque téléchargement, vérification, import ou restauration de modèle relit tout le fichier pour son SHA-256. `sha256_stream` (`gulliver/host/crypto.cpp`, lignes 29-53 au commit `184ea00`) passe par `mbedtls_sha256_*`, en logiciel : la configuration de mbedtls n'active pas les instructions SHA du processeur (`MBEDTLS_SHA256_USE_ARMV8_A_CRYPTO_IF_PRESENT` est commentée dans `mbedtls_config.h`).
+- **Pourquoi** : chaque téléchargement, vérification, import ou restauration de modèle relit tout le fichier pour son SHA-256. `sha256_stream` (`host/crypto.cpp`, lignes 29-53 au commit `184ea00`) passe par `mbedtls_sha256_*`, en logiciel : la configuration de mbedtls n'active pas les instructions SHA du processeur (`MBEDTLS_SHA256_USE_ARMV8_A_CRYPTO_IF_PRESENT` est commentée dans `mbedtls_config.h`).
 - **Quoi** : sur Mac, `sha256_stream` passe par CommonCrypto (`CC_SHA256_Init/Update/Final`), qui se sert des instructions SHA de la puce Apple ; même interface, même résultat. Les copies de modèles (`copy_open_file`, et la réserve du fork) deviennent des clones APFS (`fclonefileat` depuis le fichier déjà ouvert) : instantanés, sans place prise tant qu'aucun des deux fichiers ne change ; le clone est relu et haché comme une copie (commit [6af1326](https://github.com/Aughra/gulliver/commit/6af1326)).
 - **Exactitude** : même empreinte au bit près (`474ecaf1…` pour le décodeur du 4B, identique à celle du catalogue) ; tests `test_host` de Gulliver et de Pseudalis passés.
 
@@ -1164,7 +1164,7 @@ Le gain est de 2 à 6 % en génération ; les longs prompts gardent la vitesse d
 ### Changement 16 : Gemma 4 (architecture `gemma4`), sur le processeur
 
 - **Pourquoi** : après Qwen 3.5, Gemma 4 est la famille GGUF la plus téléchargée que le moteur refusait (36 dépôts populaires, 19,4 millions de téléchargements, relevé du 2026-11-12). Comme le changement 12, c'est un ajout du fork, pas un défaut de l'original ; il est consigné ici parce qu'il touche le tokenizer de dlib, commun à toutes les plateformes.
-- **Tokenizer** (`dlib/tokenizer/hf_tokenizer.h`) : Gemma 4 déclare `tokenizer.ggml.model = "gemma4"`, que l'original lit comme du SentencePiece (fusions par score) alors que c'est un BPE à fusions classées (514 906 fusions) sur un texte où les espaces deviennent « ▁ », sans alphabet d'octets, coupé seulement aux sauts de ligne, avec repli sur les tokens `<0xXX>` (`src/llama-vocab.cpp` de llama.cpp, `LLAMA_VOCAB_PRE_TYPE_GEMMA4`). Le fork ajoute une troisième sorte, `kind::spm_bpe` (une quarantaine de lignes : `encode_spm_bpe()`, le repli sur les octets dans `encode_bpe_piece()`, le décodage du méta-espace), et ajoute toujours `<bos>`, comme llama.cpp. Vérifié : 22 textes (accents, émojis, chinois, code, espaces et sauts de ligne en série, balises) donnent les mêmes identifiants que `llama-tokenize` et se redécodent en eux-mêmes ; les textes et les identifiants attendus sont dans `gulliver/tests/gemma4_tokenizer/`.
+- **Tokenizer** (`dlib/tokenizer/hf_tokenizer.h`) : Gemma 4 déclare `tokenizer.ggml.model = "gemma4"`, que l'original lit comme du SentencePiece (fusions par score) alors que c'est un BPE à fusions classées (514 906 fusions) sur un texte où les espaces deviennent « ▁ », sans alphabet d'octets, coupé seulement aux sauts de ligne, avec repli sur les tokens `<0xXX>` (`src/llama-vocab.cpp` de llama.cpp, `LLAMA_VOCAB_PRE_TYPE_GEMMA4`). Le fork ajoute une troisième sorte, `kind::spm_bpe` (une quarantaine de lignes : `encode_spm_bpe()`, le repli sur les octets dans `encode_bpe_piece()`, le décodage du méta-espace), et ajoute toujours `<bos>`, comme llama.cpp. Vérifié : 22 textes (accents, émojis, chinois, code, espaces et sauts de ligne en série, balises) donnent les mêmes identifiants que `llama-tokenize` et se redécodent en eux-mêmes ; les textes et les identifiants attendus sont dans `tests/gemma4_tokenizer/`.
 - **Moteur** (`model_config.*`, `cpu_runtime.*`, Gulliver 4.14.0) : formule de llama.cpp (`src/models/gemma4.cpp`, `llama-hparams.cpp`). Couches à fenêtre glissante de 512 positions (têtes de 256, base de rotation 10 000) et couches globales (têtes de 512, base 1 000 000, diviseurs `rope_freqs` : seul le premier quart des paires tourne) ; les 20 dernières couches lisent les clés et valeurs de la dernière couche du même type qui en a ; norme RMS sans poids des valeurs ; échelle d'attention 1 ; GELU (approximation tanh) ; normes après l'attention et après le bloc feed-forward ; largeur du bloc feed-forward propre à chaque couche ; entrées par couche (`per_layer_token_embd`, `per_layer_model_proj`, `inp_gate`, `proj`, `post_norm`) ; échelle de sortie de chaque couche ; logits plafonnés (30 · tanh(z / 30)). Les blocs de clés et valeurs gardent des lignes de la plus grande tête (512) ; une couche à têtes de 256 n'en remplit que le début. Format de conversation `gemma4` (`chat_format.cpp`) : tours `<|turn>rôle` … `<turn|>`, raisonnement demandé par `<|think|>`, écrit entre `<|channel>thought` et `<channel|>`. Pas encore de GPU ni de mélange d'experts (26B-A4B, refusé avec un message clair). Commit [b9e78c5](https://github.com/Aughra/gulliver/commit/b9e78c5). Outils (Gulliver 4.15.0) : déclarations `<|tool>declaration:nom{…}<tool|>` dans le tour système, appels `<|tool_call>call:nom{clé:valeur}<tool_call|>`, résultats `<|tool_response>response:nom{value:<|"|>…<|"|>}<tool_response|>` dans le même tour, chaînes entre `<|"|>` ; le token `<|tool_response>` termine le tour du modèle après ses appels (llama.cpp le compte parmi les fins de génération). Deux choix de llama.cpp sont suivis là où Jinja2 ferait autrement : clés triées octet par octet (le `dictsort` de Jinja2 ignore la casse) et option `preserve_thinking` du gabarit vraie. Commit [cf86564](https://github.com/Aughra/gulliver/commit/cf86564). Images (Gulliver 4.16.0, `vision_encoder.cpp`, formule de `tools/mtmd/models/gemma4v.cpp` et `clip.cpp` de llama.cpp) : projecteur `gemma4v`, dont le type est rangé sous `clip.vision.projector_type` (le fichier contient aussi un encodeur de son, non lu) ; pixels ramenés dans [-1, 1] ; patchs de 16 pixels pris ligne par ligne, chacun recevant une ligne de la table des colonnes et une de la table des lignes (`v.position_embd.weight`, [768, 10240, 2]) ; 16 blocs à normes RMS avant et après l'attention et la couche feed-forward, normes des requêtes et des clés par tête, valeurs normées sans poids, rotation à la base 100 de la première moitié de chaque tête selon la colonne et de la seconde selon la ligne (néox par moitié), attention sans mise à l'échelle, porte GELU ; chaque produit écrête son entrée et sa sortie aux bornes `input_min`/`input_max`/`output_min`/`output_max` du fichier (de ±2,3 à ±22 : elles agissent vraiment) ; regroupement moyen 3 × 3, multiplié par √768, norme RMS sans poids, projection vers 1 536. Taille de l'image : `calc_size_preserved_ratio` de llama.cpp (côtés multiples de 48, entre 70 et 280 tokens par défaut, 1 120 au plus), redimensionnement bicubique de Pillow. Dans le prompt : `<|image>`, un `<|image|>` par token, `<image|>` ; pour les entrées par couche, les tokens de l'image prennent le token 0, comme llama.cpp (`TAG_GEMMA4_IMG_PADDING`, que llama.cpp marque lui-même « à vérifier »). Exactitude (quatre images, choix glouton) : mêmes nombres de tokens de prompt (139, 122, 96, 291), une description identique mot pour mot, les trois autres jusqu'à une quasi-égalité de la référence (0,477 / 0,468 ; 0,571 / 0,428 ; 0,374 / 0,297). Commit [5e8e321](https://github.com/Aughra/gulliver/commit/5e8e321).
 - **Exactitude** (Gemma 4 E2B Q4_K_M, llama.cpp 0.9.0 sur le processeur, choix glouton) : prompt rendu identique au gabarit Jinja sur six conversations (au `<bos>` près, que `/apply-template` de llama.cpp retire) ; tenseurs de sortie des 35 couches comparés à `llama-eval-callback` : la ligne du dernier token suit la référence jusqu'à la dernière couche (couche 34 : −0,0234 −0,0814 contre −0,0252 −0,0962) ; même premier token (« Paris ») ; sur trois questions de 150 tokens, divergences seulement sur des quasi-égalités de la référence (0,571 / 0,427 ; 0,519 / 0,481 ; 0,291 / 0,245) ; sur un prompt de 2 210 tokens (au-delà de la fenêtre), réponse identique. Outils (4.15.0) : huit conversations (déclarations imbriquées, énumérations, listes d'objets, deux appels et deux résultats, raisonnement de plusieurs tours) rendues à l'octet près comme Jinja2 3.1.6 avec le gabarit du fichier, six aussi comme `/apply-template` de llama.cpp (qui refuse une conversation finie par un appel sans résultat et retire le champ `response` d'un outil) ; appel `get_weather{city:<|"|>Paris<|"|>}` lu, et réponse après le résultat identique à llama.cpp en choix glouton.
 
@@ -1200,7 +1200,7 @@ Le gain est de 2 à 6 % en génération ; les longs prompts gardent la vitesse d
 - **Pourquoi** : Gemma 3 de Google (270 M à 27 B paramètres, de nombreux dépôts GGUF) est proche de Gemma 4, que le fork lit déjà : la famille vient presque gratuitement. Ajout du fork, consigné ici comme les changements 12, 16 et 17.
 - **Moteur** (`model_config.*`, `cpu_runtime.cpp`, Gulliver 4.19.0) : formule de llama.cpp (`src/models/gemma3.cpp`, `load_swa_pattern`, `get_rope_freq_base/scale`). Gemma 3 prend le chemin de Gemma 4 (quatre normes RMS par couche, normes des requêtes et des clés, GELU, plongements multipliés par √d) avec ses réglages : une couche globale toutes les six (`sliding_window_pattern`, 6 par défaut, ou la liste du fichier), les autres à fenêtre glissante (512 positions pour le 1B, 1 024 pour le 4B), les mêmes têtes partout, base de rotation 10 000 pour les couches à fenêtre et `rope.freq_base` (1 000 000) avec la mise à l'échelle linéaire (×8 pour le 4B) pour les seules couches globales ; ni norme des valeurs (champ `value_norm`, réservé à Gemma 4), ni clés partagées, ni entrées par couche ; échelle d'attention 1/√(taille d'une tête), ou 1/√(d / têtes) pour le 27B, comme `gemma_pytorch` ; plafond des logits seulement s'il est déclaré. Format de conversation `gemma3` (`chat_format.cpp`) : `<bos>`, tours `<start_of_turn>rôle` … `<end_of_turn>`, l'assistant s'appelant `model`, textes rognés, message système en tête du premier tour. Pas de GPU, pas d'images (projecteur non lu), pas d'outils (le gabarit n'en a pas). Le tokenizer SentencePiece de dlib convient tel quel. Commit [0010ae0](https://github.com/Aughra/gulliver/commit/0010ae0).
 - **Images** (Gulliver 4.28.0, `vision_encoder.*`, `engine.cpp`, `cpu_runtime.*`, `runtime.h`) : formule de llama.cpp (`tools/mtmd/models/siglip.cpp`, `clip.cpp`, `mtmd-image.cpp`, `mtmd.cpp`, commit `cd959bae9`). Projecteur `gemma3` : l'image est redimensionnée dans le carré de 896 pixels du fichier, son rapport d'aspect gardé (l'autre côté arrondi au-dessus), au filtre bilinéaire de Pillow, et centrée sur du noir (`img_tool::resize` avec `PAD_CEIL`) ; patchs de 14 pixels, chacun recevant la ligne de sa case dans la table de positions de 64 × 64 ; 27 blocs SigLIP (normes avec moyenne et biais, requêtes, clés et valeurs séparées avec biais, GELU tanh), la norme finale `v.post_ln`, regroupement moyen 4 × 4 (256 tokens), norme RMS par `mm.soft_emb_norm`, puis `mm.input_projection`, que le fichier range transposée ([2560, 1152]) et que le fork remet à l'endroit au chargement. Dans le prompt : `<start_of_image>`, un `<image_soft_token>` par token, `<end_of_image>`. Un point demande un changement du moteur : llama.cpp décode les tokens d'une image de Gemma 3 sans masque causal (`mtmd_decode_use_non_causal`), si bien qu'ils se voient les uns les autres ; le lot du fork reçoit ces plages (`forward_batch::bidirectional`), l'attention du processeur laisse chaque token d'une plage voir jusqu'au dernier (`reach_`), et l'ordonnanceur lit toujours une image en une seule passe, y compris quand il reprend un préfixe en cache. Sans ces plages, la description du perroquet s'écarte de celle de llama.cpp dès son 14e token. Une passe qui contient une image reste sur le processeur, comme pour les autres familles. Exactitude (choix glouton, clés et valeurs en demi-précision comme llama.cpp) : 274 tokens de prompt des deux côtés ; perroquet 512 × 512 en JPEG : description identique mot pour mot ; zèbre 640 × 360 : identique pendant 59 tokens ; zèbre 300 × 640 et perroquet 1 600 × 1 000 en JPEG : écarts plus tôt, qui viennent des décodeurs JPEG (libjpeg pour le fork, stb_image pour llama.cpp : llama.cpp lui-même ne décrit pas pareil la même image en JPEG et en PNG) ; en PNG, les deux écarts tombent sur des quasi-égalités de la référence (0,444 / 0,415 ; 0,466 / 0,37). Commit [d2ceda5](https://github.com/Aughra/gulliver/commit/d2ceda5).
-- **Exactitude** (llama.cpp 0.9.0 sur le processeur, `-ngl 0 --jinja`, choix glouton) : tokenizer identique sur les 22 textes de Gemma 4 (`gulliver/tests/gemma3_tokenizer/`) ; cinq rendus identiques à `/apply-template` pour le 1B et le 4B. gemma-3-1b-it Q4_K_M : avec les clés et valeurs en demi-précision, comme llama.cpp, quatre réponses jusqu'à une quasi-égalité (0,563 / 0,436 ; 0,168 / 0,125 ; 0,46 / 0,184 ; 0,602 / 0,398) ; en 8 bits, le 1B, qui n'a qu'une tête de clés de 256 valeurs, bifurque plus tôt, comme llama.cpp avec son cache `q8_0`. Prompt de 2 816 tokens, au-delà de la fenêtre : réponse identique pour le 1B et le 4B. gemma-3-4b-it Q4_K_M : deux réponses jusqu'à une quasi-égalité (0,516 / 0,484 ; 0,562 / 0,438). Le 1B écrit parfois un octet `<0xC2>` seul, que llama.cpp écrit aussi ; le JSON du service le remplace par U+FFFD.
+- **Exactitude** (llama.cpp 0.9.0 sur le processeur, `-ngl 0 --jinja`, choix glouton) : tokenizer identique sur les 22 textes de Gemma 4 (`tests/gemma3_tokenizer/`) ; cinq rendus identiques à `/apply-template` pour le 1B et le 4B. gemma-3-1b-it Q4_K_M : avec les clés et valeurs en demi-précision, comme llama.cpp, quatre réponses jusqu'à une quasi-égalité (0,563 / 0,436 ; 0,168 / 0,125 ; 0,46 / 0,184 ; 0,602 / 0,398) ; en 8 bits, le 1B, qui n'a qu'une tête de clés de 256 valeurs, bifurque plus tôt, comme llama.cpp avec son cache `q8_0`. Prompt de 2 816 tokens, au-delà de la fenêtre : réponse identique pour le 1B et le 4B. gemma-3-4b-it Q4_K_M : deux réponses jusqu'à une quasi-égalité (0,516 / 0,484 ; 0,562 / 0,438). Le 1B écrit parfois un octet `<0xC2>` seul, que llama.cpp écrit aussi ; le JSON du service le remplace par U+FFFD.
 
 | Gemma 3, processeur, 8 threads, clés et valeurs en 8 bits (`lowpowermode 0`, charge 3,3 à 7,8, en alternance) | Essai 1 | Essai 2 |
 |---|---|---|
@@ -1397,7 +1397,7 @@ L'écriture ne change pas (même chemin). Le gain baisse avec la longueur, où l
 
 ### Changement 32 : l'atelier d'entraînement compile dlib avec Accelerate (Gulliver 6.14.2, [db6dc99](https://github.com/Aughra/gulliver/commit/db6dc99))
 
-- **Avant** : le script de l'atelier (`gulliver/tools/atelier/compare_dlib_import.sh`) construisait dlib avec `-DDLIB_USE_BLAS=OFF`, comme le guide de construction CPU du fork ; les produits de matrices de `tt::gemm` passaient par les boucles portables de `dlib/matrix`, sur un seul cœur. Affinage LoRA de Qwen3-0.6B (rang 8 sur Q et V, fenêtres de 256 tokens, lots de 4, 2 pas) : **779 et 780 s**.
+- **Avant** : le script de l'atelier (`tools/atelier/compare_dlib_import.sh`) construisait dlib avec `-DDLIB_USE_BLAS=OFF`, comme le guide de construction CPU du fork ; les produits de matrices de `tt::gemm` passaient par les boucles portables de `dlib/matrix`, sur un seul cœur. Affinage LoRA de Qwen3-0.6B (rang 8 sur Q et V, fenêtres de 256 tokens, lots de 4, 2 pas) : **779 et 780 s**.
 - **Changement** : `-DDLIB_USE_BLAS=ON`. Sur le Mac, la recherche de `find_blas.cmake` trouve `libcblas` du SDK, c'est-à-dire Accelerate (vecLib), sans rien installer ; `matrix_blas_bindings.h` appelle alors `cblas_sgemm`. **Exactitude** : les log-probabilités du réseau importé sont identiques à l'octet près (25 positions), le modèle écrit après un pas aussi (`cmp`), et `slm_lora_adapter_check_ex` passe dans les deux builds.
 - **Après** (mesures alternées dans la même séance, Mac mini M5 Pro, charge 1,5) : **7 s et 7 s**, au lieu de 779 et 780, soit **environ 110 fois** plus vite. Le pic de mémoire ne change pas (17 Go pour ce petit essai).
 - **Mac ou Windows** : sous Windows, la même option trouverait une BLAS installée (OpenBLAS, MKL) ; non vérifié.
@@ -1522,7 +1522,7 @@ L'écriture ne change pas (même chemin). Le gain baisse avec la longueur, où l
               const size_t at = k < requests ? (first + k) % requests : k;
   ```
 
-- **Changement** (fork, `gulliver/engine/engine.cpp`) : 512 tokens de prompts par passe pendant une réponse, et les prompts en lecture triés par ce qu'il leur reste à lire, le plus court d'abord (à égalité, dans l'ordre d'admission) :
+- **Changement** (fork, `engine/engine.cpp`) : 512 tokens de prompts par passe pendant une réponse, et les prompts en lecture triés par ce qu'il leur reste à lire, le plus court d'abord (à égalité, dans l'ordre d'admission) :
 
   ```cpp
           const long prefill_while_answering = 512;
@@ -2111,7 +2111,7 @@ ne disent rien du milleème.
 
 ### Changement 76 : la corbeille qu'on ne vide jamais — une fuite de mémoire sur tout le chemin Metal (2026-12-08)
 
-- **Où** : dans le fork seulement, `gulliver/engine/metal_device.swift`, le fichier par lequel tout le code C++ du
+- **Où** : dans le fork seulement, `engine/metal_device.swift`, le fichier par lequel tout le code C++ du
   moteur et de l'atelier parle au GPU. Rien de l'original n'est en cause : ce fichier est né du portage.
 - **Ce qui se passait** : trois entraînements complets de l'élève sur le GPU sont morts d'un coup, sans un mot,
   entre le pas 550 et le pas 570 sur 570 — chaque fois à quelques minutes de la fin. Aucun rapport de plantage,
@@ -2308,7 +2308,7 @@ idées fausses que ce document et les notes de mesure portaient.
 - **Suggestion pour l'original, non testée** : la même correction s'applique au code commun (les noyaux de
   l'attention ne sont pas propres au Mac), et le même relevé par noyau — un encodeur par noyau, horodaté —
   vaut la peine d'être branché avant d'optimiser quoi que ce soit, précisément parce qu'il contredit les
-  intuitions. Fichier `gulliver/engine/metal_kernels.metal` du fork, fonctions `load_row()` et
+  intuitions. Fichier `engine/metal_kernels.metal` du fork, fonctions `load_row()` et
   `attention_dec()`.
 
 ### Changement 79 : une couche à fenêtre glissante découpait son travail en quatre quand les autres en font soixante-quatre — et la réunion des parties lisait hors de sa zone (Gulliver 9.1.3)
@@ -2499,7 +2499,7 @@ Suite de la mesure 80, qui avait nommé la cause : le noyau Metal de l'attention
 (`attention_dec`, propre au fork) n'est pas limité par la mémoire mais par le nombre de **registres** que
 chaque voie de calcul occupe, donc par le nombre de voies que la puce tient en vol.
 
-**Le code en cause** (`gulliver/engine/metal_kernels.metal`, boucle des valeurs d'`attention_dec`) chargeait
+**Le code en cause** (`engine/metal_kernels.metal`, boucle des valeurs d'`attention_dec`) chargeait
 **quatre** positions de valeurs d'avance, quel que soit le modèle :
 
 ```metal
@@ -3697,7 +3697,7 @@ Le fork modifie aussi dlib depuis le 2026-11-14, quand le portage le demande. Ch
 | `dlib/dlib/dnn/solvers.h` (`sgd`, `adam`) | Quand leur état est encore vide, `v` (et `m`, `s` pour Adam) prend le dispositif des gradients (`set_tensor_device(params_grad.get_tensor_device())`) avant `copy_size` | Sans cela, l'état d'un solveur naît sur le processeur et l'aiguillage refuse de le mêler à des gradients sur Metal | [92324b2](https://github.com/Aughra/gulliver/commit/92324b2) | `--test_dnn` passe dans le build CPU (le dispositif y est toujours le processeur : aucun changement) ; trajectoires Metal | Sans effet sous Windows (le dispositif y est toujours le processeur ; non testé sous Windows) |
 
 | `dlib/dlib/data_io/gguf_weight_loader.h` (`import_gguf_weights`) | Visiteur `embedding_finder` ; la table des embeddings est laissée hors de la liste des tenseurs de paramètres | Entrée n° 27 : l'import s'arrêtait pour tout modèle, la couche `embeddings_` exposant sa table par `get_layer_params()` | [e99b5db](https://github.com/Aughra/gulliver/commit/e99b5db) | Qwen3-0.6B importé, log-probabilités identiques au moteur de Gulliver (KL 4,2e-7 sur 25 positions) | Aussi sous Windows (code commun ; non testé sous Windows) |
-| `dlib/examples/slm_gguf_import_ex.cpp` | Option `--dump-logits <fichier>` de `--probe-logits` : les log-probabilités de chaque position, en lignes de float32 | Comparer le réseau importé au moteur de Gulliver (`test_runtime … logprobs`, script `gulliver/tools/atelier/compare_dlib_import.sh`) : atelier, R1 | [e99b5db](https://github.com/Aughra/gulliver/commit/e99b5db) | Fichier écrit, relu par `test_runtime` | Sans effet sous Windows tant que l'option n'est pas donnée |
+| `dlib/examples/slm_gguf_import_ex.cpp` | Option `--dump-logits <fichier>` de `--probe-logits` : les log-probabilités de chaque position, en lignes de float32 | Comparer le réseau importé au moteur de Gulliver (`test_runtime … logprobs`, script `tools/atelier/compare_dlib_import.sh`) : atelier, R1 | [e99b5db](https://github.com/Aughra/gulliver/commit/e99b5db) | Fichier écrit, relu par `test_runtime` | Sans effet sous Windows tant que l'option n'est pas donnée |
 | `dlib/dlib/data_io/gguf_model_spec.h` (`check_compatibility`), `gguf_model_spec_abstract.h` | Blocage d'une architecture hors des familles connues (`arch_family::unknown`) | Entrée n° 28 : Gemma 3, LFM2, Qwen 3.5… passaient comme des Llama | [fb9e42b](https://github.com/Aughra/gulliver/commit/fb9e42b) | Gemma 3 1B refusé, Qwen3-0.6B toujours importé et identique au moteur | Aussi sous Windows (code commun ; non testé sous Windows) |
 | `dlib/dlib/dnn/layers.h` | Couche `gelu_tanh_` (GELU en approximation tanh, sur le processeur, avec sa dérivée) et `geglu` (la disposition de `swiglu` avec cette GELU) ; `rotary_positional_embedding_` : échelle linéaire des positions (`set_position_scale`), écrite sous l'étiquette `rotary_positional_embedding_2` seulement quand elle n'est pas 1 (les archives des autres modèles ne changent pas) | Gemma 3 dans l'import (atelier, R1) : Gemma est entraîné avec la GELU tanh ; Gemma 3 4B déclare une échelle linéaire de 8 sur ses couches globales | [19bf818](https://github.com/Aughra/gulliver/commit/19bf818) | `test_layer(gelu_tanh_)` (différences finies), valeurs contre la formule ; aller-retour d'une échelle de 0,125 ; `dtest --test_dnn` et `--test_metal` passent | Ajouts, utilisables aussi sous Windows (code commun ; non testé sous Windows) |
 | `dlib/dlib/dnn/transformer.h` | `norm_placement::gemma` et `gemma_transformer_block` (une norme avant et une après chaque sous-couche, GeGLU) ; `gqa_attention_::set_rope_position_scale` | Les blocs de Gemma 2 et 3 | [19bf818](https://github.com/Aughra/gulliver/commit/19bf818) | Gemma 3 1B et 4B importés identiques au moteur de Gulliver | Ajouts, aussi sous Windows (code commun ; non testé) |

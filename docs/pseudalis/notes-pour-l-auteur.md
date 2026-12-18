@@ -1,6 +1,6 @@
 # Notes pour l'auteur — Pseudalis sur Mac Apple Silicon
 
-> Dans le fork, Pseudalis est devenu « Pseudalis » de Gulliver (Gulliver 8.0.0, 2026-12-03 : dossier `gulliver/pseudalis/`). Ces notes parlent du code de Pseudalis chez l’original et gardent son nom ; les chemins du fork cités avant cette date sont ceux de leur époque.
+> Dans le fork, Pseudalis est devenu « Pseudalis » de Gulliver (Gulliver 8.0.0, 2026-12-03 : dossier `pseudalis/`). Ces notes parlent du code de Pseudalis chez l’original et gardent son nom ; les chemins du fork cités avant cette date sont ceux de leur époque.
 
 Ces notes viennent d'un fork de Dlib-Transformer-extensions, [Aughra/gulliver](https://github.com/Aughra/gulliver), qui fait tourner Gulliver et Pseudalis sur les Mac à puce Apple. Elles recensent ce que le portage révèle sur **Pseudalis** : bugs, tests fragiles, remarques. Les points de dlib et de Gulliver, et ceux qui touchent les deux applications, sont dans les [notes générales](../notes-pour-l-auteur.md) ; cette page y renvoie.
 
@@ -19,7 +19,7 @@ Chaque entrée donne l'endroit exact dans l'original, ce qui se passe, comment l
 | 21 | Remarque, sécurité | `pseudalis/common/platform.cpp:622, 636, 700` | Hors de Windows, les contrôles de dossiers répondent toujours « oui » ; Pseudalis s'en sert avant de faire confiance au dossier de Gulliver. Voir les notes générales, entrée 21. | Propre à Linux (et au Mac) |
 | P2 | Remarque | `pseudalis/host/gulliver_client.h:24` | Le commentaire disait les contrôles d'appartenance « sans vérification » sur macOS, alors que le fork les a rendus réels (entrée 21) ; corrigé. | Propre au fork |
 
-Ce que le fork change dans Pseudalis par choix (plus de jeton d'administration, français par défaut, application réorganisée) n'est pas un défaut de l'original : c'est dans les [notes de version](../../gulliver/pseudalis/web/changelog.md) et le [tableau des différences](differences-mac-windows.md).
+Ce que le fork change dans Pseudalis par choix (plus de jeton d'administration, français par défaut, application réorganisée) n'est pas un défaut de l'original : c'est dans les [notes de version](../../pseudalis/web/changelog.md) et le [tableau des différences](differences-mac-windows.md).
 
 ---
 

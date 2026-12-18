@@ -61,7 +61,7 @@ test("chaque route de l'interface du service est classée", () => {
   // Toute route d'openapi.json doit être soit permise, soit refusée en connaissance de cause : la liste
   // ci-dessous est celle des routes refusées. Une route nouvelle du service fait échouer ce test.
   const here = fileURLToPath(new URL('.', import.meta.url));
-  const spec = JSON.parse(readFileSync(here + '../../gulliver/web/openapi.json', 'utf8'));
+  const spec = JSON.parse(readFileSync(here + '../../web/openapi.json', 'utf8'));
   const refused = new Set([
     'PUT /gulliver/v1/settings', 'POST /gulliver/v1/restart', 'GET /gulliver/v1/logs', 'POST /gulliver/v1/import',
     'POST /gulliver/v1/models/import', 'POST /gulliver/v1/models/refresh', 'POST /gulliver/v1/models/upload',
@@ -96,7 +96,7 @@ test('les en-têtes de sécurité suivent ceux du service', async () => {
   assert.equal(securityHeaders('/js/sandbox.js')['Cross-Origin-Resource-Policy'], 'cross-origin');
   // Les politiques recopiées doivent être celles du service, mot pour mot.
   const here = fileURLToPath(new URL('.', import.meta.url));
-  const server = readFileSync(here + '../../gulliver/host/server.cpp', 'utf8').replace(/"\s*\n\s*"/g, '');
+  const server = readFileSync(here + '../../host/server.cpp', 'utf8').replace(/"\s*\n\s*"/g, '');
   for (const p of ['/index.html', '/docs/x.html', '/sandbox.html'])
     assert.ok(server.includes(securityHeaders(p)['Content-Security-Policy']), 'politique de ' + p + ' différente du service');
 });
