@@ -158,3 +158,12 @@ Le gain dépasse l'estimation de l'épisode 95 (17 à 21 %) sans que les experts
 - À 512 tokens, llama.cpp (+9 à +11 %) et MLX (+20 à +24 %) lisent plus vite.
 - **Le plus grand écart : l'écriture de Gemma 4** (MLX +70 % après 512 tokens, llama.cpp +22 à +33 %). Chantier suivant.
 - Gemma 4 à 4 096 tokens lit ici à 1 787 tokens/s avec le grand contexte du banc (262 144), contre 2 197 avec un contexte de 8 192 : écart à comprendre.
+
+## Où passe l'écriture de Gemma 4 (9.5.4, le même jour)
+
+- **MLX n'est pas comparable ici** : son modèle (`mlx-community/gemma-4-26b-a4b-it-4bit`) a presque tous ses poids en 4 bits, alors que le GGUF mesuré garde en 8 bits les mots, l'attention et le bloc dense. L'écart à même fichier est celui de llama.cpp : +22 % (64,3 contre 52,8 tokens/s après 512 tokens).
+- Un pas d'écriture dure 19,0 ms, dont 18,1 ms de GPU (`GULLIVER_GPU_TIMING`) ; le processeur n'est pas en cause.
+- Profil par noyau (`GULLIVER_GPU_PROFILE`, qui grossit les petits noyaux) : produits en 8 bits (dont environ 10 % du total pour la seule projection de sortie, 262 144 mots), puis experts (Q4_K et Q5_1), puis normalisations.
+- 270 lancements vides de plus par pas coûtent 0,3 ms : le nombre de lancements n'est pas le frein.
+- Lire les poids 8 bits quatre par quatre au lieu d'un par un : 19,00 ms contre 19,00 (trois passes alternées, charge 2,6 à 3,0). Rien gagné, changement retiré. Hypothèse (non vérifiée) : ces produits sont limités par le débit de la mémoire.
+- L'écart avec llama.cpp (environ 3,4 ms par pas) reste inexpliqué. Aucun changement du moteur.

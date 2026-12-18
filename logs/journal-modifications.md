@@ -1,3 +1,10 @@
+## 2026-12-18 — Chercher où passe l'écriture de Gemma 4, sans gain
+
+- **Quoi** : 18,1 des 19,0 ms d'un pas sont du GPU ; lancements vides négligeables ; lecture groupée des poids 8 bits sans effet ; MLX lit d'autres poids (4 bits). Aucun changement du moteur ; épisode 97.
+- **Fichiers** : `docs/mesures/experts-moe.md`, `blog/97-le-gain-qui-n-est-pas-venu.md`, `blog/README.md`, `logs/reprise.md`, ce journal.
+- **Pourquoi** : plus grand écart des trois moteurs ; demande de l'humain de continuer seul.
+- **Étapes** : profil par noyau, instrumentations jetables retirées, essai mesuré en alternance puis retiré ; commit et push sur `macmoe`.
+
 ## 2026-12-18 — Lire 20 % plus vite les longues questions des modèles à experts (9.5.4)
 
 - **Quoi** : la grille de `mm_id_nax` passe à (tuiles, lignes / 64) ; lecture de 4 096 tokens +20 % (Qwen3-30B), +19,5 % (Gemma 4 26B) ; réponses identiques ; épisode 96.
