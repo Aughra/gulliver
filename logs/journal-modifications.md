@@ -1,3 +1,10 @@
+## 2026-12-18 — Mesurer le temps des experts MoE (branche macmoe)
+
+- **Quoi** : vitesse et part des experts sur six modèles à experts ; Qwen3-Coder-30B semble tourner sur le processeur.
+- **Fichiers** : `docs/mesures/experts-moe.md`, `macos/site-docs/sommaire.json`, ce journal.
+- **Pourquoi** : demande de l'humain, avant de chercher à accélérer le moteur.
+- **Étapes** : mesures avec `bench_runtime`, service laissé allumé ; aucun code changé ; commit et push sur `macmoe`.
+
 ## 2026-12-18 — Compléter les règles des nouveaux épisodes du blog
 
 - **Quoi** : explication de la marmotte, Carnet de bord, méfiance de méthode, question du jalon avant chaque commit, annonce de chaque mise à jour du blog.

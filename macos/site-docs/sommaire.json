@@ -112,6 +112,11 @@
      "desc": "Les tableaux que le Mac refait lui-même chaque lundi à 8 h sur tous les modèles de Gulliver, datés, la semaine la plus récente en tête."
     },
     {
+     "path": "docs/mesures/experts-moe.md",
+     "title": "Le temps que prennent les experts",
+     "desc": "Modèles à experts (MoE) : la part du temps de calcul passée chez eux, en lecture et en écriture."
+    },
+    {
      "path": "docs/mesures/2026-11-19-m2-contre-mac-mini.md",
      "title": "M2 contre Mac mini",
      "desc": "Les vitesses des deux machines, côte à côte."
