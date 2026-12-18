@@ -224,9 +224,10 @@ CLAUDE.md est le document d'autorité du fork. En cas de contradiction avec un a
 
 ## Git
 
-- On travaille sur `main`. Pour garder un état, poser un tag (`archive/<sujet>-<date>`).
+- **On travaille sur `dev`** (décision de l'humain, 2026-12-18). Pour garder un état, poser un tag (`archive/<sujet>-<date>`).
+- **La promotion `dev` → `main` se fait seulement quand l'humain la demande** : ne jamais la décider seul, même en autonomie, ni pousser ou commiter directement sur `main`. Une demande de promotion vaut pour cette fois seulement.
 - **Commit de soi-même** après chaque unité de travail cohérente et **vérifiée** (build ou test réussi), avec son entrée dans le journal. Messages en français, concis, à l'impératif : le *quoi* et le *pourquoi*.
-- **Push vers `origin` seulement**, après chaque commit (la pause GitHub du 25 novembre 2026 est levée depuis le 27, demande de l'humain : push, `fetch` et `gh` reprennent). Jamais de `--force`, jamais de PR vers l'original sans demande explicite.
+- **Push vers `origin` seulement**, branche `dev`, après chaque commit. Jamais de `--force`, jamais de PR vers l'original sans demande explicite.
 - **Ne jamais fusionner l'original** (voir « Détaché de l'original »).
 - Ne jamais commiter `build/`, les modèles `.gguf` ni les `.dat` (déjà ignorés).
 - **GitHub Actions au minimum** (demande de l'humain, 2026-11-27, répétée : « surtout » ; forfait épuisé) : ce dépôt n'a aucun workflow, et n'en prend un que s'il sert vraiment ; jamais de déclenchement à chaque push ni à chaque PR, mais un lancement à la main ou planifié, **deux fois par jour au plus**. Un workflow superflu se remplace par un simple commit et push. La même règle vaut pour tous ses projets (`~/.claude/CLAUDE.md`).

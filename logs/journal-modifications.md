@@ -4,6 +4,13 @@
 - **Pourquoi** : demande de l'humain ; Gulliver ne dépend plus de dlib.
 - **À savoir** : les entrées plus anciennes de ce journal et du blog gardent les chemins d'alors.
 
+## 2026-12-18 — Travailler sur dev
+
+- **Quoi** : le travail et les push se font sur `dev` ; la promotion vers `main` attend la demande de l'humain.
+- **Fichiers** : `CLAUDE.md`, ce journal.
+- **Pourquoi** : décision de l'humain.
+- **Étapes** : bascule sur `dev`, commit et push.
+
 ## 2026-12-18 — Ne garder que les branches main et dev
 
 - **Quoi** : branches `original`, `bureau-2026-11-12` et `claude/exciting-feynman-wwdz70` retirées en local et sur `origin` ; branche `dev` créée, copie de `main`. Étiquettes conservées.
