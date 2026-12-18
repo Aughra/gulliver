@@ -24,7 +24,7 @@ Gulliver ne vise que macOS sur puce Apple. Il ne dépend que de macOS et de cpp-
 
 ## dlib et l'original
 
-dlib, les exemples d'entraînement (`examples/`) et leurs modèles (`models/`) ont été retirés de ce dépôt le 3 décembre 2026 : Gulliver n'en lisait plus rien. Leur dernier état est gardé à l'étiquette [`archive/dlib-2026-12-03`](https://github.com/Aughra/Dlib-Transformer-extensions/tree/archive/dlib-2026-12-03), avec le Readme de l'original, et l'original continue d'avancer chez [Cydral](https://github.com/Cydral/Dlib-Transformer-extensions). Le code repris de dlib garde sa licence et la mention de ses auteurs (`gulliver/resources/dlib-license.txt`).
+dlib, les exemples d'entraînement (`examples/`) et leurs modèles (`models/`) ont été retirés de ce dépôt le 3 décembre 2026 : Gulliver n'en lisait plus rien. Leur dernier état est gardé à l'étiquette [`archive/dlib-2026-12-03`](https://github.com/Aughra/gulliver/tree/archive/dlib-2026-12-03), avec le Readme de l'original, et l'original continue d'avancer chez [Cydral](https://github.com/Cydral/Dlib-Transformer-extensions). Le code repris de dlib garde sa licence et la mention de ses auteurs (`gulliver/resources/dlib-license.txt`).
 
 ## Licence
 

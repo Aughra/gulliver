@@ -8,9 +8,9 @@ Pseudalis protège les données personnelles des documents sur un ordinateur Win
 Un service anonymise les fichiers et les dossiers qu'il reçoit par un lecteur, par des commandes de
 l'Explorateur, par une application web et par une interface locale, et garde leurs originaux chiffrés, pour
 que chacun revienne à la demande depuis n'importe quelle copie de son fichier anonymisé, par les mêmes
-commandes, la même application et la même interface. Il repose sur [`dlib/privacy`](https://github.com/Aughra/Dlib-Transformer-extensions/blob/archive/dlib-2026-12-03/dlib/dlib/privacy.h) et sur
+commandes, la même application et la même interface. Il repose sur [`dlib/privacy`](https://github.com/Aughra/gulliver/blob/archive/dlib-2026-12-03/dlib/dlib/privacy.h) et sur
 les modèles de reconnaissance entraînés pour l'exemple
-[`slm_document_anonymizer_ex`](https://github.com/Aughra/Dlib-Transformer-extensions/blob/archive/dlib-2026-12-03/examples/slm_document_anonymizer_ex.cpp), que ses moteurs embarquent.
+[`slm_document_anonymizer_ex`](https://github.com/Aughra/gulliver/blob/archive/dlib-2026-12-03/examples/slm_document_anonymizer_ex.cpp), que ses moteurs embarquent.
 
 Pseudalis Community, l'édition publiée ici, est écrite par Aldric Pierrain, Copyright (C) 2026
 Cydral Technology, et distribuée sous la Boost Software License 1.0
@@ -493,7 +493,7 @@ powershell -ExecutionPolicy Bypass -File dlib\dlib\external\pseudalis\tools\buil
 Le script construit chaque programme dans `build-pseudalis\bin` ; l'installateur,
 `build-pseudalis\bin\pseudalis-setup.exe`, les embarque tous, avec la bibliothèque d'exécution liée
 statiquement. Les moteurs compilent les modèles de l'en-tête
-[`examples/slm_document_anonymizer_ex.h`](https://github.com/Aughra/Dlib-Transformer-extensions/blob/archive/dlib-2026-12-03/examples/slm_document_anonymizer_ex.h)
+[`examples/slm_document_anonymizer_ex.h`](https://github.com/Aughra/gulliver/blob/archive/dlib-2026-12-03/examples/slm_document_anonymizer_ex.h)
 (`PSEUDALIS_MODELS_HEADER`). `-Tests` construit et lance aussi les tests.
 
 Le build vérifie, avant d'empaqueter l'installateur et une fois l'édition de liens faite, que chaque

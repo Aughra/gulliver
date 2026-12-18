@@ -1,4 +1,4 @@
-# CLAUDE.md — Dlib-Transformer-extensions (fork Mac)
+# CLAUDE.md — Gulliver (fork Mac)
 
 ## Langue et communication
 
@@ -34,7 +34,7 @@ Les solutions propres au Mac sont la règle (instructions NEON, `__fp16`, Accele
 
 | Nom | Dépôt | Rôle |
 |---|---|---|
-| `origin` | `Aughra/Dlib-Transformer-extensions` | Le fork (public, comme l'original), où l'on pousse. Le compte `gh` connecté sur le Mac est `Aughra`. |
+| `origin` | `Aughra/gulliver` | Le fork (public, comme l'original), où l'on pousse. Le compte `gh` connecté sur le Mac est `Aughra`. |
 | `upstream` | `Cydral/Dlib-Transformer-extensions` | L'original, qui continue d'avancer ; on ne fait qu'y lire, et on ne le fusionne plus (voir ci-dessous). |
 
 ### Détaché de l'original (depuis le 2026-11-11)

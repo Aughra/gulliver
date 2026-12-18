@@ -257,7 +257,7 @@ dans un budget :
 - avec CUDA, une copie contient les blocs au format GGUF de sa matrice tels que le fichier les contient, pour
   F32, F16, BF16, Q4_0, Q4_1, Q5_0, Q5_1, Q8_0, IQ4_NL, Q4_K, Q5_K et Q6_K, et des flottants en simple
   précision pour les autres formats. Les noyaux de dlib
-  ([`dlib/cuda/cuda_gguf.cu`](https://github.com/Aughra/Dlib-Transformer-extensions/blob/archive/dlib-2026-12-03/dlib/dlib/cuda/cuda_gguf.cu)) lisent les blocs sur place pour un produit de
+  ([`dlib/cuda/cuda_gguf.cu`](https://github.com/Aughra/gulliver/blob/archive/dlib-2026-12-03/dlib/dlib/cuda/cuda_gguf.cu)) lisent les blocs sur place pour un produit de
   moins de 64 tokens, un warp par ligne décodant chaque groupe de 32 poids une seule fois pour jusqu'à huit
   tokens, et les déplient à partir de 64 tokens par tuiles de 64 Mo que cuBLAS multiplie. Avant qu'une nouvelle
   copie serve, ses 64 premières lignes multiplient des activations de sonde et sont dépliées sur la carte, comparées
@@ -1495,7 +1495,7 @@ et la quantification que livre Albireo :
 | Qwen3-Embedding-0.6B-albireo | Qwen3-Embedding-0.6B-Q8_0.gguf, 0,64 Go                  | Q8_0, 0,64 Go   | recherche dans les documents |
 
 Le build les récupère et les convertit de la même façon que l'exemple d'import de dlib lit un fichier GGUF
-([`examples/slm_gguf_import_ex.cpp`](https://github.com/Aughra/Dlib-Transformer-extensions/blob/archive/dlib-2026-12-03/examples/slm_gguf_import_ex.cpp)), avec le code
+([`examples/slm_gguf_import_ex.cpp`](https://github.com/Aughra/gulliver/blob/archive/dlib-2026-12-03/examples/slm_gguf_import_ex.cpp)), avec le code
 du moteur :
 
 1. [`cmake/builtin_models.cmake`](cmake/builtin_models.cmake) télécharge chaque fichier une seule fois dans le

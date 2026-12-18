@@ -17,67 +17,72 @@ Il mesure la vitesse, puis la justesse, et explique d'où viennent les écarts. 
 
 <!-- semaine : début -->
 
-## La mesure de la semaine (07/12/2026 à 13 h 14)
+## La mesure de la semaine (14/12/2026 à 12 h 40)
 
-Écrite par le Mac à chaque mesure de la semaine, le lundi (`tools/bench_modeles.sh`) : Gulliver seul, sur chacun de ses modèles installés ; jetons par seconde, mémoire de conversation en 8 bits. Charge de la machine pendant la mesure (724 relevés, toutes les 20 secondes) : température de la puce 77,5 °C en moyenne (de 59,6 à 104,6) ; utilisation du processeur 24 % en moyenne (de 1 à 100) ; utilisation du gpu 83 % en moyenne (de 0 à 100).
+Écrite par le Mac à chaque mesure de la semaine, le lundi (`tools/bench_modeles.sh`) : Gulliver seul, sur chacun de ses modèles installés ; jetons par seconde, mémoire de conversation en 8 bits. Charge de la machine pendant la mesure (798 relevés, toutes les 20 secondes) : température de la puce 73,3 °C en moyenne (de 35,9 à 103,4) ; utilisation du processeur 20 % en moyenne (de 0 à 100) ; utilisation du gpu 85 % en moyenne (de 0 à 100).
 
 | Modèle | Calcul | Lecture 512 | Lecture 4 096 | Écriture 512 | Écriture 4 096 | Perplexité | Épreuve |
 |---|---|---|---|---|---|---|---|
-| Granite 4.0 350m Q8_0 | GPU | 5 233 | 10 037 | 333 | 288 | 28,64 | 10/100 |
-| Qwen3-VL 2B Instruct Q4_K_M | GPU | 6 424 | 6 672 | 180 | 138 | 18,65 | 50/100 |
-| Qwen3-VL 2B Thinking Q4_K_M | GPU | 6 162 | 6 670 | 180 | 140 | 20,32 | 78/100 |
-| Qwen2.5 Coder 1.5B Q4_K_M | GPU | 5 628 | 6 174 | 158 | 131 | 21,92 | 22/100 |
-| Qwen2.5-0.5B-Instruct Q4_K_M | processeur | 1 316 | 1 194 | 156 | 130 | 25,79 | 18/100 |
-| AminiTech_Soma-1X-lite Q4_K_M | GPU | 2 334 | 2 552 | 138 | 135 | 15,92 | 45/100 |
-| Ministral 3 3B Q4_K_M | GPU | 3 110 | 2 657 | 107 | 88,5 | 12,51 | 45/100 |
-| granite-vision-5.0-4b Q4_K_M | GPU | 3 097 | 2 900 | 100 | 67,1 | 17,88 | 30/100 |
-| Granite 4.2 3B Q4_K_M | GPU | 3 247 | 2 779 | 99,9 | 66,0 | 17,85 | 88/100 |
-| Qwen3-VL 30B A3B Thinking Q4_K_M (MoE) | GPU | 1 722 | 1 977 | 93,3 | 78,5 | 10,93 | 92/100 |
-| Huihui-Qwen3-30B-A3B-Instruct-2507-abliterated Q4_K_M (MoE) | GPU | 1 656 | 1 828 | 92,7 | 77,8 | 12,31 | 88/100 |
-| LFM2.5-24B-A2B Q8_0 (MoE) | GPU | 1 611 | 1 536 | 92,2 | 88,5 | 19,64 | 95/100 |
-| Qwen3-VL 4B Thinking Q4_K_M | GPU | 2 893 | 2 400 | 90,8 | 74,0 | 15,37 | 95/100 |
-| Qwen3-VL 4B Instruct Q4_K_M | GPU | 2 921 | 2 587 | 90,7 | 74,8 | 14,83 | 78/100 |
-| Qwen3-4B-Instruct-2507 Q4_K_M | GPU | 2 620 | 2 219 | 89,4 | 72,3 | 14,89 | 82/100 |
-| THUSI-Lab_GameDojo-4B Q4_K_M | GPU | 1 417 | 1 450 | 72,5 | 70,1 | 11,93 | 58/100 |
-| occ-ai_OCC-4B Q4_K_M | GPU | 1 432 | 1 442 | 72,3 | 69,8 | 11,58 | 95/100 |
-| Huihui-Qwen3.5-4B-abliterated Q4_K_M | GPU | 1 411 | 1 452 | 72,2 | 71,2 | 16,75 | 80/100 |
-| openharness_Qwen3.5-4B-CalibForge500-E5-20261125 Q4_K_M | GPU | 1 412 | 1 414 | 72,1 | 69,5 | 12,17 | 90/100 |
-| CyberSecQwen 4B Q4_K_M | GPU | 2 046 | 2 204 | 72,0 | 66,0 | 13,67 | 70/100 |
-| Tiiny_OpenFrogNano-4B Q4_K_M | GPU | 1 412 | 1 482 | 71,8 | 70,4 | 11,62 | 92/100 |
-| Sico-GUI-4B Q4_K_M | GPU | 1 378 | 1 499 | 71,5 | 71,1 | 12,14 | 92/100 |
-| gemma-4-E2B-it Q4_K_M | GPU | 5 291 | 6 540 | 71,3 | 64,7 | 69,69 | 85/100 |
-| Qwen3.5-4B Q4_K_M | GPU | 1 428 | 1 390 | 71,2 | 69,0 | 11,50 | 92/100 |
-| NVIDIA-Nemotron-3.5-Bolt-E2B-2GB Q4_K_M | processeur | 873 | 1 099 | 67,8 | 67,2 | 66,81 | 88/100 |
-| Phi-4-mini Q4_K_M | GPU | 2 119 | 2 398 | 66,8 | 57,0 | 20,52 | 42/100 |
-| Huihui-Qwen3.6-35B-A3B-abliterated-MTP Q6_K (MoE) | GPU | 816 | 782 | 64,2 | 60,3 | 8,96 | 98/100 |
-| gemma-4-E4B-it Q4_K_M | GPU | 2 589 | 2 707 | 61,3 | 56,4 | 36,63 | 90/100 |
-| Qwen2.5-7B-Instruct-abliterated-i1 Q4_K_M | GPU | 1 516 | 1 454 | 58,0 | 48,3 | 14,10 | 58/100 |
-| Qwen2.5 Coder 7B Q4_K_M | GPU | 1 393 | 1 495 | 56,9 | 48,7 | 16,45 | 58/100 |
-| Qwen3.6-35B-A3B-MTP Q4_K_M (MoE) | GPU | 785 | 856 | 56,8 | 56,0 | 8,66 | 98/100 |
-| DeepSeek-R1 Distill Llama 8B Q4_K_M | GPU | 1 376 | 1 404 | 54,0 | 48,7 | 30,01 | 45/100 |
-| Foundation-Sec 8B Reasoning Q4_K_M | GPU | 1 366 | 1 307 | 53,9 | 47,9 | 13,28 | 52/100 |
-| Foundation-Sec 1.1 8B Q4_K_M | GPU | 1 392 | 1 303 | 53,7 | 46,9 | 18,56 | 35/100 |
-| Qwen3-VL 8B Instruct Q4_K_M | GPU | 1 409 | 1 318 | 53,4 | 46,4 | 12,14 | 78/100 |
-| Qwen3-VL 8B Thinking Q4_K_M | GPU | 1 377 | 1 296 | 53,1 | 46,2 | 12,87 | 98/100 |
-| gemma-4-26B-A4B-it Q4_K_M (choix précédent) | GPU | 1 664 | 1 788 | 52,7 | 44,2 | 3022,64 | 100/100 |
-| Ministral 3 8B Q4_K_M | GPU | 1 250 | 1 191 | 50,5 | 44,5 | 10,00 | 75/100 |
-| Granite 4.2 8B Q4_K_M | GPU | 1 251 | 1 151 | 48,2 | 42,0 | 19,55 | 100/100 |
-| EuroVLM 9B Preview Q4_K_M | GPU | 1 220 | 1 142 | 46,6 | 40,8 | 13,34 | 42/100 |
-| Huihui-Qwen3.5-9B-abliterated Q4_K_M | GPU | 998 | 965 | 45,6 | 44,5 | 11,04 | 92/100 |
-| Sico-GUI-9B Q4_K_M | GPU | 1 043 | 1 075 | 44,8 | 44,2 | 10,12 | 92/100 |
-| Qwen3.5-9B Q4_K_M | GPU | 975 | 952 | 44,3 | 43,1 | 9,85 | 92/100 |
-| MiMo-V2.6-Distill-Qwen-9B Q4_K_M | GPU | 955 | 909 | 44,2 | 42,6 | 8,94 | 88/100 |
-| NVIDIA-Nemotron-3.5-Bolt-E4B-4GB Q4_K_M | processeur | 266 | 353 | 44,1 | 42,4 | 66,72 | 90/100 |
-| EuroLLM 9B Instruct Q4_K_M | GPU | 922 | 1 191 | 40,2 | 40,0 | 13,54 | 32/100 |
-| Qwen3-Coder-30B-A3B-Instruct Q4_K_M (MoE) | processeur | 97,4 | 124 | 36,6 | 27,6 | 12,37 | 82/100 |
-| NVIDIA-Nemotron-3.5-Bolt-E4B Q8_0 | processeur | 245 | 335 | 33,6 | 32,2 | 69,56 | 85/100 |
-| gemma-4-12b-it Q4_K_M | GPU | 819 | 757 | 33,2 | 30,0 | 386,05 | 98/100 |
-| Devstral Small 2 Q4_K_M | GPU | 413 | 372 | 19,1 | 13,0 | 8,87 | 82/100 |
-| Mistral Small 3.2 24B Q4_K_M | GPU | 394 | 325 | 18,7 | 12,0 | 8,60 | 88/100 |
-| OmniDimen_OmniDimen-e Q4_K_M | GPU | 279 | 269 | 15,3 | 14,9 | 6,32 | 98/100 |
-| Qwen3.6-27B-MTP Q4_K_M | GPU | 252 | 226 | 15,1 | 13,8 | 7,60 | 100/100 |
-| Lego-X_ProgramGen-27B Q4_K_M | GPU | 113 | 259 | 14,6 | 14,4 | 7,16 | 100/100 |
-| Ateron_Gemma-4-GemClone-31B Q4_K_M | GPU | 284 | 237 | 12,8 | 7,5 | 14392,69 | 100/100 |
+| Granite 4.0 350m Q8_0 | GPU | 8 006 | 10 094 | 355 | 288 | 28,65 | 10/100 |
+| Qwen2.5 Coder 1.5B Q4_K_M | GPU | 6 790 | 7 321 | 185 | 154 | 21,92 | 22/100 |
+| Qwen3-VL 2B Instruct Q4_K_M | GPU | 6 285 | 6 871 | 179 | 140 | 18,65 | 50/100 |
+| Qwen3-VL 2B Thinking Q4_K_M | GPU | 6 203 | 6 857 | 179 | 140 | 20,32 | 78/100 |
+| AminiTech_Soma-1X-lite Q4_K_M | GPU | 2 249 | 2 395 | 132 | 131 | 15,92 | 45/100 |
+| Ministral 3 3B Q4_K_M | GPU | 3 547 | 2 861 | 107 | 90,9 | 12,51 | 45/100 |
+| Granite 4.2 3B Q4_K_M | GPU | 3 081 | 2 732 | 99,7 | 67,4 | 17,85 | 88/100 |
+| granite-vision-5.0-4b Q4_K_M | GPU | 3 049 | 2 670 | 99,0 | 66,3 | 17,88 | 30/100 |
+| Qwen3-VL 30B A3B Thinking Q4_K_M (MoE) | GPU | 1 736 | 2 005 | 93,3 | 78,2 | 10,93 | 92/100 |
+| Huihui-Qwen3-30B-A3B-Instruct-2507-abliterated Q4_K_M (MoE) | GPU | 1 667 | 1 810 | 93,2 | 76,2 | 12,31 | 88/100 |
+| LFM2.5-24B-A2B Q8_0 (MoE) | GPU | 1 627 | 1 542 | 92,0 | 88,7 | 19,71 | 98/100 |
+| Qwen3-VL 4B Thinking Q4_K_M | GPU | 2 974 | 2 652 | 91,3 | 75,5 | 15,37 | 95/100 |
+| Qwen3-VL 4B Instruct Q4_K_M | GPU | 2 972 | 2 771 | 91,0 | 75,7 | 14,83 | 78/100 |
+| Qwen3-4B-Instruct-2507 Q4_K_M | GPU | 2 784 | 2 345 | 90,5 | 74,4 | 14,89 | 82/100 |
+| Phi-4-mini Q4_K_M | GPU | 3 282 | 3 174 | 88,7 | 69,8 | 20,52 | 42/100 |
+| specter3-large Q4_K_M | GPU | 2 786 | 2 569 | 84,0 | 70,5 | 56067,68 | 0/100 |
+| gemma-4-E2B-it Q4_K_M | GPU | 5 825 | 6 540 | 83,4 | 78,9 | 69,69 | 85/100 |
+| Huihui-Qwen3.5-4B-abliterated Q4_K_M | GPU | 1 412 | 1 396 | 73,8 | 71,2 | 16,75 | 80/100 |
+| CyberSecQwen 4B Q4_K_M | GPU | 2 141 | 2 267 | 73,4 | 68,2 | 13,67 | 70/100 |
+| Sico-GUI-4B Q4_K_M | GPU | 1 448 | 1 462 | 72,9 | 70,7 | 12,14 | 92/100 |
+| Qwen3.5-4B Q4_K_M | GPU | 1 403 | 1 397 | 71,7 | 69,4 | 11,50 | 92/100 |
+| Tiiny_OpenFrogNano-4B Q4_K_M | GPU | 1 435 | 1 380 | 71,5 | 69,2 | 11,62 | 92/100 |
+| THUSI-Lab_GameDojo-4B Q4_K_M | GPU | 1 408 | 1 376 | 71,4 | 69,2 | 11,93 | 58/100 |
+| occ-ai_OCC-4B Q4_K_M | GPU | 1 361 | 1 354 | 71,0 | 68,7 | 11,58 | 95/100 |
+| openharness_Qwen3.5-4B-CalibForge500-E5-20261125 Q4_K_M | GPU | 1 386 | 1 348 | 71,0 | 68,5 | 12,17 | 90/100 |
+| NVIDIA-Nemotron-3.5-Bolt-E2B-2GB Q4_K_M | processeur | 830 | 1 037 | 68,7 | 66,6 | 66,81 | 88/100 |
+| Huihui-Qwen3.6-35B-A3B-abliterated-MTP Q6_K (MoE) | GPU | 821 | 808 | 64,5 | 61,0 | 8,96 | 98/100 |
+| flintglass_PrismTool-Clean-4B Q4_K_M | GPU | 1 201 | 1 334 | 63,4 | 67,2 | 11,82 | 88/100 |
+| gemma-4-E4B-it Q4_K_M | GPU | 2 552 | 2 500 | 62,0 | 57,8 | 36,63 | 90/100 |
+| Qwen2.5 Coder 7B Q4_K_M | GPU | 1 690 | 1 619 | 58,6 | 50,7 | 16,45 | 58/100 |
+| Qwen2.5-7B-Instruct-abliterated-i1 Q4_K_M | GPU | 1 593 | 1 520 | 58,5 | 50,0 | 14,10 | 58/100 |
+| Qwen3.6-35B-A3B-MTP Q4_K_M (MoE) | GPU | 773 | 848 | 56,4 | 55,7 | 8,66 | 98/100 |
+| Foundation-Sec 1.1 8B Q4_K_M | GPU | 1 404 | 1 289 | 54,4 | 48,1 | 18,56 | 35/100 |
+| Foundation-Sec 8B Reasoning Q4_K_M | GPU | 1 382 | 1 292 | 54,4 | 48,1 | 13,28 | 52/100 |
+| DeepSeek-R1 Distill Llama 8B Q4_K_M | GPU | 1 436 | 1 408 | 54,2 | 49,0 | 30,01 | 45/100 |
+| Qwen3-VL 8B Instruct Q4_K_M | GPU | 1 506 | 1 417 | 53,8 | 47,5 | 12,14 | 78/100 |
+| Qwen3-VL-8B-Instruct-abliterated Q4_K_M | GPU | 1 441 | 1 464 | 53,6 | 47,4 | 12,70 | 75/100 |
+| Qwen3-VL 8B Thinking Q4_K_M | GPU | 1 409 | 1 324 | 53,5 | 47,0 | 12,87 | 98/100 |
+| gemma-4-26B-A4B-it Q4_K_M (choix précédent) | GPU | 1 677 | 1 817 | 53,0 | 45,4 | 3022,64 | 100/100 |
+| Ministral 3 8B Q4_K_M | GPU | 1 313 | 1 215 | 51,5 | 45,3 | 10,00 | 75/100 |
+| Granite 4.2 8B Q4_K_M | GPU | 989 | 1 130 | 48,5 | 42,3 | 19,55 | 100/100 |
+| EuroVLM 9B Preview Q4_K_M | GPU | 1 241 | 1 123 | 46,6 | 41,0 | 13,34 | 42/100 |
+| NVIDIA-Nemotron-3.5-Bolt-E4B-4GB Q4_K_M | processeur | 261 | 352 | 46,5 | 44,8 | 66,72 | 90/100 |
+| Huihui-Qwen3.5-9B-abliterated Q4_K_M | GPU | 967 | 935 | 45,4 | 44,0 | 11,04 | 92/100 |
+| Sico-GUI-9B Q4_K_M | GPU | 1 014 | 952 | 44,8 | 43,6 | 10,12 | 92/100 |
+| SWE-at-Scale_SWE-at-Scale-SFT Q4_K_M | GPU | 874 | 1 010 | 44,7 | 43,7 | 9,98 | 98/100 |
+| Qwen3.5-9B Q4_K_M | GPU | 992 | 952 | 44,6 | 43,2 | 9,85 | 92/100 |
+| MiMo-V2.6-Distill-Qwen-9B Q4_K_M | GPU | 912 | 1 027 | 44,1 | 44,0 | 8,94 | 88/100 |
+| EuroLLM 9B Instruct Q4_K_M | GPU | 927 | 1 206 | 40,1 | 40,5 | 13,54 | 32/100 |
+| Qwen3-Coder-30B-A3B-Instruct Q4_K_M (MoE) | processeur | 102 | 134 | 39,5 | 35,5 | 12,37 | 82/100 |
+| NVIDIA-Nemotron-3.5-Bolt-E4B Q8_0 | processeur | 225 | 325 | 34,1 | 32,9 | 69,56 | 85/100 |
+| gemma-4-12b-it Q4_K_M | GPU | 818 | 737 | 33,5 | 30,0 | 386,05 | 98/100 |
+| Devstral Small 2 Q4_K_M | GPU | 413 | 375 | 19,3 | 14,8 | 8,87 | 82/100 |
+| Mistral Small 3.2 24B Q4_K_M | GPU | 397 | 363 | 19,0 | 11,8 | 8,60 | 88/100 |
+| OmniDimen_OmniDimen-e Q4_K_M | GPU | 282 | 282 | 15,5 | 14,9 | 6,32 | 98/100 |
+| h-siyuan_RoMA-27B Q4_K_M | GPU | 265 | 245 | 15,3 | 14,2 | 6,95 | 100/100 |
+| Qwen3.6-27B-MTP Q4_K_M | GPU | 255 | 233 | 15,1 | 12,6 | 7,60 | 100/100 |
+| Lego-X_ProgramGen-27B Q4_K_M | GPU | 225 | 233 | 15,1 | 13,2 | 7,16 | 100/100 |
+| Ateron_Gemma-4-GemClone-31B Q4_K_M | GPU | 321 | 256 | 12,9 | 8,7 | 14392,69 | 100/100 |
+| flintglass_Gemma-4-31B-PrismGuard Q4_K_M | GPU | 294 | 246 | 12,7 | 9,0 | 546,46 | 98/100 |
 
 Conseillé : pour tout faire, gemma-4-26B-A4B-it Q4_K_M ; le plus rapide, Granite 4.0 350m Q8_0 ; pour la cybersécurité, Huihui-Qwen3.6-35B-A3B-abliterated-MTP Q6_K (MoE). Les tableaux complets, avec llama.cpp et MLX, sont dans « Mesures de la semaine ».
 
@@ -85,25 +90,25 @@ Comme un utilisateur, par le service, sur gemma-4-26B-A4B-it Q4_K_M :
 
 | Mesure | Gulliver |
 |---|---|
-| Chargement du modèle (jusqu'à une première réponse) | 7,4 s |
-| Conversation de 32k : lecture | 1 214 jetons/s |
-| Conversation de 32k : écriture, avec brouillons | 16,0 jetons/s |
-| Conversation de 32k : écriture, sans brouillons | 18,5 jetons/s |
-| 4 requêtes à la fois : écriture totale | 108 jetons/s |
-| 3 documents de 4 000 tokens à la fois : temps total | 17,2 s |
+| Chargement du modèle (jusqu'à une première réponse) | 7,5 s |
+| Conversation de 32k : lecture | 1 232 jetons/s |
+| Conversation de 32k : écriture, avec brouillons | 16,3 jetons/s |
+| Conversation de 32k : écriture, sans brouillons | 18,6 jetons/s |
+| 4 requêtes à la fois : écriture totale | 113 jetons/s |
+| 3 documents de 4 000 tokens à la fois : temps total | 16,9 s |
 | 3 documents à la fois : attente moyenne du premier mot | 3,2 s |
 | Le plus grand contexte qui tient (essayés : 65 536 et 131 072) | 65 536 tokens (131 072 refusés) |
 
-La recherche dans les documents (RAG) : 40 questions figées sur les 83 épisodes du blog, cherchées par un service d'essai isolé (qwen3-embedding-0.6b, épisodes indexés en 16 s) ; une question est trouvée quand le passage qui y répond est rendu. Le meilleur réglage : moteur « Sens seul », tri fin allumé, 12 passages.
+La recherche dans les documents (RAG) : 40 questions figées sur les 92 épisodes du blog, cherchées par un service d'essai isolé (qwen3-embedding-0.6b, épisodes indexés en 19 s) ; une question est trouvée quand le passage qui y répond est rendu. Le meilleur réglage : moteur « Sens seul », tri fin allumé, 12 passages.
 
 | Moteur | Trouvé dans les 6 premiers | Dans les 12 | Dans les 20 | Rang réciproque |
 |---|---|---|---|---|
-| Hybride (mots et sens) | 85 % | 92 % | 95 % | 0,66 |
-| Hybride (mots et sens) + tri fin | 80 % | 92 % | 95 % | 0,67 |
-| Sens seul | 82 % | 92 % | 95 % | 0,65 |
-| Sens seul + tri fin (le meilleur) | 92 % | 95 % | 95 % | 0,73 |
-| Mots seuls | 78 % | 88 % | 90 % | 0,61 |
-| Mots seuls + tri fin | 78 % | 85 % | 90 % | 0,64 |
+| Hybride (mots et sens) | 85 % | 92 % | 92 % | 0,66 |
+| Hybride (mots et sens) + tri fin | 82 % | 88 % | 92 % | 0,68 |
+| Sens seul | 80 % | 90 % | 95 % | 0,65 |
+| Sens seul + tri fin (le meilleur) | 90 % | 95 % | 95 % | 0,74 |
+| Mots seuls | 80 % | 88 % | 88 % | 0,60 |
+| Mots seuls + tri fin | 80 % | 85 % | 88 % | 0,66 |
 
 <!-- semaine : fin -->
 

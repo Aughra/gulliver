@@ -15,7 +15,7 @@ Ce qu'il faut faire, dans l'ordre, pour reprendre le portage sur le Mac mini (M5
 ## 2. Récupérer et construire
 
 ```sh
-gh repo clone Aughra/Dlib-Transformer-extensions && cd Dlib-Transformer-extensions
+gh repo clone Aughra/gulliver && cd gulliver
 cmake -S gulliver -B build/macos-gulliver -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64
 cmake --build build/macos-gulliver -- -k 0
 ```

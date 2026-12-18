@@ -2,7 +2,7 @@
 
 Longer-form writing about what this project does and why, one subject at a time.
 
-The [examples guide](https://github.com/Aughra/Dlib-Transformer-extensions/blob/archive/dlib-2026-12-03/examples/Readme.md) explains what each program does. These articles answer the questions that sit above the code: why a design was chosen, what it costs, where it breaks, and how to reproduce the result. Each is written to stand alone, so a reader arriving from a search engine with one question does not have to read the others first.
+The [examples guide](https://github.com/Aughra/gulliver/blob/archive/dlib-2026-12-03/examples/Readme.md) explains what each program does. These articles answer the questions that sit above the code: why a design was chosen, what it costs, where it breaks, and how to reproduce the result. Each is written to stand alone, so a reader arriving from a search engine with one question does not have to read the others first.
 
 Every article is published in two places. The Markdown version here is the reference and travels with the code it describes. A companion version is posted on Medium, which is where most readers will find it.
 

@@ -435,8 +435,8 @@ async function aboutTab(body, close) {
   }) + ' · ' + (s.copyright || 'Copyright (C) 2026 Cydral Technology')),
   // Le fork pour macOS, et son dépôt.
   h('p', { class: 'fork-line' }, t('forkedBy'), ' · ',
-    h('a', { href: 'https://github.com/Aughra/Dlib-Transformer-extensions', target: '_blank', rel: 'noopener' },
-      'Aughra/Dlib-Transformer-extensions')),
+    h('a', { href: 'https://github.com/Aughra/gulliver', target: '_blank', rel: 'noopener' },
+      'Aughra/gulliver')),
   h('p', null, h('a', { href: s.project || 'https://github.com/Cydral/Dlib-Transformer-extensions', target: '_blank', rel: 'noopener' }, 'Dlib-Transformer-extensions'),
     ' · ', h('a', { href: '/docs/', target: '_blank' }, t('apiDocs')), ' · ',
     h('a', { href: '#', onclick: (e) => { e.preventDefault(); changelogDialog(); } }, t('changelog')), ' · ',
