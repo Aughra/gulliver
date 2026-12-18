@@ -127,3 +127,34 @@ L'écriture ne change pas (environ 73 à 74 tokens/s après 4 096 tokens, 93 apr
 Justesse : `perplexity_runtime … metal` identique avant et après sur les deux modèles (Qwen3-30B 4 × 4 096 : 6,0829 ; 8 × 512 : 10,9629). `tools/justesse_moteurs.sh` (`BENCH_ONLY=MoE`) : Qwen3-30B GPU 10,963, processeur 10,902, llama.cpp 10,926, MLX 11,549. Le juge PyTorch n'a pas été lancé (modèle d'origine à experts absent). MLX n'a pas été remesuré en vitesse : son chiffre de 2 514 tokens/s vient d'une autre séance.
 
 Le gain dépasse l'estimation de l'épisode 95 (17 à 21 %) sans que les experts aient rejoint MPS dans la sonde (5,72 ms contre 4,50 en Q4_K à 4 096).
+
+## Les trois moteurs, même séance (9.5.4, le même jour)
+
+`BENCH_ONLY=MoE BENCH_SIZES="512 4096" bash tools/bench_moteurs.sh 2`, service arrêté, charge 1,48 au début, 5,81 à la fin, puce à 88 °C. llama.cpp build 12359, MLX 0.32.4 (mlx-lm 0.32.2). Tokens par seconde, écart par rapport à Gulliver.
+
+### Lecture de la question
+
+| Modèle | Question | Gulliver | llama.cpp | MLX |
+|---|---|---|---|---|
+| Qwen3-30B-A3B Q4_K_M (MoE) | 512 | 1 769 | 1 949 (+10 %) | 2 126 (+20 %) |
+| Qwen3-30B-A3B Q4_K_M (MoE) | 4096 | 2 249 | 1 464 (−35 %) | 2 553 (+13 %) |
+| Qwen3-Coder-30B-A3B Q4_K_M (MoE) | 512 | 1 704 | 1 893 (+11 %) | — |
+| Qwen3-Coder-30B-A3B Q4_K_M (MoE) | 4096 | 2 105 | 1 368 (−35 %) | — |
+| Gemma 4 26B-A4B Q4_K_M (MoE) | 512 | 1 755 | 1 919 (+9 %) | 2 181 (+24 %) |
+| Gemma 4 26B-A4B Q4_K_M (MoE) | 4096 | 1 787 | 1 536 (−14 %) | 2 245 (+26 %) |
+
+### Écriture de la réponse
+
+| Modèle | Question | Gulliver | llama.cpp | MLX |
+|---|---|---|---|---|
+| Qwen3-30B-A3B Q4_K_M (MoE) | 512 | 93,1 | 100 (+7 %) | 105 (+13 %) |
+| Qwen3-30B-A3B Q4_K_M (MoE) | 4096 | 78,3 | 80,2 (+2 %) | 89,3 (+14 %) |
+| Qwen3-Coder-30B-A3B Q4_K_M (MoE) | 512 | 93,1 | 99,8 (+7 %) | — |
+| Qwen3-Coder-30B-A3B Q4_K_M (MoE) | 4096 | 77,7 | 79,8 (+3 %) | — |
+| Gemma 4 26B-A4B Q4_K_M (MoE) | 512 | 52,8 | 64,3 (+22 %) | 89,9 (+70 %) |
+| Gemma 4 26B-A4B Q4_K_M (MoE) | 4096 | 44,9 | 59,7 (+33 %) | 61,4 (+37 %) |
+
+- En longue lecture, Gulliver passe devant llama.cpp de 14 à 35 % ; MLX garde 13 % d'avance sur Qwen3-30B (il était à 35 % avant la 9.5.4, mesure d'une autre séance) et 26 % sur Gemma 4.
+- À 512 tokens, llama.cpp (+9 à +11 %) et MLX (+20 à +24 %) lisent plus vite.
+- **Le plus grand écart : l'écriture de Gemma 4** (MLX +70 % après 512 tokens, llama.cpp +22 à +33 %). Chantier suivant.
+- Gemma 4 à 4 096 tokens lit ici à 1 787 tokens/s avec le grand contexte du banc (262 144), contre 2 197 avec un contexte de 8 192 : écart à comprendre.
