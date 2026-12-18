@@ -43,7 +43,7 @@ Décision de l'humain : l'original avance trop vite pour être suivi (16 commits
 - Les fichiers de l'original peuvent être modifiés quand le travail le demande, sans la règle du plus petit changement sous `#ifdef __APPLE__`. Rester propre et lisible : ne pas reformater ni réorganiser sans raison.
 - Préférer encore un fichier neuf pour un module nouveau (le moteur Metal, par exemple).
 - **Mises à jour de l'original bloquées** (décision de l'humain, 2026-12-18 : « pour ne pas le faire par erreur ») : la liaison `upstream` est retirée et la branche `main` de `origin` refuse les « force push » et la suppression. Ne pas rajouter `upstream`. On peut reprendre une idée ou une correction de l'original **à la main**, en la lisant sur GitHub et en le disant dans le journal.
-- **Branche `original`** : copie figée de l'original au 2026-12-18 au plus tard, jamais fusionnée dans `main` ni modifiée ; elle n'est plus mise à jour. Pour lire ses fichiers : `git show original:<chemin>`.
+- **Deux branches seulement** (décision de l'humain, 2026-12-18) : `main`, où l'on travaille, et `dev`, créée comme copie de `main`, en local et sur `origin`. La branche `original` est retirée : les fichiers de l'original se lisent sur GitHub (`Cydral/Dlib-Transformer-extensions`, commit `1ef71913` pour le dernier état copié).
 - Gulliver ne garde que macOS (voir « Le projet ») ; ne jamais regénérer ni re-signer les flux ou clés de l'original.
 
 ---
@@ -141,13 +141,13 @@ Les documents de l'original (les articles de `docs/` en anglais, la documentatio
 
 - **Chaque fois qu'on trouve une erreur de l'original**, l'y ajouter dans la même sous-étape. Une erreur, c'est un bug sur toute plateforme, un test fragile, un avertissement du compilateur, un réglage de serveur suspect, ou un code propre à Linux ou à x86 qui casse sur Mac. Ranger l'entrée dans la bonne partie : bugs et tests fragiles, portabilité macOS, ou remarques. Mettre à jour le tableau du résumé.
 - **Chaque entrée donne** :
-  - l'endroit exact dans l'original (fichier et ligne dans la branche `original`, avec le commit de référence en tête du document) ;
+  - l'endroit exact dans l'original (fichier et ligne au commit de référence, indiqué en tête du document) ;
   - ce qui se passe, avec le message d'erreur copié ;
   - comment le reproduire ;
   - la correction du fork, avec son commit, ou une suggestion marquée **non testée** ;
   - ce qui est vérifié et ce qui ne l'est pas ;
   - une ligne **« Mac ou Windows »** : « aussi sous Windows » quand le défaut est dans du code ou un service communs (l'humain en fait alors une PR vers l'original), « propre au Mac » (ou à Linux) quand il tient au système. Faute de machine Windows, dire que c'est déduit du code, non vérifié. Reporter le classement dans la colonne « Mac ou Windows » du résumé.
-  - pour une entrée « aussi sous Windows » qui se corrige dans le code : le **nom du fichier**, l'**extrait du code avant** (avec ses numéros de ligne dans la branche `original`) et le **code après la correction**, **corrigé dans le fork** dans la même sous-étape (le fork est détaché : plus de copie hors du dépôt), avec le commit, et marqué non testé sous Windows.
+  - pour une entrée « aussi sous Windows » qui se corrige dans le code : le **nom du fichier**, l'**extrait du code avant** (avec ses numéros de ligne dans l'original, au commit de référence) et le **code après la correction**, **corrigé dans le fork** dans la même sous-étape (le fork est détaché : plus de copie hors du dépôt), avec le commit, et marqué non testé sous Windows.
 - **Chaque gain de vitesse** y est consigné dans la partie « Vitesse » : les temps d'avant, le changement (quoi, exactitude, commit) et les temps d'après, en mesures alternées selon la règle de mesure. Mettre aussi à jour le tableau « Bilan ».
 - Quand l'original corrige un point après une fusion, le marquer comme corrigé, avec le commit de l'original, plutôt que de l'effacer.
 - Ni secret, ni chemin privé (`/Users/...`), ni adresse e-mail.

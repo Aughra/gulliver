@@ -4,6 +4,13 @@
 - **Pourquoi** : demande de l'humain ; Gulliver ne dépend plus de dlib.
 - **À savoir** : les entrées plus anciennes de ce journal et du blog gardent les chemins d'alors.
 
+## 2026-12-18 — Ne garder que les branches main et dev
+
+- **Quoi** : branches `original`, `bureau-2026-11-12` et `claude/exciting-feynman-wwdz70` retirées en local et sur `origin` ; branche `dev` créée, copie de `main`. Étiquettes conservées.
+- **Fichiers** : `CLAUDE.md`, ce journal.
+- **Pourquoi** : demande de l'humain, le dépôt étant public.
+- **Étapes** : sauvegarde locale des commits absents de `main` dans `build/branches-retirees-2026-12-18.bundle` ; têtes retirées : `original` 1ef71913, `bureau-2026-11-12` 6d483b54, `claude/exciting-feynman-wwdz70` d833e545.
+
 ## 2026-12-15 — Appliquer la standardisation de l'encodeur d'images de Gemma 4 (9.5.1)
 
 - **Quoi** : `vision_encoder` lit `v.std_bias` et `v.std_scale` quand le projecteur Gemma 4 les a, et les applique dans `project_gemma` (`(h − bias) × scale`, entre le regroupement et la norme), au lieu de refuser le projecteur.
