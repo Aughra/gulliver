@@ -4,6 +4,9 @@
 
 ## État actuel
 
+- **2026-12-19 : épreuve de 40 questions, branche `muse`** : Muse Glimmer 40/40 (266 s), Qwen3.6-35B-A3B 39/40
+  (224 s), Qwen3-Coder-30B 33/40 (87 s). Le code n'est pas mesuré : l'épreuve ne le juge pas.
+
 - **2026-12-19 : fait (9.6.1)**, lecture 116 → 412 tokens/s, perplexité 6,5873, test complet sans échec.
 
 - **2026-12-19 : plan, demi-précision de Muse Glimmer (écrit avant le code).** Cause mesurée : la demi-précision
