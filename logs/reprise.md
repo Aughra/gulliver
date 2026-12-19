@@ -4,10 +4,22 @@
 
 ## État actuel
 
+- **2026-12-19 : fait (9.6.1)**, lecture 116 → 412 tokens/s, perplexité 6,5873, test complet sans échec.
+
+- **2026-12-19 : plan, demi-précision de Muse Glimmer (écrit avant le code).** Cause mesurée : la demi-précision
+  est juste, mais à l'étape 1 les deux meilleurs mots sont ex æquo au processeur (12536 à 15,2468, 13312 à
+  15,2463) et le contrôle exige le même premier. Étapes : 1) dans `compare()` de `engine/cpu_runtime_metal.cpp`,
+  accepter un autre premier mot quand le processeur le note à 0,01 au plus de son premier, et le dire au
+  journal ; la limite sur les logits ne change pas ; 2) vérifier « GPU » sans « float products » pour Muse ;
+  3) vitesse de lecture avant/après en alternance (`bench_runtime`, 512 tokens) ; 4) perplexité (6,583) ;
+  5) test complet ; 6) 9.6.1 et documents. Risque : un défaut réel passerait-il ? Il déplacerait les logits
+  bien au-delà de 0,01 et de la limite d'écart. Relectures : (1) retiré un réglage par modèle, la règle vaut
+  pour tous ; (2) ajouté la marge au message du journal, pour ne pas la cacher ; (3) la perplexité passe
+  avant le test complet, plus court d'abord.
+
 - **2026-12-19 : Muse Glimmer 1.5 tourne (9.6.0), branche `muse`** (copie de `main`). Texte, raisonnement et
   outils ; perplexité 6,583 (llama.cpp 6,588) ; quatre autres modèles inchangés au chiffre près. **Reste
-  possible** : comprendre pourquoi la demi-précision échoue au contrôle (lecture lente), les images, le
-  catalogue. La branche n'a pas les changements de `macmoe` (9.5.3 et 9.5.4, épisodes 93 à 97).
+  possible** : les images, le catalogue. La branche n'a pas les changements de `macmoe` (9.5.3 et 9.5.4, épisodes 93 à 97).
 
   Plan (**écrit après le code**, contrairement à la règle) : 1) architecture déclarée (`common/`, `host/hub.cpp`) ;
   2) réglages lus du fichier (`engine/model_config`) ; 3) calcul processeur puis GPU (`engine/cpu_runtime*`) :

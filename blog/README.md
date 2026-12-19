@@ -102,5 +102,6 @@ Chaque sujet est proposé par l'humain. Le premier jet vient de l'humain, et rel
 Les épisodes 93 à 97 sont, pour l'instant, sur la branche `macmoe`.
 
 98. [Un nouveau venu à table](98-un-nouveau-venu-a-table.md)
+99. [La photo-finish](99-la-photo-finish.md)
 
 Pseudalis a eu son propre carnet, clos à son épisode 8, quand il a été fusionné dans Gulliver : [le blog de Pseudalis](pseudalis/README.md).

@@ -1,3 +1,10 @@
+## 2026-12-19 — Accepter un ex æquo au contrôle du GPU (9.6.1, branche muse)
+
+- **Quoi** : `compare()` accepte un autre token le plus probable quand le processeur le note à 0,01 au plus du sien ; Muse Glimmer lit en demi-précision.
+- **Fichiers** : `engine/cpu_runtime_metal.cpp`, version, documents, épisode 99.
+- **Pourquoi** : la lecture restait en float32 à cause d'un ex æquo (15,2468 contre 15,2463).
+- **Étapes** : affichage temporaire des trois meilleurs tokens (retiré) ; `bench_runtime` 512 tokens en alternance : 81-120 avant, 410-421 après (une fois 122) ; perplexité 6,5873 ; test complet : 0 étape en échec.
+
 ## 2026-12-19 — Faire tourner Muse Glimmer 1.5 (9.6.0, branche muse)
 
 - **Quoi** : nouvelle architecture `muse-glimmer` (processeur et GPU), tokenizer, format de conversation avec raisonnement et appels d'outils.

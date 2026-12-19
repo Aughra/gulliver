@@ -3604,6 +3604,10 @@ n'est pas déjà disponible sur un calculateur ancien : le processeur ne perdait
 bande passante fait sur le papier, à partir d'un plafond mesuré pour un seul consommateur, ne dit rien de
 deux consommateurs : ici il annonçait une contention qui n'existe pas.
 
+### Changement 91 : le contrôle du GPU prenait un ex æquo pour une faute (Gulliver 9.6.1)
+
+Propre au moteur Metal du fork. Au chargement, le GPU est comparé au processeur et devait donner le même token le plus probable. Sur Muse Glimmer 1.5, le processeur note deux tokens 15,2468 et 15,2463 : la demi-précision, juste (écart des logits 0,31 %, limite 5 %), les classait dans l'autre sens et la lecture restait en float32. Un autre premier token passe désormais quand le processeur le note à 0,01 au plus du sien. Lecture de 512 tokens, Mac mini M5 Pro, en alternance : **81 à 120 tokens/s avant, 410 à 421 après** (une mesure « après » à 122, non expliquée) ; écriture inchangée (17,3) ; perplexité 6,5873 (llama.cpp 6,5884).
+
 ### Bilan
 
 | Sur le M2, 8 fils, modèle 2B | Moteur d'origine | Avec les noyaux du fork |

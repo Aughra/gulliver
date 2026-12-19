@@ -2,6 +2,16 @@
 
 Gulliver, le service de chat local pour macOS sur puce Apple, dérivé d'Albireo Community Edition (Cydral Technology) et maintenu par papy cyber. Les numéros suivent la gestion sémantique des versions : majeur pour une rupture, mineur pour une fonction nouvelle, correctif pour une correction. Les versions sont présentées de la plus récente à la plus ancienne. (Les sections antérieures à la 6.0.0 nomment le service « Albireo », son nom avant le renommage.)
 
+## 9.6.1
+
+### Performances
+
+- **Muse Glimmer 1.5 lit les textes environ 3,5 fois plus vite** sur le Mac mini : de 116 à 412 tokens/s sur
+  512 tokens. Le contrôle du GPU au chargement écartait à tort le calcul rapide quand deux mots arrivaient à
+  égalité. La justesse est inchangée.
+
+---
+
 ## 9.6.0
 
 ### Plateforme

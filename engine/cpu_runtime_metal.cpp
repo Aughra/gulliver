@@ -666,7 +666,14 @@ namespace gulliver
                 const double relative = std::sqrt(diff / std::max(norm, 1e-30));
                 detail << (detail.tellp() > 0 ? "; " : "") << what << (states ? ": states within " : ": logits within ")
                     << relative * 100 << "% of those of the processor";
-                if (!states) detail << ", most likely token " << (ig == ic ? "the same" : "different");
+                /*
+                    Deux tokens à égalité sur le processeur s'échangent au moindre arrondi (fork pour macOS, 2026-12-19) :
+                    Muse Glimmer les note 15,2468 et 15,2463 à la première étape, et la demi-précision, juste, était
+                    écartée.  Un autre premier token passe quand le processeur le note à 0,01 au plus du sien.
+                */
+                const bool tie = ig != ic && on_cpu[ic] - on_cpu[ig] <= 0.01f;
+                if (!states)
+                    detail << ", most likely token " << (ig == ic ? "the same" : tie ? "tied with another" : "different");
                 // La part de la probabilité des tokens suivants qui diffère (distance en variation totale), pour le journal.
                 double tv = 0;
                 if (!states)
@@ -683,7 +690,7 @@ namespace gulliver
                     detail << ", " << tv * 100 << "% of the probability elsewhere";
                 }
                 // Écrit de sorte qu'une valeur qui n'est pas un nombre échoue.
-                if (!(relative <= limit) || (!states && ig != ic)) agree = false;
+                if (!(relative <= limit) || (!states && ig != ic && !tie)) agree = false;
             };
             // Le prompt : sur le GPU pour la première séquence quand les prompts y vont, sur le processeur
             // sinon.
