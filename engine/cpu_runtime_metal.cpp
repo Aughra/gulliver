@@ -284,6 +284,7 @@ namespace gulliver
                     for (const weight_matrix* W : { &L.w_gate, &L.w_up, &L.w_down }) all.push_back(W);
                 // ssm_alpha et ssm_beta (2 048 x 32) restent en floats dans certains fichiers (Qwen3.6-35B-A3B
                 // UD-Q4_K_M d'unsloth) : le GPU les lit tels quels, comme le routeur (Gulliver 6.5.0).
+                if (cfg_.muse) all.push_back(&L.w_attn_gate);
                 for (const weight_matrix* W : all)
                     if (!formats(*W) && !(W->type == gulliver::ggml_type::F32 && (W == &L.w_alpha || W == &L.w_beta)))
                         why = formats_why;
@@ -420,7 +421,7 @@ namespace gulliver
             // Les entrées des produits d'un prompt, en demi-précision : la plus large des matrices, T lignes.
             size_t widest = static_cast<size_t>(output_.cols);
             for (const layer& L : layers_)
-                for (const weight_matrix* M : { &L.wq, &L.wk, &L.wv, &L.wo, &L.w_gate, &L.w_up, &L.w_down, &L.w_mix,
+                for (const weight_matrix* M : { &L.wq, &L.wk, &L.wv, &L.wo, &L.w_gate, &L.w_up, &L.w_down, &L.w_attn_gate, &L.w_mix,
                          &L.w_z, &L.w_alpha, &L.w_beta, &L.w_ssm_out, &L.sh_gate, &L.sh_up, &L.sh_down })
                     widest = std::max(widest, static_cast<size_t>(M->cols));
             g.xh = need(device, T * widest * 2);
@@ -480,6 +481,11 @@ namespace gulliver
         {
             g.qg = need(device, T * 2 * cfg_.q_dim() * f);
             g.attn_gate = need(device, T * cfg_.q_dim() * f);
+        }
+        if (cfg_.muse)
+        {
+            g.attn_gate = need(device, T * cfg_.q_dim() * f);
+            g.out = need(device, T * cfg_.d_model * f);
         }
         g.capacity = T;
         note_gpu();
@@ -793,6 +799,7 @@ namespace gulliver
         const long d = cfg_.d_model, qd = cfg_.q_dim(), kvd = cfg_.kv_dim(), hd = cfg_.head_dim;
         const long H = cfg_.n_heads, KVH = cfg_.n_kv_heads, rep = H / KVH, B = kv_.block_positions();
         const long half = cfg_.rope_dims / 2;
+        const float post_eps = static_cast<float>(cfg_.post_rms_eps);
         const float eps = static_cast<float>(cfg_.rms_eps), rs = static_cast<float>(cfg_.residual_scale);
         const bool q8 = kv_.format() == kv_format::q8;
 
@@ -928,7 +935,7 @@ namespace gulliver
         {
             size_t largest = 0;
             for (const layer& L : layers_)
-                for (const weight_matrix* M : { &L.wq, &L.wk, &L.wv, &L.wo, &L.w_gate, &L.w_up, &L.w_down, &L.w_mix,
+                for (const weight_matrix* M : { &L.wq, &L.wk, &L.wv, &L.wo, &L.w_gate, &L.w_up, &L.w_down, &L.w_attn_gate, &L.w_mix,
                          &L.w_z, &L.w_alpha, &L.w_beta, &L.w_ssm_out })
                     largest = std::max(largest, static_cast<size_t>(M->rows) * static_cast<size_t>(M->cols));
             g.expanded[0] = need(dev, largest * sizeof(float));
@@ -1256,6 +1263,11 @@ namespace gulliver
                     && !(step && L.wq.type == L.wk.type && lqd % 16 == 0);
                 product(L.wv, g.xn, d, g.v, lkvd, 1.0f, 0.0f);
             }
+            if (cfg_.muse)
+            {
+                xh_ready = false;
+                product(L.w_attn_gate, g.xn, d, g.attn_gate, qd, 1.0f, 0.0f);
+            }
             if (!L.bq.empty())
             {
                 c->add_bias(g.q, at(g.vectors, lv.bq), qd, qd, uT);
@@ -1268,7 +1280,10 @@ namespace gulliver
                 GULLIVER_NO_QK_FUSE garde les quatre lancements pour les mesures.
             */
             static const bool no_qk_fuse = std::getenv("GULLIVER_NO_QK_FUSE") != nullptr;
-            const bool qk_fused = !L.q_norm.empty() && !no_qk_fuse;
+            const bool ropes = cfg_.ropes(li);
+            // Seul Gemma a une table à part pour ses couches à fenêtre glissante.
+            const bool swa_table = swa && cfg_.gemma4;
+            const bool qk_fused = !L.q_norm.empty() && !no_qk_fuse && ropes;
             if (!L.q_norm.empty() && !qk_fused)
             {
                 c->rms_norm(g.q, at(g.vectors, lv.q_norm), g.q, uT * H, lhd, lhd, lhd, eps);
@@ -1279,17 +1294,17 @@ namespace gulliver
             const bool neox = cfg_.rope == rope_style::neox;
             if (qk_fused)
             {
-                const long rh = swa ? cfg_.rope_dims_swa / 2 : half;
+                const long rh = swa_table ? cfg_.rope_dims_swa / 2 : half;
                 c->qk_norm_rope(g.q, g.k, at(g.vectors, lv.q_norm), at(g.vectors, owns ? lv.k_norm : lv.q_norm),
-                    swa ? g.cs_swa : g.cs, uT, H, owns ? LKVH : 0, lhd, rh, neox, lqd, lkvd, 2 * rh, eps);
+                    swa_table ? g.cs_swa : g.cs, uT, H, owns ? LKVH : 0, lhd, rh, neox, lqd, lkvd, 2 * rh, eps);
             }
-            else if (swa)
+            else if (swa_table)
             {
                 const long hs = cfg_.rope_dims_swa / 2;
                 c->rope(g.q, g.cs_swa, uT, H, lhd, hs, neox, lqd, 2 * hs);
                 if (owns) c->rope(g.k, g.cs_swa, uT, LKVH, lhd, hs, neox, lkvd, 2 * hs);
             }
-            else
+            else if (ropes)
             {
                 c->rope(g.q, g.cs, uT, H, lhd, half, neox, lqd, 2 * half);
                 if (owns) c->rope(g.k, g.cs, uT, LKVH, lhd, half, neox, lkvd, 2 * half);
@@ -1407,12 +1422,12 @@ namespace gulliver
                     lqd, g.partial, g.ctx, kl, lpart);
             }
             if (q8) c->restore_outputs(g.ctx, uT, H, lhd, lqd);
-            if (cfg_.attn_output_gate) c->sigmoid_mul(g.ctx, g.attn_gate, static_cast<unsigned>(T * lqd));
-            if (cfg_.gemma4)
+            if (cfg_.attn_output_gate || cfg_.muse) c->sigmoid_mul(g.ctx, g.attn_gate, static_cast<unsigned>(T * lqd));
+            if (cfg_.gemma4 || cfg_.muse)
             {
-                // La norme après l'attention, puis la somme résiduelle (Gemma 3 et 4).
+                // La norme après l'attention, puis la somme résiduelle (Gemma 3 et 4, Muse Glimmer).
                 product(L.wo, g.ctx, lqd, g.out, d, 1.0f, 0.0f);
-                c->rms_norm(g.out, at(g.vectors, lv.post_attn_norm), g.out, uT, d, d, d, eps);
+                c->rms_norm(g.out, at(g.vectors, lv.post_attn_norm), g.out, uT, d, d, d, post_eps);
                 c->add_rows(g.x, g.out, static_cast<unsigned>(T * d), rs);
             }
             else
@@ -1543,6 +1558,14 @@ namespace gulliver
                     c->gelu_mul(g.gate, g.up, static_cast<unsigned>(T * df));
                     product(L.w_down, g.gate, df, g.out, d, 1.0f, 0.0f);
                     c->rms_norm(g.out, at(g.vectors, lv.post_ffn_norm), g.out, uT, d, d, d, eps);
+                    c->add_rows(g.x, g.out, static_cast<unsigned>(T * d), rs);
+                }
+                else if (cfg_.muse)
+                {
+                    // SwiGLU, puis la norme après le bloc feed-forward et la somme résiduelle.
+                    c->silu_mul(g.gate, g.up, static_cast<unsigned>(T * df));
+                    product(L.w_down, g.gate, df, g.out, d, 1.0f, 0.0f);
+                    c->rms_norm(g.out, at(g.vectors, lv.post_ffn_norm), g.out, uT, d, d, d, post_eps);
                     c->add_rows(g.x, g.out, static_cast<unsigned>(T * d), rs);
                 }
                 else

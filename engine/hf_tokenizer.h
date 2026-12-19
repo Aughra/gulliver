@@ -115,7 +115,7 @@ namespace gulliver
                 return pre_family::llama3;
             if (pre == "tekken")
                 return pre_family::tekken;
-            if (pre == "gpt-4o")
+            if (pre == "gpt-4o" || pre == "inkling2")    // inkling2 : Muse Glimmer
                 return pre_family::gpt4o;
             if (pre == "smollm" || pre == "starcoder" || pre == "command-r" || pre == "codeshell" ||
                 pre == "exaone" || pre == "minerva")
@@ -239,7 +239,7 @@ namespace gulliver
         {
             return pre == "llama3" || pre == "llama-v3" || pre == "llama-bpe" || pre == "falcon3" ||
                 pre == "falcon-h1" || pre == "midm-2.0" || pre == "lfm2" || pre == "jina-v5-nano" ||
-                pre == "tekken";
+                pre == "tekken" || pre == "inkling2";
         }
 
         struct cp_class_cache

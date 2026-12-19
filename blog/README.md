@@ -99,4 +99,8 @@ Chaque sujet est proposé par l'humain. Le premier jet vient de l'humain, et rel
 91. [Un calculateur libre n'est pas un calculateur gratuit](91-le-calculateur-libre-nest-pas-gratuit.md)
 92. [Le secrétaire qui prend les notes](92-le-secretaire-qui-prend-les-notes.md)
 
+Les épisodes 93 à 97 sont, pour l'instant, sur la branche `macmoe`.
+
+98. [Un nouveau venu à table](98-un-nouveau-venu-a-table.md)
+
 Pseudalis a eu son propre carnet, clos à son épisode 8, quand il a été fusionné dans Gulliver : [le blog de Pseudalis](pseudalis/README.md).

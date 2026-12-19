@@ -235,6 +235,12 @@ namespace gulliver
                     "without the other");
             L.ffn_norm = f.floats(p + ffn_norm, static_cast<size_t>(d));
             load_ffn(L, p, i);
+            if (cfg_.muse)
+            {
+                L.w_attn_gate = f.matrix(p + "attn_gate.weight", cfg_.q_dim(), d);
+                L.post_attn_norm = f.floats(p + "post_attention_norm.weight", static_cast<size_t>(d));
+                L.post_ffn_norm = f.floats(p + "post_ffw_norm.weight", static_cast<size_t>(d));
+            }
             if (cfg_.gemma4)
             {
                 L.post_attn_norm = f.floats(p + "post_attention_norm.weight", static_cast<size_t>(d));
@@ -249,6 +255,8 @@ namespace gulliver
                 }
             }
         }
+        // Muse Glimmer normalise ses plongements, sur d_model valeurs.
+        if (cfg_.muse) ones_.assign(static_cast<size_t>(cfg_.d_model), 1.0f);
         if (cfg_.gemma4)
         {
             ones_.assign(static_cast<size_t>(hd), 1.0f);
@@ -326,7 +334,7 @@ namespace gulliver
         layer_pass_checked_ = false;
         layer_pass_memory_failures_ = 0;
         layer_pass_wait_ = 0;
-        if (!offload_ || cfg_.is_moe() || cfg_.recurrent() || cfg_.gemma4) return;
+        if (!offload_ || cfg_.is_moe() || cfg_.recurrent() || cfg_.gemma4 || cfg_.muse) return;
         dense_model m;
         m.d_model = cfg_.d_model;
         m.q_dim = cfg_.q_dim();
@@ -649,7 +657,9 @@ namespace gulliver
     void cpu_runtime::apply_rope(float* rows, long n_rows, long n_heads, const std::vector<long>& positions,
         long layer)
     {
-        const bool swa = layer >= 0 && cfg_.swa_layer(layer);
+        if (layer >= 0 && !cfg_.ropes(layer)) return;
+        // Seul Gemma a une table à part pour ses couches à fenêtre glissante.
+        const bool swa = cfg_.gemma4 && layer >= 0 && cfg_.swa_layer(layer);
         const long hd = layer >= 0 ? cfg_.layer_head_dim(layer) : cfg_.head_dim;
         const long half = (swa ? cfg_.rope_dims_swa : cfg_.rope_dims) / 2;
         const float* cos_table = swa ? rope_swa_cos_.data() : rope_cos_.data();
@@ -795,6 +805,8 @@ namespace gulliver
             if (es != 1.0f) qk_scale(dst, es, d);
         };
         for (long t = 0; t < T; ++t) one(t);
+        if (cfg_.muse)
+            rms_norm_rows(x_.data(), ones_.data(), x_.data(), T, d, static_cast<float>(cfg_.rms_eps));
     }
 
     /*
@@ -1981,6 +1993,11 @@ namespace gulliver
                 }
                 else
                     product(L.wq, xn_.data(), T, d, q_.data(), lqd);
+                if (cfg_.muse)
+                {
+                    attn_gate_.resize(static_cast<size_t>(T * lqd));
+                    product(L.w_attn_gate, xn_.data(), T, d, attn_gate_.data(), lqd);
+                }
                 if (owns)
                 {
                     product(L.wk, xn_.data(), T, d, k_.data(), lkvd);
@@ -2038,7 +2055,7 @@ namespace gulliver
                 });
                 else restore(0, rows);
             }
-            if (cfg_.attn_output_gate)
+            if (cfg_.attn_output_gate || cfg_.muse)
                 for (long i = 0; i < T * lqd; ++i)
                     ctx_[static_cast<size_t>(i)] *= 1.0f / (1.0f + std::exp(-attn_gate_[static_cast<size_t>(i)]));
             if (on_device)
@@ -2048,7 +2065,8 @@ namespace gulliver
                 continue;
             }
             product(L.wo, ctx_.data(), T, lqd, tmp_.data(), d);
-            if (!L.post_attn_norm.empty()) rms_norm_rows(tmp_.data(), L.post_attn_norm.data(), tmp_.data(), T, d, eps);
+            if (!L.post_attn_norm.empty()) rms_norm_rows(tmp_.data(), L.post_attn_norm.data(), tmp_.data(), T, d,
+                static_cast<float>(cfg_.post_rms_eps));
             for (size_t i = 0; i < x_.size(); ++i) x_[i] += rs * tmp_[i];
             }
 
@@ -2060,7 +2078,8 @@ namespace gulliver
                 moe_ffn(L, T);
             else
                 dense_ffn(L, T, cfg_.layer_ffn(li));
-            if (!L.post_ffn_norm.empty()) rms_norm_rows(tmp_.data(), L.post_ffn_norm.data(), tmp_.data(), T, d, eps);
+            if (!L.post_ffn_norm.empty()) rms_norm_rows(tmp_.data(), L.post_ffn_norm.data(), tmp_.data(), T, d,
+                static_cast<float>(cfg_.post_rms_eps));
             for (size_t i = 0; i < x_.size(); ++i) x_[i] += rs * tmp_[i];
             if (li < cfg_.n_deepstack && !batch.embedding_rows.empty()) add_given_embeddings(batch, li + 1);
             if (cfg_.d_per_layer > 0)

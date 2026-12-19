@@ -4,6 +4,18 @@
 
 ## État actuel
 
+- **2026-12-19 : Muse Glimmer 1.5 tourne (9.6.0), branche `muse`** (copie de `main`). Texte, raisonnement et
+  outils ; perplexité 6,583 (llama.cpp 6,588) ; quatre autres modèles inchangés au chiffre près. **Reste
+  possible** : comprendre pourquoi la demi-précision échoue au contrôle (lecture lente), les images, le
+  catalogue. La branche n'a pas les changements de `macmoe` (9.5.3 et 9.5.4, épisodes 93 à 97).
+
+  Plan (**écrit après le code**, contrairement à la règle) : 1) architecture déclarée (`common/`, `host/hub.cpp`) ;
+  2) réglages lus du fichier (`engine/model_config`) ; 3) calcul processeur puis GPU (`engine/cpu_runtime*`) :
+  porte d'attention, normes après les blocs, rotation sur les couches locales seules ; 4) tokenizer et format de
+  conversation ; 5) critères : perplexité égale à llama.cpp, appel d'outil complet, anciens modèles identiques,
+  test complet. Relectures : passe 1, retiré les images et l'apprenti ; passe 2, ajouté la non-régression sur
+  d'autres familles, le code étant partagé ; passe 3, mis le processeur avant le GPU comme référence.
+
 - **2026-12-15 : Gemma 4 26B-A4B se charge (9.5.1).** Son projecteur standardise sa sortie (`v.std_bias`,
   `v.std_scale`) ; le moteur l'applique désormais (`project_gemma` de `engine/vision_encoder.cpp`) au lieu
   de refuser tout le modèle. Demande relayée par la session TortueTech, pour la fonction general (conseil

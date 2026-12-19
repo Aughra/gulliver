@@ -3646,6 +3646,331 @@ namespace gulliver
         };
 
         /*
+            Muse Glimmer (Meta, fork pour macOS) : chaque message est « <|start|>rôle<|message|>texte<|eot|> »,
+            et le modèle écrit lui-même l'en-tête de ses réponses, avec son destinataire : « to=self » pour le
+            raisonnement, « to=user » pour la réponse, « to=nom_d_outil » pour un appel, écrit dans la forme
+            ATEM (<atem:invoke name="…"> et <atem:parameter name="…">).  Les messages d'un même tour se
+            terminent par <|eom|>, le tour par <|eot|>.  La force du raisonnement se dit dans le tour système.
+        */
+        class muse_parser : public output_parser
+        {
+        public:
+            // recipient non vide : le prompt a déjà écrit l'en-tête de la réponse.
+            muse_parser(const json& tools, const std::string& recipient)
+                : tools_(tools), recipient_(recipient), header_(recipient.empty()) {}
+
+            void feed(const std::string& text, std::vector<output_event>& events) override
+            {
+                buffer_ += text;
+                process(events, false);
+            }
+
+            bool in_reasoning() const override { return !header_ && recipient_ == "self"; }
+
+            void finish(std::vector<output_event>& events) override
+            {
+                process(events, true);
+                if (!header_) end_message(events);
+            }
+
+        private:
+            void process(std::vector<output_event>& events, bool last)
+            {
+                static const std::string start = "<|start|>", message = "<|message|>",
+                    eom = "<|eom|>", eot = "<|eot|>";
+                for (;;)
+                {
+                    if (header_)
+                    {
+                        const size_t m = buffer_.find(message);
+                        if (m == std::string::npos) return;
+                        const std::string head = buffer_.substr(0, m);
+                        const size_t to = head.find("to=");
+                        recipient_ = to == std::string::npos ? "user" : strip_spaces(head.substr(to + 3));
+                        buffer_.erase(0, m + message.size());
+                        header_ = false;
+                        continue;
+                    }
+                    size_t end = std::string::npos, length = 0;
+                    for (const std::string* mark : { &start, &eom, &eot })
+                    {
+                        const size_t p = buffer_.find(*mark);
+                        if (p < end) { end = p; length = mark->size(); }
+                    }
+                    if (end != std::string::npos)
+                    {
+                        const bool opens = buffer_.compare(end, start.size(), start) == 0;
+                        stream(end, events);
+                        end_message(events);
+                        if (!opens) buffer_.erase(0, length);
+                        header_ = true;
+                        continue;
+                    }
+                    // Le début possible d'un marqueur est retenu.
+                    size_t keep = 0;
+                    if (!last)
+                        for (const std::string* mark : { &start, &eom, &eot })
+                            for (size_t n = std::min(buffer_.size(), mark->size() - 1); n > keep; --n)
+                                if (buffer_.compare(buffer_.size() - n, n, *mark, 0, n) == 0) { keep = n; break; }
+                    stream(buffer_.size() - keep, events);
+                    return;
+                }
+            }
+
+            // Passe les n premiers octets du message en cours.
+            void stream(size_t n, std::vector<output_event>& events)
+            {
+                if (n == 0) return;
+                const std::string part = buffer_.substr(0, n);
+                buffer_.erase(0, n);
+                if (recipient_ == "self") append(output_kind::reasoning, part, events);
+                else if (recipient_ == "user") append(output_kind::content, part, events);
+                else call_ += part;
+            }
+
+            static void append(output_kind k, const std::string& t, std::vector<output_event>& events)
+            {
+                if (!events.empty() && events.back().kind == k) { events.back().text += t; return; }
+                output_event e;
+                e.kind = k;
+                e.text = t;
+                events.push_back(e);
+            }
+
+            /*
+                Un appel : sa forme ATEM est récrite dans la forme XML de Granite 4.2, que lit tag_parser.
+                Chaque valeur est entourée des deux sauts de ligne que ce lecteur retire, pour garder les
+                siens.  Un texte illisible reste dans la réponse.
+            */
+            void end_message(std::vector<output_event>& events)
+            {
+                if (call_.empty()) return;
+                std::string body = call_;
+                call_.clear();
+                auto replace = [&](const std::string& from, const std::string& to)
+                {
+                    for (size_t p = body.find(from); p != std::string::npos; p = body.find(from, p + to.size()))
+                        body.replace(p, from.size(), to);
+                };
+                const std::string written = body;
+                replace("<atem:function_calls>", "");
+                replace("</atem:function_calls>", "");
+                for (const std::string tag : { "invoke", "parameter" })
+                {
+                    const std::string open = "<atem:" + tag + " name=\"";
+                    const std::string xml = tag == "invoke" ? "<function=" : "<parameter=";
+                    for (size_t p = body.find(open); p != std::string::npos; p = body.find(open, p))
+                    {
+                        const size_t q = body.find("\">", p + open.size());
+                        if (q == std::string::npos) break;
+                        body.replace(q, 2, tag == "invoke" ? ">" : ">\n");
+                        body.replace(p, open.size(), xml);
+                    }
+                }
+                replace("</atem:invoke>", "</function>");
+                replace("</atem:parameter>", "\n</parameter>");
+
+                parser_config c;
+                c.calls = call_style::xml_function;
+                c.call_open = "<tool_call>";
+                c.call_close = "</tool_call>";
+                c.tools = tools_;
+                tag_parser inner(c);
+                std::vector<output_event> read;
+                inner.feed("<tool_call>" + body + "</tool_call>", read);
+                inner.finish(read);
+                bool called = false;
+                for (const auto& e : read) called = called || e.kind == output_kind::tool_call;
+                if (!called) { append(output_kind::content, written, events); return; }
+                for (const auto& e : read)
+                    if (e.kind == output_kind::tool_call)
+                    {
+                        output_event call = e;
+                        // Le tour système annonce les destinataires « espace.* » : d'un outil sans espace,
+                        // le modèle écrit « outil.outil ».
+                        const std::string& name = call.call.name;
+                        const size_t dot = name.find('.');
+                        if (dot != std::string::npos && name.substr(0, dot) == name.substr(dot + 1))
+                            call.call.name = name.substr(0, dot);
+                        events.push_back(call);
+                    }
+            }
+
+            json tools_;
+            std::string buffer_, call_, recipient_;
+            bool header_ = true;
+        };
+
+        class muse_format : public chat_format
+        {
+        public:
+            explicit muse_format(const gulliver::hf_tokenizer& tok)
+            {
+                const int eot = tok.token_id("<|eot|>");
+                if (eot >= 0) stop_tokens_.push_back(eot);
+                bos_ = tok.bos_id() >= 0 ? tok.id_to_token(tok.bos_id()) : std::string("<|begin_of_text|>");
+                add_markers(tok, { "<|start|>", "<|message|>", "<|eom|>" });
+            }
+
+            const char* name() const override { return "muse"; }
+            bool supports_tools() const override { return true; }
+            bool supports_reasoning() const override { return true; }
+            std::vector<prompt_piece> reasoning_close() const override
+            {
+                return closing("<|eom|>", "<|start|>assistant to=user<|message|>");
+            }
+
+            void render(const std::vector<chat_message>& messages, const render_options& opt,
+                std::vector<prompt_piece>& out) const override
+            {
+                piece_writer w{ out };
+                w.markup(bos_);
+                const bool tools = opt.tools.is_array() && !opt.tools.empty();
+                const bool has_system = !messages.empty() && messages[0].role == "system";
+                const std::string strength = std::string("Reasoning strength: ") + (opt.reasoning ? "high." : "low.");
+
+                w.markup("<|start|>system<|message|>");
+                if (has_system) w.text(messages[0].content);
+                else
+                {
+                    w.markup("You are a helpful AI assistant.\nKnowledge cutoff: 2026-01-04.");
+                    if (!opt.today.empty()) w.markup("\nCurrent date: " + opt.today + ".");
+                }
+                w.markup("\n\n" + strength);
+                std::vector<std::string> spaces;
+                if (tools)
+                {
+                    w.markup("\n\n");
+                    w.markup("In this environment you have access to a set of tools you can use to answer the user's "
+                        "question.\n\nYou can invoke a function by writing a \"<atem:function_calls>\" block like the "
+                        "following:\n<atem:function_calls>\n<atem:invoke name=\"$FUNCTION_NAME\">\n<atem:parameter "
+                        "name=\"$PARAMETER_NAME\">$PARAMETER_VALUE</atem:parameter>\n...\n</atem:invoke>\n"
+                        "</atem:function_calls>\n\nString and scalar parameters should be specified as is, while lists "
+                        "and objects should use JSON format. Note that spaces for string values are not stripped. The "
+                        "output is not expected to be valid XML and is parsed with regular expressions.\nHere are the "
+                        "functions available in JSONSchema format:\n// Tool metadata\n");
+                    for (const auto& t : opt.tools.elements())
+                    {
+                        const json& fn = t.contains("function") ? t["function"] : t;
+                        const std::string name = fn["name"].as_string();
+                        const std::string space = name.substr(0, name.find('.'));
+                        if (std::find(spaces.begin(), spaces.end(), space) == spaces.end()) spaces.push_back(space);
+                    }
+                    for (const auto& space : spaces)
+                    {
+                        w.markup("{\"name\": ");
+                        w.text(json(space).dump());
+                        w.markup(", \"description\": \"\"}\n");
+                    }
+                    w.markup("// Function schemas");
+                    for (const auto& t : opt.tools.elements())
+                    {
+                        const json& fn = t.contains("function") ? t["function"] : t;
+                        w.markup("\n{\"name\": ");
+                        w.text(fn["name"].dump());
+                        w.markup(", \"description\": ");
+                        w.text(fn["description"].dump());
+                        w.markup(", \"parameters\": ");
+                        w.text(fn["parameters"].dump());
+                        w.markup("}");
+                    }
+                    w.markup("\n\nHere's an example of how to call a function in the tool set:\n(If the tool "
+                        "namespace is not specified, invoke the function directly as `example_function_name` rather "
+                        "than `example_tool_name.example_function_name`)\n\nto=example_tool_name.example_function_name"
+                        "\n\n<atem:function_calls>\n<atem:invoke name=\"example_tool_name.example_function_name\">\n"
+                        "<atem:parameter name=\"example_parameter_1\">value_1</atem:parameter>\n<atem:parameter "
+                        "name=\"example_parameter_2\">This is the value for the second parameter\nthat can span\n"
+                        "\"multiple\" lines\n</atem:parameter>\n</atem:invoke>\n</atem:function_calls>");
+                }
+                w.markup("\n\n# Valid recipients: \"self\", ");
+                for (const auto& space : spaces)
+                {
+                    w.markup("\"");
+                    w.text(space);
+                    w.markup(".*\", ");
+                }
+                w.markup("\"user\".<|eot|>");
+
+                for (size_t i = has_system ? 1 : 0; i < messages.size(); ++i)
+                {
+                    const chat_message& m = messages[i];
+                    const bool more = i + 1 < messages.size() && messages[i + 1].role == m.role;
+                    const std::string end = more ? "<|eom|>" : "<|eot|>";
+                    if (m.role == "tool")
+                    {
+                        std::string name = m.name;
+                        for (size_t j = 0; name.empty() && j < i; ++j)
+                            for (const auto& call : messages[j].tool_calls)
+                                if (call.id == m.tool_call_id) name = call.name;
+                        w.markup("<|start|>tool ");
+                        w.text(name);
+                        w.markup("<|message|><tool_output name=\"");
+                        w.text(name);
+                        w.markup("\">\n");
+                        w.text(m.content);
+                        w.markup("\n</tool_output><|eot|>");
+                        continue;
+                    }
+                    if (m.role != "assistant")
+                    {
+                        w.markup("<|start|>" + m.role + "<|message|>");
+                        w.text(m.content);
+                        w.markup("<|eot|>");
+                        continue;
+                    }
+                    if (!m.reasoning.empty())
+                    {
+                        w.markup("<|start|>assistant to=self<|message|>");
+                        w.text(m.reasoning);
+                        w.markup("<|eom|>");
+                    }
+                    if (m.tool_calls.empty())
+                    {
+                        w.markup("<|start|>assistant to=user<|message|>");
+                        w.text(m.content);
+                        w.markup("<|eot|>");
+                        continue;
+                    }
+                    for (size_t k = 0; k < m.tool_calls.size(); ++k)
+                    {
+                        const tool_call_data& call = m.tool_calls[k];
+                        w.markup("<|start|>assistant to=");
+                        w.text(call.name);
+                        w.markup("<|message|><atem:function_calls>\n<atem:invoke name=\"");
+                        w.text(call.name);
+                        w.markup("\">\n");
+                        const json args = json::parse_or_null(call.arguments);
+                        if (args.is_object())
+                            for (const auto& kv : args.items())
+                            {
+                                w.markup("<atem:parameter name=\"");
+                                w.text(kv.first);
+                                w.markup("\">");
+                                w.text(kv.second.is_string() ? kv.second.as_string() : kv.second.dump());
+                                w.markup("</atem:parameter>\n");
+                            }
+                        w.markup("</atem:invoke>\n</atem:function_calls>");
+                        w.markup(k + 1 < m.tool_calls.size() ? std::string("<|eom|>") : end);
+                    }
+                }
+                if (opt.add_generation_prompt)
+                    // Sans raisonnement ni outils, l'en-tête de la réponse est écrit d'avance.
+                    w.markup(!opt.reasoning && !tools ? "<|start|>assistant to=user<|message|>" : "<|start|>assistant");
+            }
+
+            std::unique_ptr<output_parser> make_parser(const render_options& opt) const override
+            {
+                const bool tools = opt.tools.is_array() && !opt.tools.empty();
+                const bool written = opt.add_generation_prompt && !opt.reasoning && !tools;
+                return std::unique_ptr<output_parser>(new muse_parser(tools ? opt.tools : json::array(),
+                    written ? "user" : ""));
+            }
+
+        private:
+            std::string bos_;
+        };
+
+        /*
             Les premiers modèles de Mistral (Mistral 7B Instruct v0.1 et v0.2, Mixtral 8x7B Instruct), dont le
             vocabulaire n'a pas de token [INST] : leur template écrit le balisage en texte, avec ses espaces,
             « <s> [INST] question [/INST] réponse</s> », et le prompt système devant la première question, suivi
@@ -3755,6 +4080,9 @@ namespace gulliver
     std::unique_ptr<chat_format> chat_format::detect(const gulliver::hf_tokenizer& tok, const std::string& tmpl)
     {
         auto has = [&](const char* s) { return tmpl.find(s) != std::string::npos; };
+        if (tok.token_id("<|start|>") >= 0 && tok.token_id("<|message|>") >= 0 && tok.token_id("<|eom|>") >= 0
+            && has("<atem:function_calls>"))
+            return std::unique_ptr<chat_format>(new muse_format(tok));
         if (has("[INST]") && (tok.token_id("[INST]") >= 0))
             return std::unique_ptr<chat_format>(new mistral_format(tok, tmpl));
         if (has("[INST]") && tok.token_id("[INST]") < 0 && !has("[SYSTEM_PROMPT]"))

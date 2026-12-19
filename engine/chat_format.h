@@ -131,6 +131,9 @@ namespace gulliver
                   <|channel>thought et <channel|>, les outils déclarés par <|tool>declaration:…<tool|>
                   dans le tour système, appelés par <|tool_call>call:nom{…}<tool_call|> et leurs
                   résultats donnés dans <|tool_response>…<tool_response|>, les chaînes entre <|"|>.
+                - muse : Muse Glimmer (fork pour macOS), chaque message « <|start|>rôle<|message|> », le
+                  modèle écrivant son destinataire (to=self pour le raisonnement, to=user pour la
+                  réponse, to=outil pour un appel dans la forme ATEM).
                 - foundation-sec : Foundation-Sec-8B-Reasoning, tours ouverts par
                   <|system|>, <|user|> et <|assistant|>, réponses terminées par le token de
                   fin de texte, et un raisonnement que le prompt ouvre par <think> et que le

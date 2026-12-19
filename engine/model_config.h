@@ -62,6 +62,7 @@ namespace gulliver
         long vocab = 0;
         long ctx_train = 0;             // longueur de contexte avec laquelle le modèle a été entraîné
         double rms_eps = 1e-5;
+        double post_rms_eps = 1e-5;     // celui des normes d'après les blocs
 
         // Embedding rotatif.
         rope_style rope = rope_style::norm;
@@ -190,6 +191,13 @@ namespace gulliver
         */
         bool gemma4 = false;
         /*
+            Muse Glimmer (Meta, fork pour macOS) : fenêtre glissante sur les couches de swa_layers, les seules
+            à tourner leurs requêtes et clés (les couches globales n'ont pas de rotation) ; une porte
+            sigmoid(attn_gate x) sur la sortie de l'attention ; les plongements passent par une norme RMS sans
+            poids ; les normes d'après l'attention et le bloc feed-forward ont leur epsilon, post_rms_eps.
+        */
+        bool muse = false;
+        /*
             Gemma 3 (fork pour macOS) prend le chemin de Gemma 4 (gemma4 vaut true) avec gemma3 : une couche
             globale toutes les sliding_window_pattern couches (6), les autres à fenêtre glissante, les mêmes têtes
             partout, une base de rotation par type de couche et la mise à l'échelle linéaire sur les seules couches
@@ -228,6 +236,8 @@ namespace gulliver
 
         bool is_moe() const { return n_experts > 0; }
         bool swa_layer(long li) const { return !swa_layers.empty() && swa_layers[static_cast<size_t>(li)] != 0; }
+        // Muse Glimmer : une couche globale ne tourne pas ses requêtes et ses clés.
+        bool ropes(long li) const { return !muse || swa_layer(li); }
         long layer_head_dim(long li) const { return swa_layer(li) ? head_dim_swa : head_dim; }
         long layer_q_dim(long li) const { return n_heads * layer_head_dim(li); }
         long layer_kv_heads(long li) const

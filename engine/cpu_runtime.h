@@ -170,6 +170,7 @@ namespace gulliver
             std::vector<float> attn_norm, ffn_norm, q_norm, k_norm, bq, bk, bv;
             weight_matrix wq, wk, wv, wo;
             weight_matrix w_gate, w_up, w_down;
+            weight_matrix w_attn_gate;      // la porte de sortie de l'attention (Muse Glimmer)
             weight_matrix router;
             std::vector<weight_matrix> e_gate, e_up, e_down;
             // Le biais du choix des experts (LFM2-MoE, model_config::expert_sigmoid).

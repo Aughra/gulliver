@@ -379,6 +379,42 @@ int main()
             + r.reasoning + " / " + r.content);
     }
 
+    // Muse Glimmer : le modèle écrit l'en-tête de chaque message avec son destinataire, et ses appels en ATEM.
+    {
+        const gulliver::hf_tokenizer mt = tokenizer(
+            { "<|begin_of_text|>", "<|start|>", "<|message|>", "<|eom|>", "<|eot|>" }, {});
+        const std::unique_ptr<chat_format> g = chat_format::detect(mt, "{{- '<atem:function_calls>' }}");
+        expect(std::string(g->name()) == "muse" && g->supports_tools() && g->supports_reasoning(), "Muse detected");
+
+        render_options on;
+        on.reasoning = true;
+        on.tools = json::parse_or_null("[{\"type\": \"function\", \"function\": {\"name\": \"write\", "
+            "\"parameters\": {\"type\": \"object\", \"properties\": {\"text\": {\"type\": \"string\"}, "
+            "\"n\": {\"type\": \"integer\"}}}}}]");
+        const parsed p = read_all_ways(*g, on, " to=self<|message|>Think.<|eom|><|start|>assistant to=write.write"
+            "<|message|><atem:function_calls>\n<atem:invoke name=\"write.write\">\n<atem:parameter name=\"text\">"
+            "a\nb\n</atem:parameter>\n<atem:parameter name=\"n\">3</atem:parameter>\n</atem:invoke>\n"
+            "</atem:function_calls>", "Muse call");
+        expect(p.reasoning == "Think." && p.content.empty() && p.calls.size() == 1, "Muse reasoning then call: "
+            + p.reasoning + " / " + p.content);
+        if (p.calls.size() == 1)
+        {
+            const json args = json::parse_or_null(p.calls[0].arguments);
+            expect(p.calls[0].name == "write" && args["text"].as_string() == "a\nb\n" && args["n"].dump() == "3",
+                "Muse call read: " + p.calls[0].name + " " + p.calls[0].arguments);
+        }
+
+        std::vector<chat_message> m(1);
+        m[0].role = "user";
+        m[0].content = "Hi";
+        const std::string off = render(*g, m, render_options());
+        expect(off == "<|begin_of_text|><|start|>system<|message|>You are a helpful AI assistant.\nKnowledge "
+            "cutoff: 2026-01-04.\n\nReasoning strength: low.\n\n# Valid recipients: \"self\", \"user\".<|eot|>"
+            "<|start|>user<|message|>Hi<|eot|><|start|>assistant to=user<|message|>", "Muse prompt: " + off);
+        const parsed q = read_all_ways(*g, render_options(), "Hello <|", "Muse answer");
+        expect(q.content == "Hello <|" && q.reasoning.empty(), "Muse answer: " + q.content);
+    }
+
     // Qwen2.5 : la forme d'un appel entre les doubles accolades que son template laisse dans le prompt.
     {
         const std::unique_ptr<chat_format> q = chat_format::detect(tok,

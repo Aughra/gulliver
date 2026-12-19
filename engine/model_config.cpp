@@ -72,9 +72,11 @@ namespace gulliver
         const bool gemma3 = a == "gemma3";
         // LFM2 et LFM2-MoE (fork pour macOS) : convolutions courtes et attention, experts routés par sigmoïde.
         const bool lfm2 = a == "lfm2" || a == "lfm2moe";
+        // Muse Glimmer (Meta), comme src/models/muse-glimmer.cpp de llama.cpp.
+        const bool muse = a == "muse-glimmer";
         // La liste commune au service (common/architectures.h) doit dire la même chose que ces familles.
         if (!architecture_supported(a) || (!llama_like && !qwen_like && !moe_arch && !phi && !qwen35 && !gemma4
-                && !gemma3 && !lfm2))
+                && !gemma3 && !lfm2 && !muse))
             throw std::runtime_error("the architecture '" + a + "' is not supported by this engine");
 
         if (!g.has(a + ".block_count") || !g.has(a + ".attention.head_count") || !g.has(a + ".embedding_length"))
@@ -178,6 +180,7 @@ namespace gulliver
             throw std::runtime_error("the number of heads is not a multiple of the number of key/value heads");
         if (c.head_dim <= 0 || c.head_dim % 2 != 0 || c.head_dim_v != c.head_dim)
             throw std::runtime_error("unsupported head geometry");
+        c.post_rms_eps = muse ? 1e-8 : c.rms_eps;
         if (c.rms_eps < 0) throw std::runtime_error("the model metadata holds a negative normalization epsilon");
 
         // Embedding rotatif.
@@ -351,6 +354,26 @@ namespace gulliver
             c.fused_qkv = false;
             c.qkv_bias = false;
             if (!c.qk_norm) throw std::runtime_error("this Gemma 3 model has no query and key norms");
+        }
+
+        if (muse)
+        {
+            c.muse = true;
+            c.sliding_window = bounded_int(g, a + ".attention.sliding_window", 0, 1, max_context);
+            const std::string pattern = a + ".attention.sliding_window_pattern";
+            if (!g.has(pattern) || !g.at(pattern).is_array()
+                || g.at(pattern).arr_int.size() < static_cast<size_t>(c.n_layers))
+                throw std::runtime_error("the model metadata lacks the sliding window pattern of its layers");
+            for (long li = 0; li < c.n_layers; ++li)
+                c.swa_layers.push_back(g.at(pattern).arr_int[static_cast<size_t>(li)] != 0 ? 1 : 0);
+            c.head_dim_swa = c.head_dim;
+            c.rope_dims_swa = c.rope_dims;
+            c.rope_base_swa = c.rope_base;
+            c.final_softcap = finite_double(g, a + ".final_logit_softcapping", 0.0);
+            if (c.final_softcap < 0) throw std::runtime_error("the model metadata holds an invalid logit softcapping");
+            // Le fichier donne un facteur des logits ; logit_scale est leur diviseur.
+            const double factor = finite_double(g, a + ".logit_scale", 1.0);
+            c.logit_scale = factor == 0.0 ? 1.0 : 1.0 / factor;
         }
 
         if (gemma4)

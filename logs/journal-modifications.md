@@ -1,3 +1,10 @@
+## 2026-12-19 — Faire tourner Muse Glimmer 1.5 (9.6.0, branche muse)
+
+- **Quoi** : nouvelle architecture `muse-glimmer` (processeur et GPU), tokenizer, format de conversation avec raisonnement et appels d'outils.
+- **Fichiers** : `common/architectures.h`, `host/hub.cpp`, `engine/{model_config,cpu_runtime,cpu_runtime_metal,chat_format}.*`, `engine/hf_tokenizer.h`, `tests/test_chat_format.cpp`, documents.
+- **Pourquoi** : demande de l'humain.
+- **Étapes** : perplexité GPU 6,5831 contre 6,5884 pour llama.cpp (20 187 tokens) ; gemma 4 E4B, Qwen 3.5 4B, Phi-4-mini et Granite 4.2 3B identiques avant et après ; essai avec outil ; test complet sur build/macos-muse : 0 étape en échec.
+
 ## 2026-12-18 — Compléter les règles des nouveaux épisodes du blog
 
 - **Quoi** : explication de la marmotte, Carnet de bord, méfiance de méthode, question du jalon avant chaque commit, annonce de chaque mise à jour du blog.

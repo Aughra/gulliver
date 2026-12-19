@@ -2,6 +2,19 @@
 
 Gulliver, le service de chat local pour macOS sur puce Apple, dérivé d'Albireo Community Edition (Cydral Technology) et maintenu par papy cyber. Les numéros suivent la gestion sémantique des versions : majeur pour une rupture, mineur pour une fonction nouvelle, correctif pour une correction. Les versions sont présentées de la plus récente à la plus ancienne. (Les sections antérieures à la 6.0.0 nomment le service « Albireo », son nom avant le renommage.)
 
+## 9.6.0
+
+### Plateforme
+
+- **Muse Glimmer 1.5 (30B, Meta) se charge et discute**, texte seul, sur le GPU : conversation, raisonnement
+  (affiché à part) et appels d'outils. Essayé avec le fichier Q4_K_XL d'unsloth (15,7 Go), ajouté par le dossier
+  `import` (il n'est pas au catalogue). La justesse concorde avec llama.cpp (perplexité 6,583 contre 6,588).
+  Environ 19 tokens/s en écriture sur le Mac mini. Sa lecture des textes est lente (environ 100 tokens/s) :
+  le calcul en demi-précision n'y passe pas le contrôle du chargement, le moteur lit en pleine précision.
+  Les images ne sont pas lues.
+
+---
+
 ## 9.5.2
 
 ### Corrections
