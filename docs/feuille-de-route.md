@@ -7,7 +7,7 @@ Ce qui vient ensuite, dans l'ordre. Écrite le 2026-11-19, le jour où le Mac mi
 | 1 | Passer sur le Mac mini, mesurer, régler | **fait** (2026-11-19 et jours suivants) |
 | 2 | Le reste en attente du Mac mini | vitesse : instruite, aucune piste connue à plus de 2 % ; reste « vider le JavaScript » (analyse du HTML du morceau 13, morceaux 14 à 16) |
 | 3 | L'atelier : affiner, alléger et créer des modèles | à faire ; dlib a servi aux premiers essais, sa base est à porter dans Gulliver |
-| 4 | Intégrer Temper dans Gulliver : campagnes d'évaluation de sécurité des modèles, interface, pont MCP, rapports | à faire, après le lot A ci-dessous ; **droits de publication confirmés par l'humain le 2026-12-22** |
+| 4 | Intégrer Temper dans Gulliver : campagnes d'évaluation de sécurité des modèles, interface, pont MCP, rapports | **fait le 2026-12-22 (9.9.1 à 9.16.1)** ; **droits de publication confirmés par l'humain le 2026-12-22** |
 | 5 | L'archive de dlib : ce qu'il reste à en tirer sur Mac, et les idées propres à Apple Silicon | **en cours** : X1 fini, X9 avec I5 (l'entraîneur sur le GPU) **clos après l'étape 11**, ×2,82 (544,75 → 1 545 tokens/s) ; le pas de l'attention porté puis éteint par la mesure (9.1.1) ; ordre fixé par l'humain le 2026-12-05 |
 | Fil rouge | Rendre Gulliver indépendant de dlib, un morceau à la fin de chaque chantier | **fini** : plus rien de dlib depuis la 6.12.0, dlib retiré le 2026-12-03 |
 
@@ -18,7 +18,7 @@ Le plan mêle cette feuille de route et la comparaison avec le journal de dlib (
 | Lot | Étapes, dans l'ordre |
 |---|---|
 | **A. Finir et protéger** | 1. projecteur sans images (9.5.3) ; 2. Pseudalis : secrets ; 3. Pseudalis : tableaux ; 4. Pseudalis : champs Word et curseur de sensibilité ; 5. relais : blocs de Mistral, question vide ; 6. règle des adresses web tenue par le service (morceau 13 ; l'analyse du HTML reste dans la page). **Fait, 9.5.3 à 9.9.0** |
-| **B. Temper** | 7. lire, trier, écrire `docs/temper/plan.md` ; 8. campagnes et onglet ; 9. rapports, puis pont MCP |
+| **B. Temper** (fait le 2026-12-22) | 7. lire, trier, écrire `docs/temper/plan.md` ; 8. campagnes et onglet ; 9. rapports, puis pont MCP |
 | **C. Modèles** | 10. Qwen4 35B A3B, puis Olala ; 11. atelier : garder le meilleur élève, essayer la moyenne des poids ; 12. affiner et recharger (R2 à R7) ; 13. alléger (R8 à R13) |
 | **D. Fin du JavaScript** | 14. morceaux 14 à 16 |
 
@@ -294,7 +294,7 @@ Demande de l'humain du 2026-12-03 : « mets dans la roadmap l'intégration de Te
 | Les 5 paquets de sondes (`packs/` : OWASP LLM, jailbreak, agentique, chaîne d'approvisionnement, sorties) | `bench/data/packs/` | repris de Temper, clés et intitulés renommés |
 | Le référentiel des cadres (`reference/frameworks.json`) | `bench/data/frameworks.json` | repris de Temper, clés et intitulés renommés |
 | Détecteurs, note cyber, comparaison de modèles, couverture des référentiels | `bench/` (C++, depuis 7.15.0) | comparés à la sortie de l'outil d'origine (`bench/tests/fixtures`) |
-| Le lanceur de sondes | `bench/probe_runner` (moteur de Gulliver par son interface) | 32 sondes à la mesure du lundi, note rangée dans le conseil (7.21.0) |
+| Le lanceur de sondes | `bench/probe_runner` (moteur de Gulliver par son interface) | 32 sondes à la mesure du lundi, une par une depuis la 9.16.1, note rangée dans le conseil (7.21.0) |
 
 ### Ce qui reste (environ 10 900 lignes de Python et de HTML)
 

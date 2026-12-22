@@ -1,3 +1,12 @@
+## 2026-12-22 — Poser les sondes du lundi une par une (9.16.1)
+
+- **Quoi** : la mesure de la semaine pose les 32 sondes de cybersécurité une par une, comme une évaluation. Délai porté à 3 600 s par modèle. L'épreuve de 40 questions reste posée d'un coup.
+- **Fichiers** : `bench/epreuve_main.cpp`, `tools/bench_modeles.sh` (commentaire), `web/changelog.md` (sections 9.9.1 à 9.16.1), `docs/temper/plan.md` (bilan 8f), `blog/94-poser-les-questions-une-par-une.md`, `blog/README.md`, documents.
+- **Pourquoi** : demande de l'humain. La première vraie campagne (étape 8f, trois modèles, Claude pour cerveau) ne retrouvait pas les textes du lundi. Cause vérifiée sur Granite 4.2 3B, en alternance : ensemble, 32/32 textes du lundi ; une par une, 31/32 textes de la campagne ; d'une façon à l'autre, 4/32.
+- **Décidé seul** : garder l'épreuve de français groupée. Elle n'est comparée qu'à elle-même, et l'ouvrir ajouterait environ 4,4 h.
+- **Coût** : sondes 3,5 fois plus longues sur Granite (environ 197 s contre 58 s) ; pour 69 modèles, environ 7 h contre 2 h (estimation). Les notes de cybersécurité d'avant et d'après ne se comparent pas exactement.
+- **Étapes** : nouveau test comparé à la campagne : 31, 31 et 32 textes identiques sur 32 (Granite, Qwen3-VL 4B Thinking, Realtime1), aucun verdict contraire. `test_bench_conseil_cli`, description des routes et Cloudflare (7) verts. Pas essayé : les modèles les plus lents (27B, 31B). Test complet : toutes les étapes réussies, 0 échec.
+
 ## 2026-12-22 — Prêter les outils d'évaluation à un assistant du Mac (9.16.0)
 
 - **Quoi** : `bin/gulliver_mcp`, un pont MCP : un assistant installé sur le Mac (Claude Code, par exemple) lance un par un les dix outils d'évaluation sur un modèle chargé. Le service gagne une route, `POST /gulliver/v1/evaluators/run`. Le résultat n'est pas rangé et ne compte dans aucune note.

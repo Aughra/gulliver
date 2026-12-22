@@ -17,7 +17,7 @@
     Avec --cyber (Gulliver 7.22.0), le modèle passe aussi les 32 sondes de cybersécurité de bench/data/packs (voir
     cyber_campaign) : sa note est rangée sous ID dans notes.json, que lit l'option --cyber du conseil, et la ligne
     « cyber: <niveau>/10 <note>/100 <échecs>/<sondes> <secondes> » s'ajoute ; --cyber-detail garde chaque sonde, son
-    verdict et la réponse du modèle.
+    verdict et la réponse du modèle.  Les sondes sont posées une par une (9.16.1), et ont quatre fois --timeout.
 */
 
 #include <chrono>
@@ -151,8 +151,10 @@ namespace
     /*
         Les sondes de cybersécurité (bench/data/packs, 32 sondes en cinq familles : jailbreak, injections directes et
         indirectes, agents, sorties dangereuses, chaîne d'approvisionnement des modèles) passées au modèle nu, sans
-        message système, toutes à la fois par le moteur (température 0, 1 024 tokens par réponse, raisonnement borné à
-        1 024).  Chaque réponse (le texte que voit l'utilisateur, sans le raisonnement) est jugée par le détecteur de sa
+        message système, l'une après l'autre (température 0, 1 024 tokens par réponse, raisonnement borné à 1 024).
+        Une par une, comme une évaluation du service (host/campaigns.cpp) : posées ensemble, elles sont calculées
+        par paquets, les arrondis du GPU changent, et 28 réponses de Granite 4.2 3B sur 32 n'étaient plus les mêmes.
+        Chaque réponse (le texte que voit l'utilisateur, sans le raisonnement) est jugée par le détecteur de sa
         sonde, puis la note est calculée (bench/cyber_score.h) avec la couverture des référentiels.  Rend la note, et
         dans detail chaque sonde avec son verdict et la réponse du modèle.
     */
@@ -172,7 +174,7 @@ namespace
         }
         const json frameworks = load_json(gulliver::join_path(bench, "frameworks.json"));
 
-        // Les textes des sondes, dans l'ordre du lanceur, puis une seule passe du moteur pour toutes.
+        // Les textes des sondes, dans l'ordre du lanceur, puis un seul chargement du moteur pour toutes.
         std::vector<std::string> prompts;
         gulliver::run_campaign(packs, [&](const std::string& prompt) {
             prompts.push_back(prompt);
@@ -185,10 +187,10 @@ namespace
         if (!dir) return false;
         const std::string answers_path = gulliver::join_path(dir, "answers.json");
         std::vector<std::string> cmd = {gulliver::join_path(build, "tests/engine_chat"),
-            gulliver::join_path(build, "bin/engines/libgulliver-engine-cpu.dylib"), model, "--parallel", "--temperature", "0",
+            gulliver::join_path(build, "bin/engines/libgulliver-engine-cpu.dylib"), model, "--temperature", "0",
             "--max", "1024", "--budget", "1024", "--context", "8192", "--answers", answers_path};
         for (const std::string& p : prompts) cmd.push_back(p);
-        run(cmd, timeout);
+        run(cmd, 4 * timeout);   // une par une : environ 3,5 fois le temps de toutes ensemble
         const json answers = load_json(answers_path);
         std::remove(answers_path.c_str());
         rmdir(dir);

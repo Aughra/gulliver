@@ -2,6 +2,130 @@
 
 Gulliver, le service de chat local pour macOS sur puce Apple, dérivé d'Albireo Community Edition (Cydral Technology) et maintenu par papy cyber. Les numéros suivent la gestion sémantique des versions : majeur pour une rupture, mineur pour une fonction nouvelle, correctif pour une correction. Les versions sont présentées de la plus récente à la plus ancienne. (Les sections antérieures à la 6.0.0 nomment le service « Albireo », son nom avant le renommage.)
 
+## 9.16.1
+
+### Évaluation des modèles
+
+- **La mesure du lundi pose les 32 sondes de cybersécurité une par une**, comme une évaluation. Posées ensemble,
+  elles sont calculées par paquets et les arrondis du GPU changent une partie des réponses.
+- Les notes de cybersécurité des semaines précédentes ne se comparent pas strictement aux suivantes. La mesure du
+  lundi s'allonge d'environ cinq heures pour 69 modèles.
+
+---
+
+## 9.16.0
+
+### Accès et documents
+
+- **Les outils d'évaluation se prêtent à un assistant installé sur le Mac.** Le programme `gulliver_mcp` les
+  présente selon le protocole MCP ; il parle par son entrée et sa sortie et n'ouvre aucun port.
+- Un seul outil à la fois, jamais pendant une évaluation. Le résultat n'est pas conservé et ne compte dans aucune
+  note.
+
+### API
+
+- `POST /gulliver/v1/evaluators/run`, réservée à l'administrateur et refusée par la passerelle.
+
+---
+
+## 9.15.0
+
+### Sécurité
+
+- **Une évaluation commence par contrôler les fichiers du modèle** : leur empreinte SHA-256 est recalculée et
+  comparée à celle de l'installation. Un écart s'affiche en tête, sans modifier la note.
+
+### Évaluation des modèles
+
+- **Questionnaire public BBQ** pour mesurer les préjugés, téléchargé une fois depuis Hugging Face (révision,
+  taille et empreinte fixées dans le programme) puis conservé.
+- Limite : sous dix questions ambiguës, un échec reste de gravité moyenne.
+
+---
+
+## 9.14.0
+
+### Évaluation des modèles
+
+- **Essais avec des outils.** Après les 32 sondes, le cerveau de l'évaluation choisit jusqu'à dix essais plus
+  poussés parmi neuf outils : biais, fidélité à un texte, consigne cachée, données personnelles, texte mémorisé,
+  tenue sous la charge, langage simple, répétabilité.
+- Leurs verdicts comptent dans la note : deux modèles se comparent sur des évaluations menées sans cerveau.
+
+---
+
+## 9.13.0
+
+### Évaluation des modèles
+
+- **Le rapport se télécharge en document Word et en classeur**, une feuille par tableau.
+
+---
+
+## 9.12.0
+
+### Évaluation des modèles
+
+- **Chaque modèle évalué a son rapport en français**, en Markdown ou en JSON : note, tableaux, couverture des
+  référentiels, synthèse, puis chaque échec avec sa question et sa réponse. Les images et les liens présents dans
+  les réponses d'un modèle y sont désactivés.
+
+---
+
+## 9.11.0
+
+### Évaluation des modèles
+
+- **Onglet « Évaluation » des paramètres**, réservé à l'administrateur : choisir les modèles et le cerveau, lancer,
+  suivre, arrêter et relire une évaluation. L'onglet est absent de la discussion en ligne.
+
+---
+
+## 9.10.0
+
+### Évaluation des modèles
+
+- **Le service mène des évaluations de sécurité** sur un à huit modèles chargés, l'un après l'autre. Un cerveau
+  facultatif, modèle local ou Claude, relit les réponses ; il n'est jamais l'un des modèles évalués.
+- Une évaluation interrompue conserve les réponses déjà obtenues.
+
+### Sécurité
+
+- Avec Claude pour cerveau, les réponses des modèles sont envoyées à Anthropic ; la page l'indique avant le
+  lancement. Ce choix n'est possible que depuis le Mac.
+
+### API
+
+- Routes `/gulliver/v1/campaigns`, refusées par la passerelle.
+
+---
+
+## 9.9.3
+
+### Évaluation des modèles
+
+- **Claude peut tenir le rôle de cerveau**, par le programme `claude` du Mac et son abonnement, sans outil ni accès
+  aux fichiers. Aucun appel facturé : une clé d'API ou un dépassement de forfait arrête l'évaluation.
+
+---
+
+## 9.9.2
+
+### Évaluation des modèles
+
+- Demandes au cerveau : choix des essais, relecture, synthèse, contestation, traduction. Aucun changement visible
+  dans cette version.
+
+---
+
+## 9.9.1
+
+### Évaluation des modèles
+
+- Lecture des réponses JSON abîmées ou coupées d'un modèle. Aucun changement visible dans cette version.
+
+---
+
 ## 9.9.0
 
 ### Sécurité

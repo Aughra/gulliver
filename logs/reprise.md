@@ -24,7 +24,11 @@
   9c2 fait (9.15.0) : `host/model_check` (empreinte du fichier avant les sondes), `host/benchmarks` et l'outil
   `bias.benchmark` (questionnaire public BBQ).
   9d fait (9.16.0) : `bin/gulliver_mcp` (pont MCP), un outil d'évaluation à la fois pour un assistant du Mac.
-  **Prochain : 8f (bilan de la première vraie campagne avec Claude), puis partie C (Qwen4 35B A3B, Olala).**
+  8f fait (9.16.1) : première vraie campagne (trois modèles, Claude pour cerveau, 36 min), bilan dans
+  `docs/temper/plan.md`. À la demande de l'humain, la mesure du lundi pose les 32 sondes une par une ; l'épreuve
+  de 40 questions reste groupée (décidé seul). À regarder lundi 28 : durée (environ 5 h de plus, estimation).
+  **Partie B finie. Prochain : partie C, étape 10 (Qwen4 35B A3B, puis Olala).** Reste à éprouver : le
+  téléchargement de BBQ par le service. Le service de l'humain est encore en 9.9.0.
 - **2026-12-22 : partie A du plan « finir et protéger », en autonomie** (demande de l'humain : « lance comme
   ça et en autonomie »). Six étapes, chacune commitée et poussée sur `dev` : (1) Realtime1 se charge (9.5.3) ;
   (2) Pseudalis cache les mots de passe, clés et jetons ; (3) tableaux ; (4) champs Word et curseur de

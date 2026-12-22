@@ -99,5 +99,6 @@ Chaque sujet est proposé par l'humain. Le premier jet vient de l'humain, et rel
 91. [Un calculateur libre n'est pas un calculateur gratuit](91-le-calculateur-libre-nest-pas-gratuit.md)
 92. [Le secrétaire qui prend les notes](92-le-secretaire-qui-prend-les-notes.md)
 93. [La consigne et le guichet](93-la-consigne-et-le-guichet.md)
+94. [Poser les questions une par une](94-poser-les-questions-une-par-une.md)
 
 Pseudalis a eu son propre carnet, clos à son épisode 8, quand il a été fusionné dans Gulliver : [le blog de Pseudalis](pseudalis/README.md).

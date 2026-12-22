@@ -146,7 +146,7 @@ for entry in "${MODELS[@]}"; do
   printf '%s\n' "$out" | grep -q "shared K=V" && echo "kveq|$id" >> "$RAW" || true
 done
 # L'épreuve : 40 questions en français, une note sur 100 par modèle (de quelques secondes à quelques minutes chacun).
-# Puis les 32 sondes de cybersécurité (7.21.0) : la note de chaque modèle va dans $CYBER_JSON, que lit le conseil.
+# Puis les 32 sondes de cybersécurité (7.21.0), une par une depuis la 9.16.1 : la note de chaque modèle va dans $CYBER_JSON, que lit le conseil.
 CYBER_JSON=$OUTDIR/cyber-$STAMP.json
 for entry in "${MODELS[@]}"; do
   IFS='|' read -r _ name file id image <<< "$entry"
