@@ -2,6 +2,24 @@
 
 Gulliver, le service de chat local pour macOS sur puce Apple, dérivé d'Albireo Community Edition (Cydral Technology) et maintenu par papy cyber. Les numéros suivent la gestion sémantique des versions : majeur pour une rupture, mineur pour une fonction nouvelle, correctif pour une correction. Les versions sont présentées de la plus récente à la plus ancienne. (Les sections antérieures à la 6.0.0 nomment le service « Albireo », son nom avant le renommage.)
 
+## 9.9.0
+
+### Sécurité
+
+- **Le service ne lit que les adresses web permises.** Chaque lecture de page joint la liste des adresses de la
+  discussion (questions, résultats de recherche, liens des pages lues) ; toute autre adresse est refusée avant
+  l'envoi d'une requête. La règle n'était tenue que par la page.
+- Limite : la liste est fournie par le client. Elle protège d'un modèle détourné par une page piégée, pas d'un
+  client malveillant.
+- Une page de Gulliver ouverte avant la mise à jour doit être rechargée pour lire de nouveau le web.
+
+### API
+
+- `POST /gulliver/v1/web/fetch` exige le champ `addresses` (erreurs `invalid_addresses` et
+  `address_not_allowed`).
+
+---
+
 ## 9.8.1
 
 ### Corrections

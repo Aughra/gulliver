@@ -587,19 +587,20 @@ function pause(ms, signal) {
 
 /*
     La page d'une adresse pour la discussion id : celle gardée en mémoire, sinon celle que lit le service, qui rejoint
-    la mémoire.  Un service qui exécute autant de lectures qu'il en permet est redemandé une fois, après le délai
-    qu'il donne.
+    la mémoire.  addresses est la liste des adresses permises, sans laquelle le service refuse de lire.  Un service qui
+    exécute autant de lectures qu'il en permet est redemandé une fois, après le délai qu'il donne.
 */
-async function readPage(id, key, language, signal) {
+async function readPage(id, key, addresses, language, signal) {
   const kept = keptPage(id, key);
   if (kept) return kept;
+  const request = { url: key, addresses, language };
   let r;
   try {
-    r = await api.postJSON('/gulliver/v1/web/fetch', { url: key, language }, signal);
+    r = await api.postJSON('/gulliver/v1/web/fetch', request, signal);
   } catch (e) {
     if (e && e.code === 'busy' && !(signal && signal.aborted)) {
       await pause(1000 * Math.min(Math.max(Number(e.retryAfter) || 1, 1), 5), signal);
-      r = await api.postJSON('/gulliver/v1/web/fetch', { url: key, language }, signal);
+      r = await api.postJSON('/gulliver/v1/web/fetch', request, signal);
     } else {
       throw e;
     }
@@ -609,13 +610,16 @@ async function readPage(id, key, language, signal) {
   return page;
 }
 
+// Les adresses les plus récentes que le service accepte dans une demande (max_allowed_addresses, host/web_access.cpp).
+const addressesPerRequest = 20000;
+
 /*
-    Lit les pages des adresses keys, sur un niveau : crawlRequests à la fois, jusqu'à ce qu'elles soient toutes lues
-    ou que crawlMilliseconds soient écoulées, l'arrêt de la réponse y mettant fin.  Renvoie les pages lues avec leur
-    texte, dans l'ordre de keys ; une page qui a échoué, a répondu par une erreur ou ne contient pas de texte est
-    laissée de côté.
+    Lit les pages des adresses keys, prises dans addresses (les résultats d'une recherche, les liens d'une page), sur
+    un niveau : crawlRequests à la fois, jusqu'à ce qu'elles soient toutes lues ou que crawlMilliseconds soient
+    écoulées, l'arrêt de la réponse y mettant fin.  Renvoie les pages lues avec leur texte, dans l'ordre de keys ; une
+    page qui a échoué, a répondu par une erreur ou ne contient pas de texte est laissée de côté.
 */
-async function crawl(keys, context) {
+async function crawl(keys, addresses, context) {
   if (!keys.length) return [];
   const limit = api.limitedSignal(context.signal, crawlMilliseconds);
   const read = new Array(keys.length).fill(null);
@@ -624,7 +628,7 @@ async function crawl(keys, context) {
     while (next < keys.length && !limit.signal.aborted) {
       const i = next++;
       try {
-        read[i] = await readPage(context.id, keys[i], context.language, limit.signal);
+        read[i] = await readPage(context.id, keys[i], addresses, context.language, limit.signal);
       } catch (e) {
         // Une page qui ne répond pas, ou que le temps du crawl a interrompue, est laissée de côté.
       }
@@ -684,7 +688,7 @@ async function webSearch(args, context) {
   if (!results.length) lines.push('', 'No result.');
   const urls = results.map((x) => addressKey(x.url));
   // Les pages des premiers résultats, lues avec la recherche.
-  const pagesRead = await crawl(urls.filter(crawlable).slice(0, crawledPerSearch), context);
+  const pagesRead = await crawl(urls.filter(crawlable).slice(0, crawledPerSearch), urls.slice(), context);
   lines.push(...crawledLines('The beginning of the result pages, read with the search (fetch_page reads the rest ' +
     'of a page and its links):', pagesRead));
   for (const p of pagesRead) if (p.final && !urls.includes(p.final)) urls.push(p.final);
@@ -695,7 +699,8 @@ async function fetchPage(args, context) {
   const asked = typeof args.url === 'string' ? args.url : '';
   const key = addressKey(asked);
   if (!key) return { ok: false, text: resultHeader + '\nfetch_page reads the addresses of http and https only.' };
-  if (!context.allowed().has(key)) {
+  const allowed = context.allowed();
+  if (!allowed.has(key)) {
     return {
       ok: false,
       text: resultHeader + '\nThe address ' + key + ' is refused: fetch_page reads only an address that the user ' +
@@ -708,7 +713,9 @@ async function fetchPage(args, context) {
   if (!page) {
     let r;
     try {
-      r = await api.postJSON('/gulliver/v1/web/fetch', { url: key, language: context.language }, context.signal);
+      // L'adresse demandée d'abord : une très longue discussion garde ses adresses les plus récentes.
+      const addresses = [key, ...Array.from(allowed).filter((a) => a !== key).slice(1 - addressesPerRequest)];
+      r = await api.postJSON('/gulliver/v1/web/fetch', { url: key, addresses, language: context.language }, context.signal);
     } catch (e) {
       return failure(e, 'The reading of ' + key);
     }
@@ -724,7 +731,7 @@ async function fetchPage(args, context) {
   if (start === 0 && page.status < 400 && !page.linksRead) {
     page.linksRead = true;
     const targets = page.links.filter((k) => k !== key && k !== page.final && crawlable(k)).slice(0, crawledPerPage);
-    const pagesRead = await crawl(targets, context);
+    const pagesRead = await crawl(targets, page.links, context);
     const more = crawledLines('The beginning of the pages of the first links of this page, read with it ' +
       '(fetch_page reads the rest of a page and its links):', pagesRead);
     if (more.length) text += '\n' + more.join('\n');

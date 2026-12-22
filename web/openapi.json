@@ -2,7 +2,7 @@
  "openapi": "3.0.3",
  "info": {
   "title": "Interface locale d'Gulliver Community Edition",
-  "version": "9.8.1",
+  "version": "9.9.0",
   "description": "L'interface du service Gulliver, servie sur https://localhost (port 8443 sauf changement dans l'onglet « Service » de l'application web) et, une fois l'accès réseau activé, en HTTP simple sur chaque adresse du Mac, à son port réseau (8444 par défaut). Les routes sous /v1 suivent l'interface d'OpenAI, pour que ses bibliothèques clientes fonctionnent avec base_url https://localhost:8443/v1 et n'importe quelle clé d'API. Les fonctions gulliver-general, gulliver-code et gulliver-security désignent les modèles activés pour chaque fonction, gulliver-background le modèle livré avec Gulliver, que l'application web utilise pour son travail en arrière-plan, et gulliver-embedding le modèle d'embedding de la recherche dans les documents.\n\nUne version personnelle pour macOS. Les données d'un profil demandent sa session (en-tête X-Gulliver-Session, ouverte par /gulliver/v1/login puis /gulliver/v1/login/code). Les actions qui changent le service (modèles, réglages, redémarrage, mesures, journal) sont libres depuis le Mac lui-même ; depuis le port réseau, elles demandent la session de l'administrateur (401 session_required, 403 admin_required) ; par la passerelle de Cloudflare, elles sont refusées. Les autres routes (discussion, état, catalogue) sont ouvertes.\n\nLes requêtes portent des corps JSON de 64 Mo et 524 288 valeurs au plus, avec leur longueur : un corps sans longueur est refusé avec 411, un plus long avec 413, un autre type avec 415. GET, HEAD, DELETE et OPTIONS ne prennent pas de corps (400). Tant que les corps JSON lus en même temps occupent les valeurs de leur budget, une route qui en lit un répond 503 avec le code busy et un Retry-After de 2 secondes. Une réponse en cours d'écriture dont le modèle n'a plus de mémoire pour ses clés et valeurs se termine par le code d'erreur out_of_memory.\n\nAvant toute route, le serveur refuse, en texte simple, un corps de plus de 8 Mo pendant que quatre corps de cette taille sont en cours de lecture (503, avec un en-tête Retry-After).",
   "license": {
    "name": "Boost Software License 1.0",
@@ -2022,7 +2022,7 @@
      "Accès au web"
     ],
     "summary": "Lit une page du web à une adresse publique",
-    "description": "L'outil fetch_page du bouton Web. L'adresse est en http ou https, sans informations d'utilisateur ; son hôte est refusé quand il désigne cet ordinateur ou un réseau local (localhost, *.localhost, *.local, *.internal, *.home.arpa, un nom d'une seule étiquette) ou quand l'une de ses adresses n'est pas publique (plages de bouclage, privées, lien-local, partagées, de documentation, multicast et réservées, et les adresses IPv4 qu'embarque IPv6), formes décimales, hexadécimales et abrégées d'IPv4 comprises. La connexion va à l'adresse vérifiée, le nom gardant le nom de serveur de TLS et la vérification du certificat. Le service suit cinq redirections au plus, chaque adresse vérifiée à nouveau. Un texte (text/<sous-type>, XML, JSON) est lu jusqu'à 2 Mo et coupé au-delà (truncated), un fichier PDF jusqu'à 20 Mo. Une requête prend 10 s pour se connecter, 15 s pour chaque attente de données et 30 s en tout, et ne garde aucun cookie. Derrière un proxy, la vérification s'applique aux adresses que résout cet ordinateur, et le proxy résout le nom à nouveau. Le journal nomme l'hôte, le statut et la taille, jamais le chemin ni la requête.",
+    "description": "L'outil fetch_page du bouton Web. La page n'est lue que si son adresse figure dans addresses, la liste jointe des adresses permises, sous n'importe quelle écriture qui donne la même requête ; sinon rien ne part. Le service croit cette liste : elle protège d'un modèle qu'une page piégée détourne, pas d'un client qui la remplit au hasard. Une redirection d'une page permise est suivie. L'adresse est en http ou https, sans informations d'utilisateur ; son hôte est refusé quand il désigne cet ordinateur ou un réseau local (localhost, *.localhost, *.local, *.internal, *.home.arpa, un nom d'une seule étiquette) ou quand l'une de ses adresses n'est pas publique (plages de bouclage, privées, lien-local, partagées, de documentation, multicast et réservées, et les adresses IPv4 qu'embarque IPv6), formes décimales, hexadécimales et abrégées d'IPv4 comprises. La connexion va à l'adresse vérifiée, le nom gardant le nom de serveur de TLS et la vérification du certificat. Le service suit cinq redirections au plus, chaque adresse vérifiée à nouveau. Un texte (text/<sous-type>, XML, JSON) est lu jusqu'à 2 Mo et coupé au-delà (truncated), un fichier PDF jusqu'à 20 Mo. Une requête prend 10 s pour se connecter, 15 s pour chaque attente de données et 30 s en tout, et ne garde aucun cookie. Derrière un proxy, la vérification s'applique aux adresses que résout cet ordinateur, et le proxy résout le nom à nouveau. Le journal nomme l'hôte, le statut et la taille, jamais le chemin ni la requête.",
     "requestBody": {
      "required": true,
      "content": {
@@ -2045,7 +2045,7 @@
       }
      },
      "400": {
-      "description": "Une adresse invalide (code invalid_url) : un autre schéma, des informations d'utilisateur, aucun hôte, un port invalide ; ou une langue invalide (invalid_language)",
+      "description": "Une adresse invalide (code invalid_url) : un autre schéma, des informations d'utilisateur, aucun hôte, un port invalide ; une liste d'adresses absente ou invalide (invalid_addresses) ; ou une langue invalide (invalid_language)",
       "content": {
        "application/json": {
         "schema": {
@@ -2055,7 +2055,7 @@
       }
      },
      "403": {
-      "description": "Une adresse locale ou privée (code address_refused), le service hors ligne (offline), ou l'accès au web coupé (web_access_off)",
+      "description": "Une adresse absente de addresses (code address_not_allowed), une adresse locale ou privée (address_refused), le service hors ligne (offline), ou l'accès au web coupé (web_access_off)",
       "content": {
        "application/json": {
         "schema": {
@@ -9328,13 +9328,22 @@
    "WebFetchRequest": {
     "type": "object",
     "required": [
-     "url"
+     "url",
+     "addresses"
     ],
     "properties": {
      "url": {
       "type": "string",
       "description": "Une adresse http ou https d'un hôte public, sans informations d'utilisateur.",
       "example": "https://en.wikipedia.org/wiki/Gulliver"
+     },
+     "addresses": {
+      "type": "array",
+      "maxItems": 20000,
+      "items": {
+       "type": "string"
+      },
+      "description": "Les adresses qui peuvent être lues : celles des questions de l'utilisateur, des résultats de ses recherches et des liens des pages déjà lues. Une entrée qui n'est pas une adresse lisible ne permet rien."
      },
      "language": {
       "type": "string",

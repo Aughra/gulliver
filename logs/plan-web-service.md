@@ -1,5 +1,9 @@
 # Plan : la lecture des pages web au service (morceau 13, avec la règle anti-exfiltration du morceau 2)
 
+**Conception changée le 22 décembre 2026 (9.9.0)** : la règle est faite sans mémoire des adresses dans le service ni
+route `/web/links` ; chaque lecture joint sa liste. Raisons : étape 6 de `logs/plan-partie-a.md`. Reste, si on le
+veut, l'analyse du HTML en C++.
+
 Écrit le 14 décembre 2026, pendant la nuit autonome (`logs/nuit-2026-12-14.md`). Plan relu trois fois avant tout
 code, selon la méthode de CLAUDE.md. **Aucun code n'est écrit à cette étape.**
 

@@ -1344,6 +1344,40 @@ namespace gulliver
         return s.web_search == "none" ? "none" : "wikipedia";
     }
 
+    namespace
+    {
+        const size_t max_allowed_addresses = 20000;
+
+        /*
+            La règle anti-exfiltration (guide ANSSI-PA-119, R35) : a n'est lue que si elle figure dans allowed, la liste
+            des adresses que le client permet au modèle.  Les deux côtés passent par parse_address() : on compare la
+            requête qui partirait, quelle que soit la façon d'écrire l'adresse.  Une entrée illisible ne permet rien.
+        */
+        bool address_allowed(const web_address& a, const json& allowed, web_reply& refusal)
+        {
+            bool valid = allowed.is_array() && allowed.size() <= max_allowed_addresses;
+            if (valid)
+                for (const auto& x : allowed.elements()) valid = valid && x.is_string();
+            if (!valid)
+            {
+                refusal = failure(400, "invalid_addresses", "addresses must list the addresses that may be read, "
+                    + std::to_string(max_allowed_addresses) + " strings at most", "addresses");
+                return false;
+            }
+            const std::string asked = written_origin(a) + a.target;
+            for (const auto& x : allowed.elements())
+            {
+                web_address other;
+                std::string why;
+                if (parse_address(x.as_string(), other, why) && written_origin(other) + other.target == asked)
+                    return true;
+            }
+            refusal = failure(403, "address_not_allowed", "the address of " + host_part(a)
+                + " is not one of the addresses that may be read in this discussion", "url");
+            return false;
+        }
+    }
+
     json web_capability(const host_settings& s)
     {
         const bool available = s.web_access && !s.offline;
@@ -1368,7 +1402,8 @@ namespace gulliver
         else if (read_language(request, language, reply))
         {
             if (!parse_address(request["url"].as_string(), a, why)) reply = failure(400, "invalid_url", why, "url");
-            else reply = fetch(request["url"].as_string(), a, language);
+            else if (address_allowed(a, request["addresses"], reply))
+                reply = fetch(request["url"].as_string(), a, language);
         }
         if (reply.status != 200) log_warning("web: " + without_queries(reply.message));
         return reply;

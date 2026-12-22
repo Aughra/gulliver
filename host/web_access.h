@@ -14,11 +14,17 @@
     service :
 
         POST /gulliver/v1/web/search   {"query", "count", "language"}
-        POST /gulliver/v1/web/fetch    {"url", "language"}
+        POST /gulliver/v1/web/fetch    {"url", "addresses", "language"}
 
     La recherche passe par la recherche de Wikipédia, son interface REST, dans la langue de la
     requête (le réglage web_search "wikipedia", par défaut) ; web_search "none" la désactive.
     L'adresse de Wikipédia est fixe, et la règle des adresses publiques ne s'y applique pas.
+
+    Une page n'est lue que si son adresse figure dans "addresses", la liste que joint le client : les
+    adresses des questions de l'utilisateur, des résultats de ses recherches et des liens des
+    pages déjà lues.  Un modèle qu'une page piégée détourne ne peut donc pas envoyer de données à
+    une adresse qu'il invente.  Le service croit cette liste : la règle ne protège pas d'un client
+    qui y met n'importe quoi.
 
     Une page n'est lue qu'à une adresse publique.  Le nom de son hôte est refusé quand il
     désigne cet ordinateur ou un réseau local (localhost, *.localhost, *.local, *.internal,
@@ -89,6 +95,9 @@ namespace gulliver
         ensures
             - Répond à POST /gulliver/v1/web/fetch : lit la page à request["url"], une adresse
               http ou https, avec l'Accept-Language request["language"] quand il est fourni.
+            - Ne la lit que si request["addresses"], 20 000 chaînes au plus, la contient, sous
+              n'importe quelle écriture qui donne la même requête : 403 address_not_allowed
+              sinon, 400 invalid_addresses sans liste valide.
             - Le corps de la réponse est {"url", "final_url", "status", "content_type",
               "charset", "size", "truncated", "data"} : l'adresse demandée et celle qui a
               répondu après les redirections, le statut du site (4xx et 5xx compris, avec leur

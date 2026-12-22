@@ -150,7 +150,7 @@ l'est toujours, y compris un lien d'une discussion rouverte après un redémarra
 2. `web/js/web.js` : chaque lecture joint sa liste : celles de la discussion pour `fetch_page`, les résultats d'une
    recherche ou les liens de la page lue pour les pages lues avec elles.
 3. `tests/test_host.cpp` : refus avec un serveur local qui compte ses requêtes, formes équivalentes d'une adresse.
-4. `web/openapi.json`, guide ANSSI (R25, avec la limite), manuel, différences, inventaire, notes de version, journal,
+4. `web/openapi.json`, guide ANSSI (R35, avec la limite), manuel, différences, inventaire, notes de version, journal,
    reprise, version mineure. Aucune route nouvelle : rien à classer dans `cloudflare/lib/routes.js`.
 
 **Ce qui pourrait casser** : une page ouverte avant la mise à jour n'envoie pas la liste et reçoit un refus jusqu'à

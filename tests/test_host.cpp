@@ -1024,7 +1024,9 @@ int main(int argc, char** argv)
     const std::string page = "<html><body><p>Gulliver &amp; the web</p></body></html>";
     const std::string large_text = blob(3u << 20, 't');
     const size_t large_pdf = size_t(21) << 20;
+    std::atomic<int> page_requests{0};
     server.Get("/web/page.html", [&](const httplib::Request&, httplib::Response& res) {
+        ++page_requests;
         res.set_content(page, "text/html; charset=UTF-8");
     });
     server.Get("/web/large.txt", [&](const httplib::Request&, httplib::Response& res) {
@@ -2127,6 +2129,8 @@ int main(int argc, char** argv)
         auto fetch = [&](const std::string& url, const gulliver::host_settings& s, const std::string& language) {
             json request = json::object();
             request["url"] = url;
+            request["addresses"] = json::array();
+            request["addresses"].push_back(url);
             if (!language.empty()) request["language"] = language;
             return gulliver::web_fetch(request, s);
         };
@@ -2194,6 +2198,44 @@ int main(int argc, char** argv)
             && gulliver::base64_decode(b["data"].as_string()) == page && b["url"].as_string() == base_url
             + "/web/page.html" && b["final_url"].as_string() == base_url + "/web/page.html",
             "a page is read with its status, its type and its bytes (" + reply.message + ")");
+        {
+            // La règle anti-exfiltration : seules les adresses de la liste jointe sont lues, et un refus ne laisse
+            // partir aucune requête.
+            const int before = page_requests;
+            json asked = json::object();
+            asked["url"] = base_url + "/web/page.html?q=secret";
+            bool list_required = gulliver::web_fetch(asked, web).code == "invalid_addresses";
+            asked["addresses"] = base_url + "/web/page.html?q=secret";
+            list_required = list_required && gulliver::web_fetch(asked, web).code == "invalid_addresses";
+            asked["addresses"] = json::array();
+            asked["addresses"].push_back(asked["url"].as_string());
+            asked["addresses"].push_back(12);
+            const gulliver::web_reply bad = gulliver::web_fetch(asked, web);
+            list_required = list_required && bad.status == 400 && bad.code == "invalid_addresses";
+            asked["addresses"] = json::array();
+            for (int i = 0; i <= 20000; ++i) asked["addresses"].push_back(asked["url"].as_string());
+            list_required = list_required && gulliver::web_fetch(asked, web).code == "invalid_addresses";
+            check(list_required, "a page is read only with a valid list of addresses");
+            asked["addresses"] = json::array();
+            const gulliver::web_reply empty = gulliver::web_fetch(asked, web);
+            asked["addresses"].push_back("not an address");
+            asked["addresses"].push_back(base_url + "/web/page.html");
+            asked["addresses"].push_back(base_url + "/web/page.html?q=other");
+            const gulliver::web_reply absent = gulliver::web_fetch(asked, web);
+            check(empty.status == 403 && empty.code == "address_not_allowed" && absent.status == 403
+                && absent.code == "address_not_allowed" && absent.message.find("secret") == std::string::npos
+                && page_requests == before, "an address that is not in the list is refused, and no request leaves ("
+                + absent.message + ")");
+            // La même adresse, écrite autrement des deux côtés.
+            asked["url"] = base_url + "/web/page.html#part";
+            asked["addresses"] = json::array();
+            std::string shouted = base_url + "/web/page.html";
+            shouted.replace(0, 4, "HTTP");
+            asked["addresses"].push_back(shouted);
+            const gulliver::web_reply same = gulliver::web_fetch(asked, web);
+            check(same.status == 200 && page_requests == before + 1,
+                "another writing of an address of the list is read (" + same.message + ")");
+        }
         reply = fetch(base_url + "/web/large.txt", web, "");
         check(reply.status == 200 && reply.body["truncated"].as_bool() && reply.body["size"].as_int() == (2 << 20)
             && gulliver::base64_decode(reply.body["data"].as_string()) == large_text.substr(0, 2u << 20),

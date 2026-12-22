@@ -1,3 +1,10 @@
+## 2026-12-22 — Refuser une adresse web hors de la liste permise (9.9.0)
+
+- **Quoi** : `/gulliver/v1/web/fetch` exige `addresses`, la liste des adresses permises ; une adresse absente est refusée avant toute requête.
+- **Fichiers** : `host/web_access.{h,cpp}`, `web/js/web.js`, `tests/test_host.cpp`, `web/openapi.json`, guide ANSSI, manuel, différences, inventaire, feuille de route, plans, épisode 93 du blog, version.
+- **Pourquoi** : la règle ne vivait que dans la page (étape 6 de la partie A, morceaux 2 et 13).
+- **Étapes** : plan relu trois fois ; mémoire par discussion et route `/web/links` abandonnées ; tests avec un serveur local qui compte ses requêtes ; test complet ; passerelle ; lecture du web essayée dans Chrome (page, liens, recherche, refus). Banc de la page : quatre échecs dans `regress`, autant avec la page de la 9.8.1, probablement faute de session pour ses scénarios (voir `logs/reprise.md`, problèmes ouverts).
+
 ## 2026-12-22 — Lire les blocs typés de Mistral et refuser une question vide (9.8.1)
 
 - **Quoi** : le relais lit un contenu envoyé en blocs typés ; une question sans texte ni image reçoit une erreur 400 sans partir chez le fournisseur.

@@ -10,7 +10,7 @@
   sensibilité ; (5) relais : blocs typés de Mistral, question vide ; (6) lecture des pages web par le service
   (morceau 13). Puis un bilan, avant Temper (partie B, pas commencée : le cerveau, local ou `claude -p`, reste
   à confirmer). Plans et relectures : `logs/plan-partie-a.md`. Ordre complet : `docs/feuille-de-route.md`.
-  **Fait : 1, 2 (9.6.0), 3 (9.7.0), 4 (9.8.0), 5 (9.8.1). En cours : 6.**
+  **Fait : 1, 2 (9.6.0), 3 (9.7.0), 4 (9.8.0), 5 (9.8.1), 6 (9.9.0). Prochain : le bilan avec l'humain, avant Temper.**
 - **2026-12-15 : Gemma 4 26B-A4B se charge (9.5.1).** Son projecteur standardise sa sortie (`v.std_bias`,
   `v.std_scale`) ; le moteur l'applique désormais (`project_gemma` de `engine/vision_encoder.cpp`) au lieu
   de refuser tout le modèle. Demande relayée par la session TortueTech, pour la fonction general (conseil
@@ -18,9 +18,8 @@
 - **2026-12-14 : morceau 12 en partie (9.5.0) : l'avis sur les modèles calculé par le service**
   (`host/model_assess.cpp`, `assessment` de `/gulliver/v1/models`, identique à la page sur 40 824 cas).
   Morceau 12 fini (les capacités restent dans la page : rien à calculer). Morceaux 10 et 11 marqués « à
-  revoir » (raisons dans `logs/nuit-2026-12-14.md`). **Prochain : morceau 13**, plan écrit et relu dans
-  `logs/plan-web-service.md` ; deux points à voir avec l'humain avant le code : la forme des adresses identique
-  à `new URL()` (pas d'analyseur WHATWG sous macOS) et la règle qui touchera tous les clients de `/web/fetch`.
+  revoir » (raisons dans `logs/nuit-2026-12-14.md`). Morceau 13 : la règle des adresses est faite en 9.9.0
+  (`logs/plan-partie-a.md`, étape 6) ; l'analyse du HTML reste dans la page.
   Service réel en 9.5.0 depuis le 14 décembre à 21 h 41 (agent launchd réenregistré).
 - **2026-12-14 : connexion suspendue partout (9.4.0, TEMPORAIRE).** Demande de l'humain (« enlever : on le
   remettera plus tard », choix « la connexion, partout »). Interrupteur `login_suspended` dans
@@ -1711,6 +1710,10 @@ Reprise terminée (blog : épisode 48). Réglages du relais réservés au Mac se
 
 ## Problèmes ouverts
 
+- **Banc de la page, scénario `regress`** (relevé le 2026-12-22) : quatre échecs, autant avec la page de la 9.8.1 qu'avec
+  celle de la 9.9.0 : deux sur les comptes, deux sur la liste des discussions (pas toujours les mêmes). `page_session`
+  reçoit 403 `password_not_set` : l'administrateur du service d'essai n'a pas de mot de passe, et les scénarios tournent
+  sans session à eux, cause probable des échecs. À réparer dans le banc ; raison de cet état du dossier d'essai non cherchée.
 - ~~Le gain de l'étape 10 pas 1 reste à établir~~ : **clos le 2026-12-07 à 13 h 50**. Refait sur machine calme (charge 1,9), quatre tours alternés : A 1003/996/975/956 (982,5), B 1046/1035/1034/1032 (1036,75), **B gagnant aux quatre tours** — **+5,5 %**, davantage que les +3,3 % de la séance perturbée et que les 2,8 % du relevé. Écarter une mesure polluée avait **sous-estimé** le gain. Chiffre porté dans les notes pour l'auteur, le tableau des différences et la feuille de route.
 - **Banc de la page** (relevé le 2026-12-01) : `page_test.sh` sort avec le code 1 alors que tous ses scénarios passent, parce que `regress` et `images` relèvent des erreurs de console attendues (401 d'un mauvais mot de passe essayé exprès, 422 d'une extraction refusée). Déjà le cas avant la 7.38.0 (vérifié avec l'ancien `layout.js`). À corriger dans le banc : ignorer les erreurs que le scénario provoque lui-même.
 - **Sécurité, choix assumé** (2026-11-11) : sur le Mac, le service n'a ni jeton d'administration ni contrôle `Host` / `Origin` (un site piégé ouvert dans un navigateur du Mac pourrait le piloter) ; l'accès réseau (port 8444, http) est **sans mot de passe** à la demande de l'humain, et le trafic passe en clair ; **depuis la 5.0.0 (2026-11-15), le mot de passe n'existe plus du tout** (« enlève les mots de passe partout »). À remettre si l'usage change ; le risque est écrit dans les notes de version.

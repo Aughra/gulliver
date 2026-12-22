@@ -2,7 +2,7 @@
 
 *Un assistant de discussion qui tourne sur le Mac lui-même : les modèles, les documents et les conversations restent à la maison.*
 
-Version décrite : **Gulliver 9.8.1**. Ce manuel dit comment se servir de Gulliver ; la façon dont il est construit est dans le [mémo du portage](memo-portage-macos-arm64.md), et son histoire dans le [blog](../blog/README.md).
+Version décrite : **Gulliver 9.9.0**. Ce manuel dit comment se servir de Gulliver ; la façon dont il est construit est dans le [mémo du portage](memo-portage-macos-arm64.md), et son histoire dans le [blog](../blog/README.md).
 
 ---
 
@@ -114,7 +114,7 @@ Après un mauvais mot de passe, **la page n'affiche rien** et garde ce qui est t
 | Trombone | Joindre des fichiers, depuis l'appareil ou depuis les documents du Mac (partie 5) |
 | Raisonnement approfondi | Laisse le modèle réfléchir avant de répondre (pour les modèles qui savent le faire) |
 | Agent | Laisse le modèle se servir de ses outils (lire un document partie par partie, calculer…) |
-| Web | Laisse le modèle chercher sur le Web et lire des pages (si le service y a accès) ; le texte de chaque page passe d'abord par le contrôle d'entrée du Mac, qui retire le texte caché et prévient le modèle d'une consigne piégée |
+| Web | Laisse le modèle chercher sur le Web et lire des pages (si le service y a accès) ; le texte de chaque page passe d'abord par le contrôle d'entrée du Mac, qui retire le texte caché et prévient le modèle d'une consigne piégée. Il ne lit que les adresses de vos questions, de ses recherches et des liens des pages déjà lues : le service refuse les autres (après une mise à jour vers la 9.9.0, recharger la page si elle était ouverte) |
 | Bibliothèque | Cherche aussi dans vos documents du Mac et dans les documents communs (partie 6) ; allumé par défaut |
 | Cadenas | Le relais : la question part vers un modèle extérieur réglé par l'administrateur, les valeurs personnelles pseudonymisées par Pseudalis ; éteint, tout reste sur ce Mac |
 
