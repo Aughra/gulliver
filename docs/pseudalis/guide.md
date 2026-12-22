@@ -57,6 +57,14 @@ Deux apparitions du même secret reçoivent deux étiquettes, et la longueur est
 
 Limites connues : `--password X` sans signe égal, une paire « identifiant / mot de passe » dans une seule valeur et un bloc de clé découpé en un paragraphe Word par ligne ne sont pas entièrement reconnus ; un mot ordinaire juste après « mot de passe : » est parfois protégé à tort. Relire un document sensible avant de l'envoyer reste nécessaire.
 
+## Tableaux de personnes
+
+Un CSV dont les intitulés sont collés (`FirstName`, `dateofbirth`) est lu comme s'ils étaient écrits en toutes lettres (depuis Gulliver 9.7.0).
+
+Sans ligne d'intitulés, une case seule dit peu : « Rennes » pourrait être n'importe quoi. Pseudalis relit donc la ligne entière, comme on comprend un mot grâce à sa phrase. Quand au moins la moitié des lignes portent un nom et un autre trait d'une personne (sexe, date, e-mail, téléphone…), le tableau est tenu pour une liste de personnes, et ses cases restées sans réponse qui ont la forme d'un nom sont protégées. Les métiers et les mots courants restent lisibles, et un tableau de produits n'est pas concerné.
+
+Limites connues : dans une telle liste, un mot rare avec une majuscule (un service, un produit) peut être pris pour un lieu ; un tableau sans intitulé qui ne contient que des noms et des villes, sans autre trait, peut en laisser en clair. Nommer les colonnes, ou les imposer, reste le plus sûr.
+
 ## Le lecteur
 
 Le service surveille un dossier de ses données, `drive` : un fichier déposé y est protégé sur place, et un fichier refusé part dans `refused`. Sous Windows, ce dossier apparaît sous une lettre de lecteur ; sur le Mac, c'est un dossier ordinaire, que l'on ouvre dans le Finder. `GET /v1/drive` dit où il en est (`scans`, `idle`).

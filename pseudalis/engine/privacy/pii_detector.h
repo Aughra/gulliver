@@ -7841,11 +7841,41 @@ namespace psd
             }
         }
 
+        /* Le type d'un intitulé d'un seul tenant, comme les exports en écrivent : « FirstName » se lit
+           « first name », et « firstname » se compare aux intitulés de plusieurs mots écrits sans espace,
+           de sept lettres au moins (« nea » n'est pas « né à »). */
+        static pii_type glued_label(const std::string& raw)
+        {
+            using namespace privacy_impl;
+            if (raw.size() < 5 || raw.size() > 48) return pii_type::none;
+            const std::string spaced = secret_label_words(raw);
+            const pii_type type = lookup_label(normalize_label(spaced));
+            if (type != pii_type::none) return type;
+            static const std::map<std::string, pii_type> glued = [] {
+                std::map<std::string, pii_type> m;
+                for (const auto& label : field_labels())
+                {
+                    std::string key;
+                    for (char c : label.first)
+                        if (c != ' ' && c != '\'' && c != ',' && c != '-') key.push_back(c);
+                    if (key.size() >= 7 && key.size() < label.first.size() && !common_words().count(key))
+                        m.emplace(key, label.second);
+                }
+                return m;
+            }();
+            std::string key;
+            for (char c : spaced)
+                if (c != ' ') key.push_back(c);
+            const auto it = glued.find(key);
+            return it == glued.end() ? pii_type::none : it->second;
+        }
+
         /* Le type d'un intitulé, secrets compris.  Le lecteur appris garde lookup_label() seul : ses
            indices sont ceux de son entraînement. */
         static pii_type field_label(const std::string& raw)
         {
-            const pii_type type = privacy_impl::lookup_label(privacy_impl::normalize_label(raw));
+            pii_type type = privacy_impl::lookup_label(privacy_impl::normalize_label(raw));
+            if (type == pii_type::none) type = glued_label(raw);
             if (type != pii_type::none) return type;
             return raw.size() <= 48 && privacy_impl::secret_column_label(raw) ? pii_type::secret : pii_type::none;
         }

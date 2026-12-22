@@ -19,6 +19,7 @@ Chaque entrée donne l'endroit exact dans l'original, ce qui se passe, comment l
 | 21 | Remarque, sécurité | `pseudalis/common/platform.cpp:622, 636, 700` | Hors de Windows, les contrôles de dossiers répondent toujours « oui » ; Pseudalis s'en sert avant de faire confiance au dossier de Gulliver. Voir les notes générales, entrée 21. | Propre à Linux (et au Mac) |
 | P2 | Remarque | `pseudalis/host/gulliver_client.h:24` | Le commentaire disait les contrôles d'appartenance « sans vérification » sur macOS, alors que le fork les a rendus réels (entrée 21) ; corrigé. | Propre au fork |
 | P3 | Remarque, sécurité | `dlib/privacy` (`pii_types.h`, `pii_detector.h`) | Les mots de passe, codes PIN, clés d'API et jetons sortent en clair d'un document protégé (corrigé dans le fork). | Aussi sous Windows (déduit du code) |
+| P4 | Remarque, sécurité | `dlib/privacy` (`pii_detector.h`, `document_anonymizer.h`) | Dans un CSV aux intitulés collés (`FirstName`) ou sans intitulé, des noms et des villes sortent en clair (corrigé dans le fork). | Aussi sous Windows (déduit du code) |
 
 Ce que le fork change dans Pseudalis par choix (plus de jeton d'administration, français par défaut, application réorganisée) n'est pas un défaut de l'original : c'est dans les [notes de version](../../pseudalis/web/changelog.md) et le [tableau des différences](differences-mac-windows.md).
 
@@ -83,4 +84,29 @@ Ce que le fork change dans Pseudalis par choix (plus de jeton d'administration, 
   L'étiquette est tirée au hasard à chaque apparition et la longueur arrondie à 16 octets, pour ne révéler ni la réutilisation ni la taille d'un mot de passe.
 - **Vérifié** : 22 formes masquées puis restaurées à l'identique, 13 phrases ordinaires laissées lisibles (`test_pseudalis_engine.cpp`), sur Mac. Non testé sous Windows.
 - **Limites** : `--password X` sans signe égal et une paire « identifiant / mot de passe » dans une seule valeur ne sont pas reconnues.
+- **Mac ou Windows** : aussi sous Windows (code commun ; déduit du code, non vérifié).
+
+### P4. Les tableaux aux intitulés collés ou sans intitulé sont mal protégés
+
+- **Où** : `dlib/dlib/privacy/pii_detector.h`, ligne 273, `lookup_label()` ; `dlib/dlib/privacy/document_anonymizer.h`, ligne 831, `delimited()`.
+- **Ce qui se passe** : `normalize_label()` sépare « first_name » mais pas « FirstName » ni « firstname », et l'intitulé reste inconnu. Quand trop peu d'intitulés sont reconnus, ou qu'il n'y en a pas, chaque case est lue seule, sans contexte : un nom ou une ville isolés peuvent rester lisibles à côté d'un numéro de téléphone masqué.
+- **Comment le reproduire** : protéger un fichier `.csv` inventé de quelques lignes comme `Martin;Chloé;F;Rennes;chloe.martin@example.fr`, sans ligne d'intitulés ; puis le même avec `LastName;FirstName;Gender;City;Email`.
+- **Corrigé dans le fork** (Gulliver 9.7.0), en deux endroits.
+
+  Avant, l'intitulé se lisait ainsi :
+
+  ```cpp
+  lookup_label(normalize_label(raw))
+  ```
+
+  Après, avec `glued_label()`, qui sépare les mots collés puis compare aux intitulés connus écrits sans espace (sept lettres au moins) :
+
+  ```cpp
+  pii_type type = privacy_impl::lookup_label(privacy_impl::normalize_label(raw));
+  if (type == pii_type::none) type = glued_label(raw);
+  ```
+
+  Avant, rien n'était prévu quand `header` était faux. Après, dans `delimited()`, `read_rows()` relit la ligne entière d'un seul tenant, puis `complete_people()` protège les cases en forme de nom encore lisibles, si la moitié des lignes au moins portent un nom et un autre trait personnel (sexe, date, e-mail, téléphone…).
+- **Vérifié** : tableaux inventés masqués puis restaurés à l'identique, métiers, produits et livraisons laissés lisibles (`test_pseudalis_engine.cpp`), sur Mac ; corpus de 28 fichiers sans aucune différence. Non testé sous Windows.
+- **Limites** : dans une liste de personnes, un mot rare avec une majuscule peut être pris pour un lieu ; une liste sans autre trait que des noms et des villes peut en laisser en clair.
 - **Mac ou Windows** : aussi sous Windows (code commun ; déduit du code, non vérifié).

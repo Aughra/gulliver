@@ -48,6 +48,12 @@ qu'avant ; empreintes du corpus inchangées, ou chaque écart expliqué.
 **Ce qui pourrait casser** : un tableau de produits lu comme une liste de personnes ; un intitulé ordinaire pris
 pour un champ ; le temps de lecture des gros CSV.
 
+### Ce que la mesure a changé
+
+La relecture par ligne trouvait les noms, pas les villes, et prenait « Comptable » pour un lieu : elle ne garde plus
+que les noms et les attributs. Le point 3 est remplacé par `complete_people()` : le seuil par colonne n'apportait
+rien à un petit tableau, alors qu'une ligne « nom et autre trait » dit bien qu'on lit une liste de personnes.
+
 ### Les trois relectures
 
 - **Passe 1, retirer** : pas de liste de prénoms ni de villes ajoutée ; pas de rapprochement avec l'adresse

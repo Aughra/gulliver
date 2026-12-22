@@ -1079,6 +1079,49 @@ namespace psd
             return words <= 4 && !(words == 1 && common_words().count(fold_key(value)));
         }
 
+        /* Sans en-tête, une ligne se relit d'un seul tenant quand une case de la forme d'un nom est restée sans
+           réponse : « Marchetti;Awa;F;Rennes » dit ce qu'aucune de ses cases ne dit seule. Seule compte une
+           valeur qui remplit sa case. */
+        void read_rows(const std::vector<cell>& cells, const std::vector<bool>& read,
+                       std::vector<std::vector<pii_entity>>& found) const
+        {
+            for (std::size_t first = 0, last = 0; first < cells.size(); first = last)
+            {
+                std::string line;
+                std::vector<std::pair<std::size_t, std::size_t>> at;
+                bool open = false;
+                for (last = first; last < cells.size() && cells[last].row == cells[first].row; ++last)
+                {
+                    const std::string& v = cells[last].value;
+                    const std::pair<std::size_t, std::size_t> r = value_bounds(v);
+                    if (last > first) line += ';';
+                    at.push_back(std::make_pair(line.size(), line.size() + r.second - r.first));
+                    line.append(v, r.first, r.second - r.first);
+                    open = open || (read[last] && found[last].empty() && r.first < r.second &&
+                                    name_form(v.substr(r.first, r.second - r.first)));
+                }
+                if (!open || last - first < 2 || line.size() > 4096) continue;
+                for (const pii_entity& e : without_known(line, detector_.detect(line)))
+                {
+                    for (std::size_t k = first; k < last; ++k)
+                    {
+                        const std::pair<std::size_t, std::size_t>& c = at[k - first];
+                        if (e.begin != c.first || e.end != c.second || !read[k] || !found[k].empty()) continue;
+                        const std::pair<std::size_t, std::size_t> r = value_bounds(cells[k].value);
+                        const bool name = e.type == pii_type::person;
+                        const bool attribute = e.type == pii_type::gender || e.type == pii_type::nationality ||
+                                               e.type == pii_type::title;
+                        if (!attribute && !(name && name_form(cells[k].value.substr(r.first, r.second - r.first))))
+                            continue;
+                        pii_entity own = e;
+                        own.begin = r.first;
+                        own.end = r.second;
+                        found[k].push_back(own);
+                    }
+                }
+            }
+        }
+
         /* Without a header, a column whose cells mostly hold a name or a town found whole, three
            at least, is a column of names or of towns: its other cells of the form of a name take
            that type ("Galli" among the family names the rows taught, "Verona" among the towns). */
@@ -1116,6 +1159,67 @@ namespace psd
                 e.end = r.second;
                 e.type = type;
                 e.confidence = 0.8;
+                found[k].push_back(e);
+            }
+        }
+
+        /* Sans en-tête, un tableau dont la moitié des lignes au moins portent un nom et un autre trait d'une
+           personne (sexe, adresse e-mail, téléphone, date…) est une liste de personnes : une case de la forme
+           d'un nom restée sans réponse y est un nom, si sa colonne en compte un, un lieu sinon. Les métiers et
+           les mots courants restent lisibles. Un tableau de produits n'a pas ces traits. */
+        static void complete_people(const std::vector<cell>& cells, const std::vector<bool>& read,
+                                    std::vector<std::vector<pii_entity>>& found)
+        {
+            using namespace privacy_impl;
+            static const std::unordered_set<std::string> towns = make_word_set(
+                "paris lyon marseille rennes nantes bordeaux lille toulouse nice brest");
+            static const std::unordered_set<std::string> jobs = make_word_set(
+                "comptable infirmier infirmiere secretaire assistant assistante vendeur vendeuse medecin employe "
+                "employee cadre ouvrier ouvriere stagiaire apprenti apprentie agent gestionnaire commercial "
+                "commerciale juriste avocat avocate professeur enseignant enseignante chauffeur caissier caissiere "
+                "cuisinier cuisiniere serveur serveuse aide-soignant aide-soignante pharmacien pharmacienne "
+                "etudiant etudiante retraite retraitee celibataire marie mariee divorce divorcee veuf veuve pacse pacsee");
+            std::size_t rows = 0, people = 0;
+            std::set<std::size_t> named;
+            for (std::size_t first = 0, last = 0; first < cells.size(); first = last)
+            {
+                bool name = false, trait = false;
+                for (last = first; last < cells.size() && cells[last].row == cells[first].row; ++last)
+                {
+                    const std::pair<std::size_t, std::size_t> r = value_bounds(cells[last].value);
+                    for (const pii_entity& e : found[last])
+                    {
+                        if (e.begin > r.first || e.end < r.second) continue;
+                        if (e.type == pii_type::person) { name = true; named.insert(cells[last].col); }
+                        trait = trait || e.type == pii_type::gender || e.type == pii_type::title ||
+                                e.type == pii_type::nationality || e.type == pii_type::email ||
+                                e.type == pii_type::phone || e.type == pii_type::nir || e.type == pii_type::date;
+                    }
+                }
+                ++rows;
+                if (name && trait) ++people;
+            }
+            if (people == 0 || 2 * people < rows) return;
+            for (std::size_t k = 0; k < cells.size(); ++k)
+            {
+                const std::pair<std::size_t, std::size_t> r = value_bounds(cells[k].value);
+                if (!read[k] || r.first >= r.second || !found[k].empty()) continue;
+                const std::string v = cells[k].value.substr(r.first, r.second - r.first);
+                // Les dix grandes villes que common_words() laisse en clair ailleurs sont ici des lieux.
+                const bool town = towns.count(fold_key(v)) != 0;
+                if (!town)
+                {
+                    if (!name_form(v)) continue;
+                    const std::string head = fold_key(v.substr(0, v.find(' ')));
+                    if (jobs.count(head) || role_words().count(head) || business_words().count(head) ||
+                        common_words().count(head))
+                        continue;
+                }
+                pii_entity e;
+                e.begin = r.first;
+                e.end = r.second;
+                e.type = !town && named.count(cells[k].col) ? pii_type::person : pii_type::location;
+                e.confidence = 0.7;
                 found[k].push_back(e);
             }
         }
@@ -1420,7 +1524,12 @@ namespace psd
                     found[k] = to_write(c.value, detector_.detect(c.value, context_of(k)));
                     read[k] = true;
                 }
-                if (!header) complete_columns(cells, read, found);
+                if (!header)
+                {
+                    read_rows(cells, read, found);
+                    complete_columns(cells, read, found);
+                    complete_people(cells, read, found);
+                }
                 for (std::size_t k = 0; k < cells.size(); ++k)
                 {
                     if (!read[k]) continue;

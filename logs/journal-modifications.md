@@ -1,3 +1,10 @@
+## 2026-12-22 — Protéger les tableaux de personnes sans intitulé clair (9.7.0)
+
+- **Quoi** : intitulés collés reconnus (`FirstName`) ; sans en-tête, ligne relue d'un seul tenant, puis liste de personnes complétée (noms, villes).
+- **Fichiers** : `pseudalis/engine/privacy/pii_detector.h`, `document_anonymizer.h`, `test_pseudalis_engine.cpp`, documents, version.
+- **Pourquoi** : des noms et des villes sortaient en clair de ces tableaux (étape 3 de la partie A).
+- **Étapes** : plan relu trois fois ; moteurs des étapes 2 et 3 comparés sur le corpus (28 fichiers, 182 demandes, 0 différence) ; empreintes de dlib identiques ; tests.
+
 ## 2026-12-22 — Protéger les mots de passe, clés et jetons dans Pseudalis (9.6.0)
 
 - **Quoi** : type `SECRET`, reconnu par l'intitulé, la forme, l'adresse web ou la colonne ; étiquette différente à chaque apparition.

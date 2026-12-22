@@ -2,6 +2,19 @@
 
 Gulliver, le service de chat local pour macOS sur puce Apple, dérivé d'Albireo Community Edition (Cydral Technology) et maintenu par papy cyber. Les numéros suivent la gestion sémantique des versions : majeur pour une rupture, mineur pour une fonction nouvelle, correctif pour une correction. Les versions sont présentées de la plus récente à la plus ancienne. (Les sections antérieures à la 6.0.0 nomment le service « Albireo », son nom avant le renommage.)
 
+## 9.7.0
+
+### Sécurité
+
+- **Pseudalis protège mieux les tableaux de personnes.** Les intitulés collés (`FirstName`, `dateofbirth`) sont
+  reconnus. Sans ligne d'intitulés, chaque ligne est relue d'un seul tenant, et les noms et villes restés en
+  clair d'une liste de personnes sont protégés.
+- Les métiers et les mots courants restent lisibles ; les tableaux de produits ou de livraisons ne changent pas.
+- Limites : un mot rare avec une majuscule peut être pris pour un lieu dans une liste de personnes ; une liste
+  sans intitulé qui n'a que des noms et des villes peut en laisser en clair.
+
+---
+
 ## 9.6.0
 
 ### Sécurité

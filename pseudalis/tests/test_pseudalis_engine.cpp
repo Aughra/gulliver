@@ -959,6 +959,47 @@ int main()
         CHECK(process(e, "restore", "comptes.csv", out, res, back) && back == accounts);
     }
 
+    // Les tableaux de personnes : intitulés collés, puis aucun intitulé ; un tableau de produits n'y perd rien de plus.
+    {
+        json res;
+        std::string out, back;
+        auto masked = [&](const std::string& name, const std::string& text, const std::vector<std::string>& hidden,
+                          const std::vector<std::string>& kept)
+        {
+            CHECK(process(e, "anonymize", name, text, res, out));
+            for (const std::string& v : hidden)
+            {
+                if (out.find(v) != std::string::npos) std::cerr << "en clair : " << v << "\n" << out << std::endl;
+                CHECK(out.find(v) == std::string::npos);
+            }
+            for (const std::string& v : kept)
+            {
+                if (out.find(v) == std::string::npos) std::cerr << "masqué à tort : " << v << "\n" << out << std::endl;
+                CHECK(out.find(v) != std::string::npos);
+            }
+            CHECK(process(e, "restore", name, out, res, back) && back == text);
+        };
+        for (const std::string head : { "FirstName,LastName,DateOfBirth,City", "firstname,lastname,dateofbirth,city" })
+            for (const std::string name : { "personnes.csv", "personnes.txt" })
+                masked(name, head + "\nAwa,Marchetti,12/03/1984,Rennes\nRose,Nguyen,07/08/1990,Paris\n",
+                       { "Awa", "Marchetti", "Rennes", "Rose", "Nguyen", "Paris", "1984" }, { head });
+        masked("sans.csv", "Marchetti;Awa;F;Rennes;Comptable;Chef de projet\nLe Goff;Yann;H;Brest;Directrice;Achats\n"
+                           "Diallo;Fatou;F;Nantes;Infirmier;Vente\n",
+               { "Marchetti", "Awa", "Rennes", "Le Goff", "Yann", "Brest", "Diallo", "Fatou", "Nantes" },
+               { "Comptable", "Chef de projet", "Directrice", "Achats", "Infirmier", "Vente" });
+        masked("une.csv", "Marchetti;Awa;F;Rennes\n", { "Marchetti", "Awa", "Rennes" }, {});
+        // Des produits datés et livrés dans des villes : pas une liste de personnes, même si un mot y ressemble.
+        const std::string stock = "Vis inox;Quincaillerie;120;Lyon\nClé plate;Outillage;14;Lille\nMarteau;Outillage;8;Nantes\n";
+        masked("stock.csv", stock, {}, { "Vis inox", "Clé plate", "Outillage", "Lyon", "Lille", "Nantes" });
+        CHECK(process(e, "anonymize", "stock.csv", stock, res, out));
+        std::size_t tags = 0;
+        for (std::size_t p = out.find("[["); p != std::string::npos; p = out.find("[[", p + 2)) ++tags;
+        CHECK(tags == 2);
+        masked("livraisons.csv", "Vis inox;Quincaillerie;12/03/2024;Lyon\nTable Olive;Mobilier;14/03/2024;Lille\n"
+                                 "Chaise Rose;Mobilier;15/03/2024;Nantes\nMarteau;Outillage;16/03/2024;Paris\n",
+               {}, { "Vis inox", "Table Olive", "Mobilier", "Outillage", "Lyon", "Lille", "Nantes", "Paris" });
+    }
+
     psd_buffer fp = { nullptr, 0 };
     CHECK(psd_key_fingerprint(e, &fp) == 1 && fp.size > 0);
     psd_free(&fp);
