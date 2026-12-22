@@ -25,6 +25,7 @@
 #include "../base/error.h"
 #include "pii_types.h"
 #include "pii_lexicons.h"
+#include "pii_secrets.h"
 #include "date_formats.h"
 #include "unicode_text.h"
 #include "id_checks.h"
@@ -120,6 +121,7 @@ namespace psd
                 case pii_type::title: return 58;
                 case pii_type::gender: return 72;
                 case pii_type::nationality: return 72;
+                case pii_type::secret: return 120;
                 case pii_type::none: break;
             }
             return 0;
@@ -138,11 +140,6 @@ namespace psd
         inline bool has_vowel(const std::string& key)
         {
             return key.find_first_of("aeiouy") != std::string::npos;
-        }
-
-        inline std::string cp_substr(const utf8_text& t, const std::string& text, std::size_t b, std::size_t e)
-        {
-            return text.substr(t.offsets[b], t.offsets[e] - t.offsets[b]);
         }
 
         inline std::vector<word_token> tokenize_words(const utf8_text& t, const std::string& text)
@@ -574,7 +571,7 @@ namespace psd
 
         pii_type label_type(const std::string& text) const
         {
-            return privacy_impl::lookup_label(privacy_impl::normalize_label(text));
+            return field_label(text);
         }
 
         std::size_t learned_name_count() const { return doc_names_full_.size(); }
@@ -754,6 +751,7 @@ namespace psd
             // Web addresses that are not personal data are protected too: a date in their path stays.
             scan_urls(text, t, c, masked);
             scan_hosts(text, t, c);
+            scan_secrets(text, t, c, masked);
             std::sort(masked.begin(), masked.end());
             scan_ip(t, c);
             scan_mac(t, c);
@@ -7570,6 +7568,13 @@ namespace psd
         {
             using namespace privacy_impl;
             while (b < e && is_space(t.cps[b])) ++b;
+            // La case d'une colonne de secrets l'est tout entière, ponctuation comprise.
+            if (type == pii_type::secret)
+            {
+                while (e > b && is_space(t.cps[e - 1])) --e;
+                if (b < e && !secret_non_value(cp_substr(t, text, b, e))) add_secret(out, b, e);
+                return;
+            }
             // The period of an abbreviation belongs to it: "Title: Mrs.", "Employer: Acme Inc.".
             auto abbreviation_period = [&](std::size_t p) {
                 if (type == pii_type::title) return true;
@@ -7836,6 +7841,58 @@ namespace psd
             }
         }
 
+        /* Le type d'un intitulé, secrets compris.  Le lecteur appris garde lookup_label() seul : ses
+           indices sont ceux de son entraînement. */
+        static pii_type field_label(const std::string& raw)
+        {
+            const pii_type type = privacy_impl::lookup_label(privacy_impl::normalize_label(raw));
+            if (type != pii_type::none) return type;
+            return raw.size() <= 48 && privacy_impl::secret_column_label(raw) ? pii_type::secret : pii_type::none;
+        }
+
+        /* Les mots de passe, codes, clés et jetons.  Une adresse web masquée en entier emporte le secret
+           qu'elle contient ; dans une adresse qui reste lisible, la protection s'ouvre autour de lui. */
+        void scan_secrets(const std::string& text, const utf8_text& t, std::vector<candidate>& out,
+                          std::vector<std::pair<std::size_t, std::size_t>>& masked) const
+        {
+            if (!enabled(pii_type::secret)) return;
+            const std::vector<std::pair<std::size_t, std::size_t>> tags = mask_tags(t);
+            const std::size_t before = out.size();
+            for (const auto& s : privacy_impl::secret_scanner(text, t).run())
+            {
+                const auto over = [&](const std::pair<std::size_t, std::size_t>& m) {
+                    return m.first < s.second && s.first < m.second;
+                };
+                if (std::any_of(tags.begin(), tags.end(), over)) continue;
+                bool inside = false;
+                for (std::size_t k = 0; k < before && !inside; ++k)
+                    inside = out[k].type == pii_type::url && out[k].b <= s.first && s.second <= out[k].e &&
+                             out[k].e - out[k].b > s.second - s.first;
+                if (inside) continue;
+                std::vector<std::pair<std::size_t, std::size_t>> cut;
+                for (const auto& m : masked)
+                {
+                    if (!over(m)) { cut.push_back(m); continue; }
+                    if (m.first < s.first) cut.push_back(std::make_pair(m.first, s.first));
+                    if (s.second < m.second) cut.push_back(std::make_pair(s.second, m.second));
+                }
+                masked.swap(cut);
+                add_secret(out, s.first, s.second);
+            }
+        }
+
+        // Une étiquette trop longue ne serait plus reconnue par la page : un long secret en prend plusieurs.
+        void add_secret(std::vector<candidate>& out, std::size_t b, std::size_t e) const
+        {
+            static const std::size_t longest = 1000;
+            for (; b < e; b += longest)
+            {
+                const std::size_t before = out.size();
+                add(out, b, std::min(b + longest, e), pii_type::secret, 0.95, 0, true);
+                if (out.size() > before) out.back().kept = true;
+            }
+        }
+
         void scan_labels(const std::string& text, const utf8_text& t, const std::vector<word_token>& words,
                          const detection_context& context, std::vector<candidate>& out) const
         {
@@ -7907,6 +7964,8 @@ namespace psd
                             if (words[first].b < value_floor || !same_line(t, words[first].b, c)) continue;
                             const std::string norm = normalize_label(cp_substr(t, text, words[first].b, c));
                             pii_type type = lookup_label(norm);
+                            // Un secret borne la valeur d'avant ; la sienne est lue par scan_secrets().
+                            if (type == pii_type::none && secret_column_label(norm)) type = pii_type::secret;
                             if (type == pii_type::none) continue;
                             if (birth_labels.count(norm)) birth_line = true;
                             if (norm == "a" && previous_birth_line) type = pii_type::location;
@@ -7924,6 +7983,7 @@ namespace psd
                     for (std::size_t k = 0; k < labels.size(); ++k)
                     {
                         const std::size_t value_end = k + 1 < labels.size() ? labels[k + 1].start : seg_end;
+                        if (labels[k].type == pii_type::secret) continue;
                         type_value(text, t, labels[k].colon + 1, value_end, labels[k].type, out);
                     }
                     if (!labels.empty())
@@ -7933,7 +7993,7 @@ namespace psd
                         for (std::size_t c = lab.colon + 1; c < seg_end && empty; ++c)
                             if (!is_space(t.cps[c])) empty = false;
                         if (empty && (seg_end < line_end || (seg == line_start && lab.start == seg_first)))
-                            pending = lab.type;
+                            pending = lab.type == pii_type::secret ? pii_type::none : lab.type;
                     }
                     seg = seg_end + 1;
                 }
@@ -8021,7 +8081,7 @@ namespace psd
                         {
                             if (c.second - c.first > 40) short_cells = false;
                             const pii_type type = c.first < c.second ?
-                                lookup_label(normalize_label(cp_substr(t, text, c.first, c.second))) : pii_type::none;
+                                field_label(cp_substr(t, text, c.first, c.second)) : pii_type::none;
                             if (type != pii_type::none) ++labels;
                             types.push_back(type);
                         }

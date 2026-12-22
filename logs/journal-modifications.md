@@ -1,3 +1,10 @@
+## 2026-12-22 — Protéger les mots de passe, clés et jetons dans Pseudalis (9.6.0)
+
+- **Quoi** : type `SECRET`, reconnu par l'intitulé, la forme, l'adresse web ou la colonne ; étiquette différente à chaque apparition.
+- **Fichiers** : `pseudalis/engine/privacy/pii_secrets.h` (neuf), `pii_detector.h`, `pii_types.h`, `pseudonymizer.h`, `document_anonymizer.h`, `unicode_text.h`, `pseudalis/common/imposed_columns.h`, page et `openapi.json` de Pseudalis, `test_pseudalis_engine.cpp`, documents, version.
+- **Pourquoi** : ces valeurs sortaient en clair d'un document protégé et du relais (étape 2 de la partie A).
+- **Étapes** : plan relu trois fois (`logs/plan-partie-a.md`), 22 cas masqués et 13 textes lisibles dans les tests, test complet.
+
 ## 2026-12-22 — Charger un modèle dont le projecteur n'a pas d'images (9.5.3)
 
 - **Quoi** : un projecteur sans encodeur d'images (audio seul, Realtime1-Mini-Thinker) est mis de côté au lieu de faire refuser le modèle ; tableau et ordre de la feuille de route remis à jour, droits de Temper confirmés.

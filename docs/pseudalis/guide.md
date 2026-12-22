@@ -49,6 +49,14 @@ Le menu donne aussi l'état du service, le débit du moteur en direct (documents
 
 Depuis la 2.0.0, il n'y a plus de jeton d'administration : toutes les sections s'affichent, et toutes les routes répondent sur le Mac sans en-tête particulier.
 
+## Mots de passe, clés et jetons
+
+Depuis Gulliver 9.6.0, Pseudalis protège aussi les secrets (type `SECRET`), comme on noircit un code de carte avant de photocopier un dossier. Il les trouve de quatre façons : l'intitulé qui les précède (« Mot de passe : », « Code PIN : », `api_key =`, `Authorization: Bearer`), leur forme (clés de services connus, jetons JWT, blocs `-----BEGIN … PRIVATE KEY-----`), leur place dans une adresse web (`?token=…`, `nom:secret@hôte`), et l'intitulé de leur colonne dans un tableau ou un CSV. On peut aussi imposer le type à une colonne.
+
+Deux apparitions du même secret reçoivent deux étiquettes, et la longueur est arrondie : le document protégé ne dit pas qu'un mot de passe est réutilisé. Un secret de plus de 1 000 caractères prend plusieurs étiquettes.
+
+Limites connues : `--password X` sans signe égal, une paire « identifiant / mot de passe » dans une seule valeur et un bloc de clé découpé en un paragraphe Word par ligne ne sont pas entièrement reconnus ; un mot ordinaire juste après « mot de passe : » est parfois protégé à tort. Relire un document sensible avant de l'envoyer reste nécessaire.
+
 ## Le lecteur
 
 Le service surveille un dossier de ses données, `drive` : un fichier déposé y est protégé sur place, et un fichier refusé part dans `refused`. Sous Windows, ce dossier apparaît sous une lettre de lecteur ; sur le Mac, c'est un dossier ordinaire, que l'on ouvre dans le Finder. `GET /v1/drive` dit où il en est (`scans`, `idle`).

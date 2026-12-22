@@ -229,6 +229,7 @@ window.PSEUDALIS_TEXTS = {
     tag_TITLE: 'Civilité (TITLE)',
     tag_GENDER: 'Sexe (GENDER)',
     tag_NATIONALITY: 'Nationalité (NATIONALITY)',
+    tag_SECRET: 'Mot de passe, clé ou jeton (SECRET)',
     err_columns_invalid: 'Colonne {n} : un nom est un texte d’une ligne, de 1 à {length} caractères, avec une lettre ' +
       'ou un chiffre.',
     err_columns_too_many: '{max} colonnes au plus peuvent être imposées.',

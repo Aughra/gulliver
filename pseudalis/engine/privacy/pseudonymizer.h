@@ -671,6 +671,7 @@ namespace psd
                 case pii_type::title:
                 case pii_type::gender:
                 case pii_type::nationality:
+                case pii_type::secret:
                 case pii_type::none: break;
             }
             if (!ok)
@@ -965,7 +966,9 @@ namespace psd
 
         static bool attribute_type(pii_type type)
         {
-            return type == pii_type::title || type == pii_type::gender || type == pii_type::nationality;
+            // Un secret aussi : deux fois le même mot de passe ne doit pas se voir.
+            return type == pii_type::title || type == pii_type::gender || type == pii_type::nationality ||
+                   type == pii_type::secret;
         }
 
         static std::string attribute_tweak(pii_type type, const std::string& nonce)
@@ -1884,6 +1887,7 @@ namespace psd
                 case pii_type::title:
                 case pii_type::gender:
                 case pii_type::nationality:
+                case pii_type::secret:
                 case pii_type::none: break;
             }
             for (const std::string& c : candidates)

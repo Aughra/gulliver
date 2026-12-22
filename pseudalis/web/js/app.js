@@ -454,7 +454,7 @@
   const textLegend = document.getElementById('text-legend');
   // Les étiquettes du pseudonymiseur : [[KEYWORD:body#CCC]].
   const tagPattern = new RegExp('\\[\\[(PERSON|ORG|LOCATION|ADDRESS|EMAIL|PHONE|IBAN|CARD|NIR|SIRET|ID|IPV4|IPV6|' +
-    'MAC|URL|DATE|PLATE|GEO|TITLE|GENDER|NATIONALITY):[^\\[\\]]{1,4096}?#[0-9A-Z]{3}\\]\\]', 'g');
+    'MAC|URL|DATE|PLATE|GEO|TITLE|GENDER|NATIONALITY|SECRET):[^\\[\\]]{1,4096}?#[0-9A-Z]{3}\\]\\]', 'g');
   // Les valeurs tout juste restaurées, en unités UTF-16 du texte, jusqu'à ce que le texte change.
   let restoredMarks = null;
   /* Les substituts des textes protégés sans étiquettes dans cette page, qui seule rend leurs valeurs : ils

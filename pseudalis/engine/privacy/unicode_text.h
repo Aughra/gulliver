@@ -152,6 +152,11 @@ namespace psd
 
     // ------------------------------------------------------------------------------------
 
+        inline std::string cp_substr(const utf8_text& t, const std::string& text, std::size_t b, std::size_t e)
+        {
+            return text.substr(t.offsets[b], t.offsets[e] - t.offsets[b]);
+        }
+
         inline bool is_ascii_digit(char32_t c) { return c >= '0' && c <= '9'; }
 
         inline bool is_space(char32_t c)

@@ -896,6 +896,69 @@ int main()
         psd_free(&err);
     }
 
+    // Mots de passe, codes, clés et jetons.  Les clés d'essai s'écrivent en deux morceaux, pour qu'aucun
+    // outil de surveillance des dépôts ne les prenne pour de vraies.
+    {
+        const std::string openai = std::string("sk-") + "test-4f9Kq27LmZx81Vb0Pr6T";
+        const std::string github = std::string("ghp") + "_a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8";
+        const std::string jwt = std::string("eyJ") + "hbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTYifQ.s5dGk3Jq9_x2Lw8";
+        struct hidden_case { std::string text, secret; };
+        const std::vector<hidden_case> masked = {
+            { "Mot de passe : Tr0ub4dor&3x", "Tr0ub4dor&3x" },
+            { "Mot de passe wifi (salon) : soleil", "soleil" },
+            { "Le mot de passe du serveur est Citron!42, merci.", "Citron!42" },
+            { "The password is hunter2now.", "hunter2now" },
+            { "Mot de passe :\nTr0ub4dor&3x\n", "Tr0ub4dor&3x" },
+            { "**Mot de passe :** Tr0ub4dor&3x", "Tr0ub4dor&3x" },
+            { "mdp: p@ss.word1", "p@ss.word1" },
+            { "Code PIN : 4821", "4821" },
+            { "Code PIN : 48 21", "48 21" },
+            { "Le code PIN est 4821.", "4821" },
+            { "Phrase de passe : cheval batterie agrafe juste", "cheval batterie agrafe juste" },
+            { "api_key = " + openai, openai },
+            { "Utiliser " + openai + " pour les essais.", openai },
+            { "Jeton du robot, " + github + ", à changer", github },
+            { "Authorization: Bearer " + jwt, jwt },
+            { "Authorization: Basic amVhbjpzZWNyZXQ0Mg==", "amVhbjpzZWNyZXQ0Mg==" },
+            { "{\"user\": \"x\", \"dbPassword\": \"a b\\\"c1\"}", "a b\\\"c1" },
+            { "Server=db1;Password=Zx81!vb;Database=ventes", "Zx81!vb" },
+            { "postgres://app:Zx81vb@db1:5432/ventes", "Zx81vb" },
+            { "https://exemple.org/api?token=9f8a7b6c5d4e&page=2", "9f8a7b6c5d4e" },
+            { "<password>Zx81!vb</password>", "Zx81!vb" },
+            { "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkq\nhkiG9w0BAQEFAASC\n-----END PRIVATE KEY-----\n",
+              "MIIEvQIBADANBgkq" } };
+        for (const hidden_case& c : masked)
+        {
+            const bool done = process(e, "anonymize", "note.txt", c.text, res, out);
+            const bool hidden = done && out.find(c.secret) == std::string::npos &&
+                                out.find("[[SECRET:") != std::string::npos;
+            const bool same = process(e, "restore", "note.txt", out, res, back) && back == c.text;
+            if (!hidden || !same) std::cerr << "secret : " << c.text << "\n      -> " << out << std::endl;
+            CHECK(hidden);
+            CHECK(same);
+        }
+        for (const std::string& text : std::vector<std::string>{
+                 "Mot de passe : oublié ?", "Mot de passe : ********", "Longueur du mot de passe : 12 caractères",
+                 "Le mot de passe est valable 90 jours.", "The password is case-sensitive.", "password: ${DB_PASSWORD}",
+                 "password = getpass(prompt)", "max_token: 4096", "token_type: bearer", "Le code PIN est à 4 chiffres.",
+                 "Le secret : bien dormir.", "if (password == saisie) ouvrir();", "Jeton : une pièce de métal." })
+        {
+            CHECK(process(e, "anonymize", "note.txt", text, res, out));
+            if (out.find("[[SECRET:") != std::string::npos) std::cerr << "lisible : " << text << " -> " << out << std::endl;
+            CHECK(out.find("[[SECRET:") == std::string::npos);
+        }
+        // Le même mot de passe écrit deux fois donne deux étiquettes : on ne voit pas qu'il est le même.
+        CHECK(process(e, "anonymize", "note.txt", "mdp : Citron42\nmdp : Citron42\n", res, out));
+        CHECK(res["report"]["values"]["SECRET"].as_int() == 2);
+        const std::size_t first_end = out.find('\n');
+        CHECK(first_end != std::string::npos && out.substr(0, first_end) != out.substr(first_end + 1, first_end));
+        // Une colonne de mots de passe, reconnue par son intitulé.
+        const std::string accounts = "Login;Mot de passe\njdupont;soleil\namartin;lune,\n";
+        CHECK(process(e, "anonymize", "comptes.csv", accounts, res, out));
+        CHECK(out.find("soleil") == std::string::npos && out.find("lune") == std::string::npos);
+        CHECK(process(e, "restore", "comptes.csv", out, res, back) && back == accounts);
+    }
+
     psd_buffer fp = { nullptr, 0 };
     CHECK(psd_key_fingerprint(e, &fp) == 1 && fp.size > 0);
     psd_free(&fp);

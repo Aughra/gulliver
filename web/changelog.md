@@ -2,6 +2,21 @@
 
 Gulliver, le service de chat local pour macOS sur puce Apple, dérivé d'Albireo Community Edition (Cydral Technology) et maintenu par papy cyber. Les numéros suivent la gestion sémantique des versions : majeur pour une rupture, mineur pour une fonction nouvelle, correctif pour une correction. Les versions sont présentées de la plus récente à la plus ancienne. (Les sections antérieures à la 6.0.0 nomment le service « Albireo », son nom avant le renommage.)
 
+## 9.6.0
+
+### Sécurité
+
+- **Pseudalis protège les mots de passe, codes, clés et jetons** (type `SECRET`). Il les reconnaît à leur
+  intitulé (« Mot de passe : », « Code PIN : », `api_key =`, `Authorization: Bearer`), à leur forme (clés de
+  services connus, jetons JWT, blocs de clé privée), dans une adresse web (`?token=`, `nom:secret@hôte`) et
+  dans une colonne de tableau ainsi intitulée. Le relais pseudonymisé en profite aussi.
+- Un même secret présent deux fois reçoit deux étiquettes différentes, et sa longueur exacte n'apparaît pas.
+- Les phrases qui parlent d'un mot de passe sans le donner (« Mot de passe : oublié ? ») restent lisibles.
+- Limites : une option `--password X` sans signe égal et une paire « identifiant / mot de passe » écrite dans une
+  seule valeur ne sont pas reconnues ; un mot ordinaire placé juste après « mot de passe : » peut être protégé à tort.
+
+---
+
 ## 9.5.3
 
 ### Corrections

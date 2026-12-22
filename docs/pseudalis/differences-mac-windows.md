@@ -2,7 +2,7 @@
 
 Un tableau par thème. Chaque ligne dit ce que fait l'original (Pseudalis pour Windows, de Cydral), ce que fait le fork sur Mac, pourquoi, et le gain mesuré quand il y en a un. Le détail se trouve dans les [notes de version de Pseudalis](../../pseudalis/web/changelog.md) (« v. x.y.z »), les [notes pour l'auteur de Pseudalis](notes-pour-l-auteur.md) et le [journal](../../logs/journal-modifications.md). Ce qui touche dlib et Gulliver est dans le [tableau général](../differences-mac-windows.md).
 
-Base de comparaison : l'original au commit `184ea00` (Pseudalis 1.0.5), dernière fusion. Dernière mise à jour de ce tableau : Gulliver 9.0.0, 8 décembre 2026 (dans le fork, Pseudalis fait partie de Gulliver depuis la 7.46.2 et porte sa version depuis la 8.0.0 ; il a porté le nom « l'anonymisation de Gulliver » de la 8.0.0 à la 8.11.2, et a repris le sien avec la 9.0.0).
+Base de comparaison : l'original au commit `184ea00` (Pseudalis 1.0.5), dernière fusion. Dernière mise à jour de ce tableau : Gulliver 9.6.0, 22 décembre 2026 (dans le fork, Pseudalis fait partie de Gulliver depuis la 7.46.2 et porte sa version depuis la 8.0.0 ; il a porté le nom « l'anonymisation de Gulliver » de la 8.0.0 à la 8.11.2, et a repris le sien avec la 9.0.0).
 
 ## 1. Système
 
@@ -31,6 +31,7 @@ Base de comparaison : l'original au commit `184ea00` (Pseudalis 1.0.5), dernièr
 | Détecteurs réentraînés (1.0.11) | Les mêmes | Les mêmes poids et règles, repris tels quels ; une entrée de liste de dlib mise entre parenthèses pour clang | Reprise à la main des versions de l'original non fusionnées | Débit inchangé (1,46-1,48 s pour 30 000 octets) | v. 3.3.0 |
 | Colonnes imposées des CSV, colonne IP des deux formes (1.0.8 à 1.0.10) | Avec balises ou substituts au choix, restaurables par la clé ; carte dans l'application | Les mêmes colonnes, leurs valeurs en pseudonymes sans retour (clé jetable du fork) ; section du menu de la page ; code de dlib repris tel quel | Reprise à la main des versions de l'original non fusionnées | — | v. 3.2.0 |
 | Code mort retiré (1.0.6) | Retiré dans l'original avec l'icône de Windows et la langue du navigateur | Dix-sept fonctions inutilisées retirées ; le reste de 1.0.6 ne concerne pas le fork | Même nettoyage | — | v. 3.1.1 |
+| Mots de passe, codes, clés et jetons | Laissés en clair : aucun détecteur ne les vise | Type `SECRET` : intitulé, forme, adresse web, colonne ; une étiquette différente à chaque apparition | Un document protégé ne doit pas laisser sortir un accès (notes, P3) | — | v. 9.6.0 de Gulliver |
 | Coffre des originaux | Chiffré (AES-256-CTR, HMAC-SHA-256) | En clair ; les anciens blobs sont réécrits en clair au démarrage | Décision de l'humain : plus de chiffrement en sortie | — | v. 2.2.0 |
 | Export de la clé | Protégé par une phrase secrète (PBKDF2, 600 000 itérations) | En clair en 2.2.0, puis retiré en 3.0.0 avec la section de la clé : plus aucune clé à garder | Décision de l'humain : plus de chiffrement, plus de clé | — | v. 2.2.0, v. 3.0.0 |
 | Accès depuis le réseau | Aucun : le service n'écoute que sur 127.0.0.1 | Réglage `lan` : second serveur en http au port `lan_port` (8445), sans mot de passe, adresses du Mac seulement (IPv4 ou `.local`) | Ouvrir Pseudalis depuis l'iPad (demande de l'humain) | — | v. 2.1.0 |

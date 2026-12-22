@@ -1212,8 +1212,9 @@ namespace psd
             const std::string before = value.substr(0, r.first) + core.substr(0, ab);
             const std::string after = core.substr(ae) + value.substr(r.second);
             report.count(form);
-            // A civility, a sex or a nationality takes another substitute at each place, as its tags do.
-            const bool varying = form == pii_type::title || form == pii_type::gender || form == pii_type::nationality;
+            // Une civilité, un sexe, une nationalité ou un secret change de substitut à chaque place, comme ses étiquettes.
+            const bool varying = form == pii_type::title || form == pii_type::gender || form == pii_type::nationality ||
+                                 form == pii_type::secret;
             const std::string key = std::string(pii_type_keyword(form)) + '\x1f' + address;
             if (!varying)
             {

@@ -10,7 +10,7 @@
   sensibilité ; (5) relais : blocs typés de Mistral, question vide ; (6) lecture des pages web par le service
   (morceau 13). Puis un bilan, avant Temper (partie B, pas commencée : le cerveau, local ou `claude -p`, reste
   à confirmer). Plans et relectures : `logs/plan-partie-a.md`. Ordre complet : `docs/feuille-de-route.md`.
-  **Fait : 1. En cours : 2.**
+  **Fait : 1, 2 (9.6.0). En cours : 3.**
 - **2026-12-15 : Gemma 4 26B-A4B se charge (9.5.1).** Son projecteur standardise sa sortie (`v.std_bias`,
   `v.std_scale`) ; le moteur l'applique désormais (`project_gemma` de `engine/vision_encoder.cpp`) au lieu
   de refuser tout le modèle. Demande relayée par la session TortueTech, pour la fonction general (conseil

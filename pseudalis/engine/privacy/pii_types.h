@@ -40,7 +40,8 @@ namespace psd
         geolocation,    // GPS coordinates
         title,          // civility before a name or after its label: M., Mme, Mrs, Ms
         gender,         // the value of a sex or gender field
-        nationality     // a nationality written after its label or cue
+        nationality,    // a nationality written after its label or cue
+        secret          // mot de passe, code, clé ou jeton (pii_secrets.h)
     };
 
     struct pii_entity
@@ -70,7 +71,7 @@ namespace psd
             pii_type::nir, pii_type::siret, pii_type::identifier, pii_type::ipv4,
             pii_type::ipv6, pii_type::mac_address, pii_type::url, pii_type::date,
             pii_type::license_plate, pii_type::geolocation, pii_type::title, pii_type::gender,
-            pii_type::nationality };
+            pii_type::nationality, pii_type::secret };
         return types;
     }
 
@@ -99,6 +100,7 @@ namespace psd
             case pii_type::title: return "TITLE";
             case pii_type::gender: return "GENDER";
             case pii_type::nationality: return "NATIONALITY";
+            case pii_type::secret: return "SECRET";
             case pii_type::none: break;
         }
         return "NONE";
@@ -122,6 +124,7 @@ namespace psd
         if (k == "CIVILITY" || k == "HONORIFIC") return pii_type::title;
         if (k == "SEX") return pii_type::gender;
         if (k == "CITIZENSHIP") return pii_type::nationality;
+        if (k == "PASSWORD" || k == "TOKEN" || k == "API_KEY") return pii_type::secret;
         return pii_type::none;
     }
 

@@ -18,6 +18,7 @@ Chaque entrée donne l'endroit exact dans l'original, ce qui se passe, comment l
 | 5 | Avertissements | code de dlib employé par Pseudalis | Deux avertissements `-Wunused-but-set-variable` avec Apple clang (corrigés dans le fork). Voir les notes générales, entrée 5. | Code commun, avertissements propres à clang |
 | 21 | Remarque, sécurité | `pseudalis/common/platform.cpp:622, 636, 700` | Hors de Windows, les contrôles de dossiers répondent toujours « oui » ; Pseudalis s'en sert avant de faire confiance au dossier de Gulliver. Voir les notes générales, entrée 21. | Propre à Linux (et au Mac) |
 | P2 | Remarque | `pseudalis/host/gulliver_client.h:24` | Le commentaire disait les contrôles d'appartenance « sans vérification » sur macOS, alors que le fork les a rendus réels (entrée 21) ; corrigé. | Propre au fork |
+| P3 | Remarque, sécurité | `dlib/privacy` (`pii_types.h`, `pii_detector.h`) | Les mots de passe, codes PIN, clés d'API et jetons sortent en clair d'un document protégé (corrigé dans le fork). | Aussi sous Windows (déduit du code) |
 
 Ce que le fork change dans Pseudalis par choix (plus de jeton d'administration, français par défaut, application réorganisée) n'est pas un défaut de l'original : c'est dans les [notes de version](../../pseudalis/web/changelog.md) et le [tableau des différences](differences-mac-windows.md).
 
@@ -54,3 +55,32 @@ Ce que le fork change dans Pseudalis par choix (plus de jeton d'administration, 
 - **Ce qui se passe** : c'était vrai de l'original hors de Windows (entrée 21 des notes générales). Depuis les commits [4c0947b](https://github.com/Aughra/gulliver/commit/4c0947b) et [0d4946d](https://github.com/Aughra/gulliver/commit/0d4946d) du fork, `owned_by_system`, `secure_folder` et `folder_admin_only` vérifient le propriétaire, les droits POSIX et les ACL sur macOS ; le commentaire est resté.
 - **Corrigé dans le fork** (2026-11-15, Pseudalis 2.0.0) : le commentaire dit maintenant que ces contrôles vérifient le propriétaire, les droits POSIX et les ACL. Rien à changer dans l'original, dont les fonctions ne vérifient en effet rien hors de Windows. Vérifié : `common/platform.cpp` de Pseudalis appelle bien `acl_get_link_np`.
 - **Mac ou Windows** : propre au fork.
+
+### P3. Les mots de passe, clés et jetons restent en clair
+
+- **Où** : `dlib/dlib/privacy/pii_types.h`, énumération `pii_type` : aucun type ne désigne un secret, et aucune lecture de `pii_detector.h` ne les cherche.
+- **Ce qui se passe** : un texte comme « Mot de passe : … », « Code PIN : 4821 », `api_key = …` ou `Authorization: Bearer …` est rendu tel quel, au milieu de noms et d'adresses bien protégés. Le lecteur peut croire le document sûr à transmettre. Une adresse web sans donnée personnelle est même une zone protégée du masquage, `?token=…` compris.
+- **Comment le reproduire** : envoyer `{"text": "Jean Dupont, mot de passe : Tr0ub4dor&3"}` à `POST /v1/text/detect` ; seul le nom est trouvé.
+- **Corrigé dans le fork** (Gulliver 9.6.0) : un type `secret` (mot-clé `SECRET`) et un fichier neuf, `pseudalis/engine/privacy/pii_secrets.h` (intitulés, formes connues, valeurs à écarter), appelé dans `pii_detector.h` après la lecture des adresses web :
+
+  Avant :
+
+  ```cpp
+  scan_urls(text, t, c, masked);
+  scan_hosts(text, t, c);
+  std::sort(masked.begin(), masked.end());
+  ```
+
+  Après :
+
+  ```cpp
+  scan_urls(text, t, c, masked);
+  scan_hosts(text, t, c);
+  scan_secrets(text, t, c, masked);
+  std::sort(masked.begin(), masked.end());
+  ```
+
+  L'étiquette est tirée au hasard à chaque apparition et la longueur arrondie à 16 octets, pour ne révéler ni la réutilisation ni la taille d'un mot de passe.
+- **Vérifié** : 22 formes masquées puis restaurées à l'identique, 13 phrases ordinaires laissées lisibles (`test_pseudalis_engine.cpp`), sur Mac. Non testé sous Windows.
+- **Limites** : `--password X` sans signe égal et une paire « identifiant / mot de passe » dans une seule valeur ne sont pas reconnues.
+- **Mac ou Windows** : aussi sous Windows (code commun ; déduit du code, non vérifié).
