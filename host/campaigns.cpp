@@ -186,6 +186,8 @@ namespace gulliver
             worker.swap(worker_);
         }
         if (worker.joinable()) worker.join();
+        std::unique_lock<std::mutex> lock(m_);
+        tool_ended_.wait(lock, [this]() { return running_tool_.empty(); });
     }
 
     bool campaign_runner::load_probes(probe_set& set, std::string& error) const
@@ -296,6 +298,11 @@ namespace gulliver
         if (!running_.empty())
         {
             refusal = refuse(409, "campaign_running", "Une campagne tourne déjà.");
+            return false;
+        }
+        if (!running_tool_.empty())
+        {
+            refusal = refuse(409, "tool_running", "Un assistant fait tourner un outil d'évaluation : relancez quand il a fini.");
             return false;
         }
         if (worker_.joinable()) worker_.join();   // celle d'avant, finie
@@ -790,7 +797,7 @@ namespace gulliver
             try
             {
                 run["result"] = run_evaluator(run["tool"].as_string(), run["arguments"],
-                    [&](const evaluator_question& q) { return investigate(campaign, result.model, q); }, host_.sources);
+                    [&](const evaluator_question& q) { return investigate(&campaign, result.model, q); }, host_.sources);
             }
             catch (const stop_asked&)
             {
@@ -809,10 +816,10 @@ namespace gulliver
     }
 
     // La question d'un outil au modèle évalué, posée comme celle d'une sonde.
-    evaluator_answer campaign_runner::investigate(campaign_record& campaign, const std::string& model,
+    evaluator_answer campaign_runner::investigate(campaign_record* campaign, const std::string& model,
         const evaluator_question& q)
     {
-        wait_for_measure(&campaign);
+        wait_for_measure(campaign);
         json messages = json::array();
         const auto say = [&](const char* role, const std::string& text) {
             if (text.empty()) return;
@@ -846,6 +853,7 @@ namespace gulliver
         {
             std::lock_guard<std::mutex> lock(m_);
             out["running"] = running_;
+            out["tool"] = running_tool_;
         }
         json candidates = json::array();
         for (const std::string& m : host_.models()) candidates.push_back(m);
@@ -950,6 +958,97 @@ namespace gulliver
             return false;
         }
         db_.delete_campaign(id);
+        return true;
+    }
+
+    bool campaign_runner::run_tool(const json& body, const std::function<bool()>& gone, json& out, campaign_refusal& refusal)
+    {
+        const std::string model = body["model"].str(""), tool = body["tool"].str("");
+        const std::vector<std::string> loaded = host_.models();
+        if (std::find(loaded.begin(), loaded.end(), model) == loaded.end())
+        {
+            refusal = refuse(400, "model_not_loaded", "Ce modèle n'est pas chargé.", "model");
+            return false;
+        }
+        bool known = false;
+        for (const json& t : evaluator_catalogue().elements()) known = known || t["name"].str("") == tool;
+        if (!known)
+        {
+            refusal = refuse(400, "unknown_tool", "Cet outil n'est pas au catalogue.", "tool");
+            return false;
+        }
+        const json arguments = body.contains("arguments") ? body["arguments"] : json::object();
+        if (!arguments.is_object())
+        {
+            refusal = refuse(400, "invalid_arguments", "Les arguments d'un outil sont un objet.", "arguments");
+            return false;
+        }
+        if (host_.measuring())
+        {
+            refusal = refuse(409, "measure_running", "La mesure de la semaine tourne : un outil la fausserait. "
+                "Relancez-le quand elle est finie.");
+            return false;
+        }
+        {
+            std::lock_guard<std::mutex> lock(m_);
+            if (ending_)
+            {
+                refusal = refuse(503, "stopping", "Le service s'arrête.");
+                return false;
+            }
+            if (!running_.empty())
+            {
+                refusal = refuse(409, "campaign_running", "Une campagne tourne déjà.");
+                return false;
+            }
+            if (!running_tool_.empty())
+            {
+                refusal = refuse(409, "tool_running", "Un outil d'évaluation tourne déjà.");
+                return false;
+            }
+            stopping_ = false;
+            running_tool_ = tool;
+        }
+        // La place se rend quoi qu'il arrive, et le guetteur est fini avant : il n'arrête jamais ce qui vient après.
+        struct holder
+        {
+            campaign_runner& runner;
+            std::mutex m;
+            std::condition_variable wake;
+            bool over = false;
+            std::thread watcher;
+
+            ~holder()
+            {
+                {
+                    std::lock_guard<std::mutex> lock(m);
+                    over = true;
+                }
+                wake.notify_all();
+                if (watcher.joinable()) watcher.join();
+                std::lock_guard<std::mutex> lock(runner.m_);
+                runner.running_tool_.clear();
+                runner.tool_ended_.notify_all();
+            }
+        } hold{ *this, {}, {}, false, {} };
+        hold.watcher = std::thread([this, &hold, &gone]() {
+            std::unique_lock<std::mutex> lock(hold.m);
+            while (!hold.wake.wait_for(lock, std::chrono::milliseconds(500), [&hold]() { return hold.over; }))
+                if (gone && gone()) stopping_ = true;
+        });
+        log_info("campaigns: tool " + tool + " on " + model);
+        const auto started = std::chrono::steady_clock::now();
+        try
+        {
+            out = run_evaluator(tool, arguments, [&](const evaluator_question& q) { return investigate(nullptr, model, q); }, host_.sources);
+        }
+        catch (const stop_asked&)
+        {
+            log_info("campaigns: tool " + tool + " stopped");
+            refusal = refuse(503, "stopped", "L'outil a été arrêté avant la fin.");
+            return false;
+        }
+        out["seconds"] = std::round(std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count() * 10) / 10;
         return true;
     }
 

@@ -124,6 +124,8 @@ if [ -x "$BUILD/tests/test_bench_conseil_core" ]; then
   step "campaigns" "all tests passed" "$BUILD/tests/test_campaigns" "$BENCH_SRC/data" "$WORK"
   # Le contrôle des fichiers d'un modèle et les questionnaires publics (9.15.0), sans réseau.
   step "model files and benchmarks" "all tests passed" "$BUILD/tests/test_model_check" "$WORK"
+  # Le pont MCP (9.16.0) : le protocole, puis le vrai programme.
+  step "mcp bridge" "all tests passed" "$BUILD/tests/test_mcp" "$BUILD/bin/gulliver_mcp" "$WORK"
   # Le rapport d'une évaluation (9.12.0) : blocs, Markdown et JSON, sur un résultat fabriqué aux textes hostiles.
   step "campaign report" ", 0 failures" "$BUILD/tests/test_campaign_report" "$BENCH_SRC/data" "$HERE/../web/js/probes.js"
   step "bench advice" "all tests passed" "$BUILD/tests/test_bench_conseil_core" \

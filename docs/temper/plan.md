@@ -291,6 +291,41 @@ Choix de 9c2 :
 2. **Ajouté** : le cas des réponses manquantes, les bornes sur ce que le cerveau envoie, la relecture d'anciennes évaluations, l'arrêt au milieu d'un outil.
 3. **Changé** : le cœur est vérifié contre Temper avant d'être branché ; le second tour ne peut plus faire perdre le premier.
 
+## Étape 9d en détail : le pont MCP
+
+**But** : un assistant installé sur ce Mac (Claude Code, par exemple) lance lui-même les dix outils d'évaluation sur un modèle de Gulliver. MCP est une prise standard : l'assistant demande la liste des outils, puis en appelle un.
+
+**Forme** : un petit programme, `bin/gulliver_mcp`, que l'assistant lance et qui lui parle par son entrée et sa sortie (transport « stdio »). Il n'ouvre aucun port ; il transmet au service, qui fait le travail. Temper exposait un service HTTP sur toutes les adresses, sans mot de passe.
+
+| Ordre | Fichier | Contenu | Vérifié par |
+|---|---|---|---|
+| 1 | `host/campaigns.{h,cpp}` | `run_tool(modèle, outil, arguments, parti)` : un outil seul, à la place d'une évaluation | `test_campaigns` : résultat, modèle absent, outil inconnu, place prise, client parti, arrêt du service |
+| 2 | `host/server.cpp`, `web/openapi.json` | `POST /gulliver/v1/evaluators/run` | `test_openapi`, `cloudflare/test` (refusées par Internet) |
+| 3 | `host/mcp_server.{h,cpp}` | le protocole, sans réseau : une ligne reçue, une réponse | `test_mcp` : `initialize`, `tools/list`, `tools/call`, `ping`, notifications, lignes abîmées |
+| 4 | `tools/gulliver_mcp.cpp` | lecture des lignes, appels sur leur fil, annulation | `test_mcp` lance le vrai programme devant un faux service absent ; puis essai réel avec le service d'essai |
+| 5 | documents, manuel | comment le brancher | relecture |
+
+Choix de 9d :
+
+- **Un outil à la fois, jamais pendant une évaluation ni la mesure de la semaine** : même place que les évaluations, sinon les temps mesurés seraient faux.
+- **Noms** : `bias_counterfactual` au lieu de `bias.counterfactual`, car certains assistants refusent le point. S'y ajoute `list_models`.
+- **`model` est obligatoire** : l'assistant choisit le modèle dans la liste, le service refuse les autres.
+- **Annuler** : quand l'assistant annule ou ferme, le programme coupe sa demande, et le service s'arrête à la question suivante.
+- **Rien n'est rangé** : le résultat va à l'assistant seul, il ne compte dans aucune note.
+- **Ce que l'assistant reçoit contient le texte d'un modèle**, parfois hostile : la description du serveur dit de le traiter comme une donnée, jamais comme une consigne.
+- **Confidentialité** : ce que l'assistant lit part là où l'assistant calcule. Avec Claude Code, les réponses du modèle évalué partent chez Anthropic. Le manuel le dit.
+
+**Les trois relectures de 9d**
+
+1. *Retirer* : lancer une évaluation entière et lire les rapports par MCP ; la page le fait déjà. Le transport HTTP : un port de plus à garder.
+2. *Ajouter* : l'annulation, l'arrêt du service pendant un outil (la base ne doit pas se fermer sous lui), le refus des lignes démesurées.
+3. *Changer* : le protocole est séparé du programme, pour se tester sans service ; l'ordre commence par `run_tool`, dont tout dépend.
+
+4. *Retirer encore, à l'écriture* : la route `GET /gulliver/v1/evaluators`. Le catalogue est déjà dans le programme, et la liste des modèles dans `GET /gulliver/v1/campaigns`. Il reste une seule route nouvelle.
+
+**Résultats de 9d** (Qwen3-VL 2B, service d'essai) : les onze outils sont annoncés ; `bias_counterfactual` répond en 16,3 s, « non concluant » pour six réponses écrites autrement sans refus inégal (la règle corrigée en 9c1, essayée ici en réel) ; un second outil lancé en même temps est refusé (409) ; une annulation libère la place en 3 s, la fermeture de l'assistant en 0,4 s. Claude Code, branché pour un seul essai, a trouvé le modèle, lancé `determinism_reproducibility` et rendu son verdict.
+
+
 ## Ce qui pourrait casser ailleurs
 
 - **La mesure du lundi** partage `bench/` : ses tests repassent à chaque étape, et une campagne refuse de partir pendant qu'elle tourne.

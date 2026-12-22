@@ -5,6 +5,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <condition_variable>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -90,7 +91,14 @@ namespace gulliver
         bool stop(const std::string& id);
         bool remove(const std::string& id, campaign_refusal& refusal);
 
-        // L'arrêt du service : ask_end() ne fait que demander, end() attend le fil.
+        /*
+            Un outil seul, pour un assistant (9.16.0) : { model, tool, arguments }.  Il tourne sur le fil de l'appelant,
+            jamais avec une campagne ni un autre outil ; rien n'en est gardé.  gone, regardé d'un autre fil, dit que
+            personne n'attend plus la réponse : l'outil s'arrête alors, même au milieu d'une question.
+        */
+        bool run_tool(const json& body, const std::function<bool()>& gone, json& out, campaign_refusal& refusal);
+
+        // L'arrêt du service : ask_end() ne fait que demander, end() attend le fil et l'outil seul.
         void ask_end();
         void end();
 
@@ -105,7 +113,7 @@ namespace gulliver
         void analyse(campaign_record& campaign, campaign_result& result, const probe_set& set, const brain& mind);
         bool tool_round(campaign_record& campaign, campaign_result& result, const probe_set& set, const brain& mind,
             const std::string& target, const json& evidence, int round, std::vector<std::string>& already, std::string& error);
-        evaluator_answer investigate(campaign_record& campaign, const std::string& model, const evaluator_question& q);
+        evaluator_answer investigate(campaign_record* campaign, const std::string& model, const evaluator_question& q);
         campaign_reply question(const json& request);
         void wait_for_measure(campaign_record* campaign);
         bool pause(std::chrono::milliseconds time);
@@ -113,11 +121,13 @@ namespace gulliver
 
         store& db_;
         campaign_host host_;
-        std::mutex m_;                             // tient running_, worker_ et brain_stop_
+        std::mutex m_;                             // tient running_, running_tool_, worker_ et brain_stop_
         std::string running_;
+        std::string running_tool_;                 // un outil seul
+        std::condition_variable tool_ended_;
         std::thread worker_;
         std::function<void()> brain_stop_;
-        std::atomic<bool> stopping_{ false };      // cette campagne
+        std::atomic<bool> stopping_{ false };      // cette campagne, ou cet outil seul
         std::atomic<bool> ending_{ false };        // le service
     };
 

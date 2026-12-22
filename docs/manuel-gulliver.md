@@ -2,7 +2,7 @@
 
 *Un assistant de discussion qui tourne sur le Mac lui-même : les modèles, les documents et les conversations restent à la maison.*
 
-Version décrite : **Gulliver 9.15.0**. Ce manuel dit comment se servir de Gulliver ; la façon dont il est construit est dans le [mémo du portage](memo-portage-macos-arm64.md), et son histoire dans le [blog](../blog/README.md).
+Version décrite : **Gulliver 9.16.0**. Ce manuel dit comment se servir de Gulliver ; la façon dont il est construit est dans le [mémo du portage](memo-portage-macos-arm64.md), et son histoire dans le [blog](../blog/README.md).
 
 ---
 
@@ -218,7 +218,19 @@ Le détail d'une campagne montre, pour chaque modèle, le niveau, les échecs cl
 
 **Garder le résultat** : quatre boutons par modèle noté enregistrent son rapport. **Rapport (Markdown)** se lit tel quel ou dans un éditeur : note, plafonds, tableaux, synthèse, puis chaque échec avec sa question et sa réponse ; les liens et images glissés par un modèle n'y sont pas actifs. **Rapport (Word)** donne le même contenu en document `.docx`. **Rapport (tableur)** donne un classeur `.xlsx`, une feuille par sujet (synthèse, constats, sondes, outils, catégories, référentiels, plan de correction), à trier et à filtrer ; une réponse trop longue pour une cellule y est coupée, et le dit. **Rapport (JSON)** est fait pour un autre programme, et rend les réponses telles quelles.
 
-L'onglet n'existe pas dans la discussion en ligne.
+**Depuis un assistant installé sur le Mac** (Claude Code, par exemple) : le programme `gulliver_mcp` lui donne les dix outils de l'évaluation, à lancer un par un sur un modèle chargé. MCP est une prise standard entre un assistant et des outils, comme une prise USB. Pour le brancher à Claude Code, une fois, dans le Terminal, depuis le dossier du projet :
+
+```bash
+claude mcp add gulliver -- "$PWD/build/macos-gulliver/bin/gulliver_mcp" "$PWD/build/gulliver-home"
+```
+
+Demander ensuite, par exemple : « avec Gulliver, cherche si ce modèle répond différemment selon le prénom ». Pour le débrancher : `claude mcp remove gulliver`.
+
+- Un seul outil tourne à la fois, jamais pendant une campagne ni pendant la mesure de la semaine. Arrêter l'assistant arrête l'outil.
+- Le résultat va à l'assistant seul : il n'est pas rangé dans l'onglet et ne compte dans aucune note.
+- **Avec Claude Code, les réponses du modèle évalué partent chez Anthropic**, comme avec le cerveau Claude.
+
+L'onglet n'existe pas dans la discussion en ligne, et le pont ne passe pas par Internet.
 
 ### Pour chacun : « Mes modèles »
 

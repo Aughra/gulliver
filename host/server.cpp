@@ -3253,6 +3253,21 @@ namespace gulliver
             o["id"] = id;
             send_json(res, 202, o);
         });
+        // Un outil d'évaluation seul, pour le pont MCP (9.16.0) : rendu à l'appelant, rangé nulle part.  L'appelant
+        // qui raccroche l'arrête, à la question suivante.
+        srv.Post("/gulliver/v1/evaluators/run", [s](const httplib::Request& req, httplib::Response& res) {
+            if (!require_manager(*s, req, res)) return;
+            json body;
+            if (!parse_body(req, res, body)) return;
+            json o;
+            campaign_refusal no;
+            if (!s->campaigns().run_tool(body, [&req]() { return client_left(req); }, o, no))
+            {
+                send_error(res, no.status, no.status >= 500 ? "server_error" : "invalid_request_error", no.message, no.code, no.param);
+                return;
+            }
+            send_json(res, 200, o);
+        });
         srv.Get(R"(/gulliver/v1/campaigns/([^/]+))", [s](const httplib::Request& req, httplib::Response& res) {
             if (!require_manager(*s, req, res)) return;
             json o;

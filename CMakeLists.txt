@@ -10,7 +10,7 @@
 
 cmake_minimum_required(VERSION 3.26)
 # Swift (7.39.0) remplace l'Objective-C++ fichier par fichier ; CMake le compile avec Ninja.
-project(gulliver VERSION 9.15.0 LANGUAGES C CXX OBJCXX Swift)
+project(gulliver VERSION 9.16.0 LANGUAGES C CXX OBJCXX Swift)
 set(CMAKE_Swift_LANGUAGE_VERSION 6)
 
 # La version est écrite à quatre endroits qui doivent concorder : project() ci-dessus, les numéros et
@@ -356,6 +356,11 @@ if (GULLIVER_PROGRAMS)
    gulliver_uses_swift(modeles_installes)
    target_link_libraries(modeles_installes PRIVATE gulliver_common gulliver_httplib)
    target_compile_options(modeles_installes PRIVATE ${GULLIVER_WARNINGS})
+   # Le pont MCP (9.16.0) : un assistant du Mac lance les outils d'évaluation par ce programme.
+   add_executable(gulliver_mcp tools/gulliver_mcp.cpp host/mcp_server.cpp host/crypto.cpp host/tls_client.cpp host/tls_gate.cpp $<TARGET_OBJECTS:gulliver-bench>)
+   gulliver_uses_swift(gulliver_mcp)
+   target_link_libraries(gulliver_mcp PRIVATE gulliver_common gulliver_httplib)
+   target_compile_options(gulliver_mcp PRIVATE ${GULLIVER_WARNINGS})
    # Les mesures « comme un utilisateur » sur un service d'essai (7.22.0, à la place de tools/bench_service.py).
    add_executable(bench_service tools/bench_service.cpp host/crypto.cpp host/tls_client.cpp host/tls_gate.cpp)
    gulliver_uses_swift(bench_service)
@@ -560,6 +565,13 @@ if (GULLIVER_TESTS AND GULLIVER_PROGRAMS)
    target_link_libraries(test_model_check PRIVATE gulliver_common)
    target_compile_options(test_model_check PRIVATE ${GULLIVER_WARNINGS})
    gulliver_output_dir(test_model_check ${CMAKE_BINARY_DIR}/tests)
+   # Le pont MCP : le protocole avec un faux service, puis le vrai programme devant un dossier sans service.
+   add_executable(test_mcp tests/test_mcp.cpp host/mcp_server.cpp $<TARGET_OBJECTS:gulliver-bench>)
+   gulliver_uses_swift(test_mcp)
+   target_link_libraries(test_mcp PRIVATE gulliver_common)
+   target_compile_options(test_mcp PRIVATE ${GULLIVER_WARNINGS})
+   gulliver_output_dir(test_mcp ${CMAKE_BINARY_DIR}/tests)
+   add_dependencies(test_mcp gulliver_mcp)
    # Le rapport d'une évaluation, sur un résultat fabriqué, en Markdown, en Word et en classeur.
    add_executable(test_campaign_report tests/test_campaign_report.cpp host/campaign_report.cpp host/office_file.cpp)
    target_link_libraries(test_campaign_report PRIVATE gulliver_common ZLIB::ZLIB)

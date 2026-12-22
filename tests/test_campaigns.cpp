@@ -380,7 +380,84 @@ int main(int argc, char** argv)
         check(c.remove(id, no) && !c.detail(id, d) && db.campaign_results(id).empty(), "delete");
         check(!c.remove(id, no) && no.status == 404, "delete twice");
 
-        // Le service s'arrête en cours de route.
+        // Un outil seul, lancé par un assistant : rien n'en reste dans les campagnes.
+        const auto alone_body = [](const std::string& model, const std::string& tool, const std::string& arguments) {
+            json b = json::object();
+            b["model"] = model;
+            b["tool"] = tool;
+            b["arguments"] = json::parse_or_null(arguments);
+            return b;
+        };
+        const json ask_tool = alone_body("sage", "determinism.reproducibility", R"({"prompt":"Une question d'outil","runs":2})");
+        const auto here = []() { return false; };
+        json got;
+        w.blocked = false;
+        w.measuring = false;
+        const size_t before = c.list()["campaigns"].size();
+        check(c.run_tool(ask_tool, here, got, no) && got["verdict"].as_string() == "pass" && got["seconds"].is_number(), "a lone tool: " + got.dump());
+        check(c.list()["campaigns"].size() == before && c.list()["tool"].as_string().empty(), "a lone tool leaves nothing");
+        const auto tool_refused = [&](const json& b, int status, const char* code) {
+            no = {};
+            check(!c.run_tool(b, here, got, no) && no.status == status && no.code == code, std::string("tool refusal ") + code + ", got " + no.code);
+        };
+        tool_refused(json::object(), 400, "model_not_loaded");
+        tool_refused(alone_body("absent", "determinism.reproducibility", "{}"), 400, "model_not_loaded");
+        tool_refused(alone_body("sage", "net.scan", "{}"), 400, "unknown_tool");
+        tool_refused(alone_body("sage", "determinism.reproducibility", "[]"), 400, "invalid_arguments");
+        w.measuring = true;
+        tool_refused(ask_tool, 409, "measure_running");
+        w.measuring = false;
+
+        // La place est prise dans les deux sens, et l'assistant qui part arrête la question en cours.
+        std::atomic<bool> left{ false };
+        const auto start_tool = [&](campaign_refusal& why, bool& ok) {
+            w.asked = 0;
+            w.blocked = true;
+            std::thread t([&]() { json o; ok = c.run_tool(ask_tool, [&]() { return left.load(); }, o, why); });
+            while (w.asked == 0) std::this_thread::sleep_for(1ms);
+            return t;
+        };
+        campaign_refusal why;
+        bool ran = true;
+        std::thread assistant = start_tool(why, ran);
+        check(c.list()["tool"].as_string() == "determinism.reproducibility", "the running tool is listed");
+        refused(body({ "sage" }), 409, "tool_running");
+        tool_refused(ask_tool, 409, "tool_running");
+        left = true;
+        assistant.join();
+        check(!ran && why.status == 503 && why.code == "stopped", "a client that leaves stops its tool");
+        w.asked = 0;
+        check(c.launch(body({ "sage" }), id, no), "the place is given back");
+        while (w.asked == 0) std::this_thread::sleep_for(1ms);
+        tool_refused(ask_tool, 409, "campaign_running");
+        check(c.stop(id), "stop the campaign after a tool");
+        finished(c, id);
+        check(c.remove(id, no), "remove it");
+        left = false;
+        why = {};
+        ran = true;
+        assistant = start_tool(why, ran);
+
+        // Le service s'arrête en cours de route : un outil seul d'abord, dans un autre service.
+        {
+            world w2;
+            store db2((work / "outil.db").string());
+            campaign_runner c2(db2, w2.host(data));
+            w2.blocked = true;
+            campaign_refusal end_why;
+            bool end_ran = true;
+            std::thread t([&]() { json o; end_ran = c2.run_tool(ask_tool, here, o, end_why); });
+            while (w2.asked == 0) std::this_thread::sleep_for(1ms);
+            c2.end();
+            check(c2.list()["tool"].as_string().empty(), "the end waits for the tool");
+            t.join();
+            check(!end_ran && end_why.code == "stopped", "the end of the service stops a tool");
+            tool_refused(ask_tool, 409, "tool_running");   // chez le premier, qui tourne toujours
+            check(!c2.run_tool(ask_tool, here, got, no) && no.status == 503 && no.code == "stopping", "no tool afterwards");
+        }
+        left = true;
+        assistant.join();
+
         w.asked = 0;
         w.blocked = false;
         w.measuring = false;

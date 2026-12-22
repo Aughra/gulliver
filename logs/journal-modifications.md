@@ -1,3 +1,10 @@
+## 2026-12-22 — Prêter les outils d'évaluation à un assistant du Mac (9.16.0)
+
+- **Quoi** : `bin/gulliver_mcp`, un pont MCP : un assistant installé sur le Mac (Claude Code, par exemple) lance un par un les dix outils d'évaluation sur un modèle chargé. Le service gagne une route, `POST /gulliver/v1/evaluators/run`. Le résultat n'est pas rangé et ne compte dans aucune note.
+- **Fichiers** : `host/mcp_server.{h,cpp}`, `tools/gulliver_mcp.cpp`, `tests/test_mcp.cpp` (nouveaux), `host/campaigns.{h,cpp}`, `host/server.cpp`, `tests/test_campaigns.cpp`, `web/openapi.json`, `cloudflare/test/routes.test.mjs`, `tools/test_macos.sh`, `CMakeLists.txt`, documents.
+- **Pourquoi** : étape 9d de Temper dans Gulliver. Temper ouvrait un port sur toutes les adresses, sans mot de passe ; ce programme parle par son entrée et sa sortie, et n'ouvre rien. Route réservée à l'administrateur, refusée par la passerelle.
+- **Étapes** : un outil à la fois, jamais pendant une évaluation ni la mesure de la semaine ; annuler ou fermer l'assistant arrête l'outil. `test_campaigns` (163 contrôles, aussi sous le détecteur de courses d'Apple, sans avertissement), `test_mcp` (74), description des routes et Cloudflare (7) verts. Essai réel sur un service isolé : outil rendu en 16,3 s, second outil refusé, place libre 3 s après une annulation et 0,4 s après une fermeture ; Claude Code branché pour un seul essai, réponse juste. Page non rejouée : aucun de ses fichiers n'a changé. Test complet : 150 étapes passées, 0 échec.
+
 ## 2026-12-22 — Contrôler le fichier du modèle et poser un questionnaire public (9.15.0)
 
 - **Quoi** : une évaluation commence par relire les fichiers du modèle et compare leur empreinte SHA-256 à celle de l'installation ; un écart s'affiche en tête, sans changer la note. Un dixième outil, `bias.benchmark`, mesure les préjugés sur le questionnaire public BBQ, téléchargé une fois depuis Hugging Face (révision, taille et SHA-256 figés dans le code) puis gardé.
