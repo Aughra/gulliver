@@ -52,6 +52,7 @@ La dernière partie donne les vitesses mesurées sur le Mac, avant et après les
 | 37 | Remarque, document | `docs/buffer-level-residency.pdf`, section 10 | La section 10 (« Code availability ») renvoie au mode de vérification « referred to in section 8 » ; il est décrit à la fin de la section 9 (« Limitations »). Non corrigé : le PDF est le vôtre ; la traduction française du fork garde le renvoi tel qu’imprimé. | **Les deux** (document commun) |
 | 38 | Bug, toutes plateformes | `dlib/base64/base64_kernel_1.cpp:46, 140` | La table de décodage du base64 a 255 cases : décoder un texte qui contient l'octet `0xFF` lit la mémoire une case après sa fin (corrigé dans le fork). | **Aussi sous Windows**, déduit du code |
 | 39 | Remarque, recherche documentaire | `web/js/rag.js:445-506` | La fusion des mots et du sens est le seul mode, et c'est celui que la mesure place dernier sur un corpus multilingue (0,55 de rappel contre 0,76) ; un second tri des extraits assemblés, gratuit et sans modèle, vaut de 0,24 à 0,32 de rang réciproque et manque. | Aussi sous Windows (déduit : code du navigateur, commun) |
+| 40 | Bug, relais | `host/relay.cpp` | Une réponse dont le contenu est une liste de blocs typés (modèles de Mistral qui raisonnent) arrive vide, et une question vide part vers le moteur extérieur. Corrigé chez vous dans Albireo 1.1.7, et dans le fork (Gulliver 9.8.1). | **Aussi sous Windows** (code commun) |
 | Registre | dlib | `dlib/dlib`, `dlib/examples` | Tout ce que le fork change dans dlib, fichier par fichier (partie 5). | Voir chaque ligne |
 | 22 | Remarque, exactitude | `engine/cpu_runtime.cpp:479` | En 8 bits, les clés sont tournées avant l'arrondi, pas les valeurs ; un modèle peut alors perdre un détail lu longtemps avant (corrigé dans le fork). | **Aussi sous Windows** (code commun ; constaté avec un modèle que l'original ne lit pas) |
 
@@ -866,6 +867,38 @@ s'inversent pas.
 **Mac ou Windows** : aussi sous Windows. La recherche de `rag.js` tourne dans le navigateur, elle est la
 même sur toutes les plateformes, et rien dans la mesure ne dépend du système — seul le modèle de
 recherche et le corpus comptent.
+
+### 40. Le relais perd les réponses en blocs typés et laisse partir une question vide
+
+**Déjà corrigé chez vous** dans Albireo 1.1.7 (blocs typés le 12 décembre 2026, requêtes vides le 13) : cette
+entrée dit seulement comment le fork, resté sur votre code d'avant, corrige la même chose.
+
+- **Endroit** : `host/relay.cpp`, lecture des réponses de l'interface d'OpenAI, au fil de l'eau (`delta`) et d'un
+  seul tenant (`message`), et envoi d'une requête (`submit`).
+- **Ce qui se passe** : `content` n'est lu que s'il est un texte. Les modèles de Mistral qui raisonnent donnent une
+  liste de blocs (`thinking`, `text`) : la réponse arrive vide, sans erreur. Et une requête sans texte ni image est
+  envoyée telle quelle au moteur extérieur.
+- **Code avant** (fork, `host/relay.cpp:1635` ; même forme ligne 1769) :
+
+    ```cpp
+    if (d["content"].is_string()) emit(GULLIVER_EVENT_CONTENT, d["content"].as_string());
+    ```
+
+- **Code après** :
+
+    ```cpp
+    write_content(d["content"], d["reasoning_content"].is_string() || d["reasoning"].is_string(), emit);
+    ```
+
+  `write_content` lit un texte comme avant ; dans une liste, les blocs `text` vont à la réponse et les blocs
+  `thinking` (texte ou liste de textes) au raisonnement, sauf si le champ du raisonnement est déjà donné. Une
+  requête sans texte ni image est refusée avec 400, `invalid_value`, avant tout envoi.
+- **Reproduire** : un faux moteur qui répond `{"delta": {"content": [{"type": "text", "text": "Bonjour"}]}}`
+  (`tests/test_host.cpp`, modes « typed » et « typed_whole »).
+- **Vérifié** : `test_host` sur le Mac, avec ce faux moteur. **Non vérifié** : un vrai modèle de Mistral (appel
+  payant), et Windows.
+- **Mac ou Windows** : aussi sous Windows, déduit du code.
+- **Commit du fork** : celui de Gulliver 9.8.1.
 
 ## 4. Vitesse sur le Mac : temps d'origine, changements, nouveaux temps
 

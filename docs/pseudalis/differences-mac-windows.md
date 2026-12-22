@@ -2,7 +2,7 @@
 
 Un tableau par thème. Chaque ligne dit ce que fait l'original (Pseudalis pour Windows, de Cydral), ce que fait le fork sur Mac, pourquoi, et le gain mesuré quand il y en a un. Le détail se trouve dans les [notes de version de Pseudalis](../../pseudalis/web/changelog.md) (« v. x.y.z »), les [notes pour l'auteur de Pseudalis](notes-pour-l-auteur.md) et le [journal](../../logs/journal-modifications.md). Ce qui touche dlib et Gulliver est dans le [tableau général](../differences-mac-windows.md).
 
-Base de comparaison : l'original au commit `184ea00` (Pseudalis 1.0.5), dernière fusion. Dernière mise à jour de ce tableau : Gulliver 9.8.0, 22 décembre 2026 (dans le fork, Pseudalis fait partie de Gulliver depuis la 7.46.2 et porte sa version depuis la 8.0.0 ; il a porté le nom « l'anonymisation de Gulliver » de la 8.0.0 à la 8.11.2, et a repris le sien avec la 9.0.0).
+Base de comparaison : l'original au commit `184ea00` (Pseudalis 1.0.5), dernière fusion. Dernière mise à jour de ce tableau : Gulliver 9.8.1, 22 décembre 2026 (dans le fork, Pseudalis fait partie de Gulliver depuis la 7.46.2 et porte sa version depuis la 8.0.0 ; il a porté le nom « l'anonymisation de Gulliver » de la 8.0.0 à la 8.11.2, et a repris le sien avec la 9.0.0).
 
 ## 1. Système
 

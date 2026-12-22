@@ -804,6 +804,45 @@ namespace gulliver
             return out;
         }
 
+        /*
+            Vrai quand un message que le relais transmettrait porte un texte ou une image.  Avec
+            Claude, les textes du système voyagent à part : ils ne font pas une question.
+        */
+        bool asks_something(const json& request, bool claude)
+        {
+            for (const message& msg : messages_of(request))
+            {
+                if (claude && msg.role == "system") continue;
+                for (const part& p : msg.parts)
+                    if (p.image || p.text.find_first_not_of(" \t\r\n") != std::string::npos) return true;
+            }
+            return false;
+        }
+
+        /*
+            Le contenu d'une réponse de l'interface d'OpenAI : un texte, ou une liste de blocs typés
+            (les modèles de Mistral qui raisonnent), dont les blocs « thinking » portent le
+            raisonnement, en texte ou en liste de textes.  Un bloc d'un autre type est ignoré, et les
+            blocs de raisonnement aussi quand la réponse donne déjà le raisonnement dans son champ.
+        */
+        template <typename writer>
+        void write_content(const json& content, bool reasoning_given, writer&& write)
+        {
+            if (content.is_string()) write(GULLIVER_EVENT_CONTENT, content.as_string());
+            if (!content.is_array()) return;
+            for (const json& b : content.elements())
+            {
+                const std::string kind = b["type"].as_string();
+                if (kind == "text") write(GULLIVER_EVENT_CONTENT, b["text"].as_string());
+                if (kind != "thinking" || reasoning_given) continue;
+                const json& thinking = b["thinking"];
+                if (thinking.is_string()) write(GULLIVER_EVENT_REASONING, thinking.as_string());
+                if (!thinking.is_array()) continue;
+                for (const json& t : thinking.elements())
+                    if (t["type"].as_string() == "text") write(GULLIVER_EVENT_REASONING, t["text"].as_string());
+            }
+        }
+
         // Le type de média et les données en base64 d'une URL de données d'image.
         bool split_data_url(const std::string& url, std::string& media_type, std::string& data)
         {
@@ -1258,6 +1297,9 @@ namespace gulliver
             for (const json& c : m["content"].elements())
                 if (c["type"].as_string() == "input_audio")
                     return refuse(400, "audio_input_not_supported", "the relay sends no sound");
+        // Une question vide ne part pas : le moteur extérieur la refuserait, ou la ferait payer pour rien.
+        if (!asks_something(request, st.relay.provider == "claude"))
+            return refuse(400, "invalid_value", "messages carry no text and no image to send");
         std::lock_guard<std::mutex> lock(jobs_m_);
         if (stopped_) return refuse(503, "server_error", "the service is stopping");
         reap();
@@ -1632,7 +1674,7 @@ namespace gulliver
             const json& d = choice["delta"];
             if (d["reasoning_content"].is_string()) emit(GULLIVER_EVENT_REASONING, d["reasoning_content"].as_string());
             else if (d["reasoning"].is_string()) emit(GULLIVER_EVENT_REASONING, d["reasoning"].as_string());
-            if (d["content"].is_string()) emit(GULLIVER_EVENT_CONTENT, d["content"].as_string());
+            write_content(d["content"], d["reasoning_content"].is_string() || d["reasoning"].is_string(), emit);
             if (choice["finish_reason"].is_string())
             {
                 const std::string f = choice["finish_reason"].as_string();
@@ -1766,7 +1808,8 @@ namespace gulliver
                     emit(GULLIVER_EVENT_REASONING, msg["reasoning_content"].as_string());
                 else if (msg["reasoning"].is_string())
                     emit(GULLIVER_EVENT_REASONING, msg["reasoning"].as_string());
-                if (msg["content"].is_string()) emit(GULLIVER_EVENT_CONTENT, msg["content"].as_string());
+                write_content(msg["content"], msg["reasoning_content"].is_string() || msg["reasoning"].is_string(),
+                    emit);
                 const std::string f = choice["finish_reason"].as_string();
                 finish = f == "length" || f == "content_filter" ? f : "stop";
                 prompt_tokens = a["usage"]["prompt_tokens"].as_int(0);

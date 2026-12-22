@@ -1,3 +1,10 @@
+## 2026-12-22 — Lire les blocs typés de Mistral et refuser une question vide (9.8.1)
+
+- **Quoi** : le relais lit un contenu envoyé en blocs typés ; une question sans texte ni image reçoit une erreur 400 sans partir chez le fournisseur.
+- **Fichiers** : `host/relay.cpp`, `tests/test_host.cpp`, `web/openapi.json`, documents, version.
+- **Pourquoi** : réponse perdue, et appel inutile (étape 5 de la partie A).
+- **Étapes** : plan relu trois fois ; essais sur un faux fournisseur dans `test_host`, jamais sur le vrai Mistral ; test complet.
+
 ## 2026-12-22 — Garder les champs de Word et régler la sensibilité de Pseudalis (9.8.0)
 
 - **Quoi** : structure des champs de Word conservée ; réglage `sensitivity` de 1 à 3, appliqué sans redémarrage ; interface du moteur 6.

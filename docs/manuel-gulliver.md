@@ -2,7 +2,7 @@
 
 *Un assistant de discussion qui tourne sur le Mac lui-même : les modèles, les documents et les conversations restent à la maison.*
 
-Version décrite : **Gulliver 9.8.0**. Ce manuel dit comment se servir de Gulliver ; la façon dont il est construit est dans le [mémo du portage](memo-portage-macos-arm64.md), et son histoire dans le [blog](../blog/README.md).
+Version décrite : **Gulliver 9.8.1**. Ce manuel dit comment se servir de Gulliver ; la façon dont il est construit est dans le [mémo du portage](memo-portage-macos-arm64.md), et son histoire dans le [blog](../blog/README.md).
 
 ---
 
@@ -118,7 +118,7 @@ Après un mauvais mot de passe, **la page n'affiche rien** et garde ce qui est t
 | Bibliothèque | Cherche aussi dans vos documents du Mac et dans les documents communs (partie 6) ; allumé par défaut |
 | Cadenas | Le relais : la question part vers un modèle extérieur réglé par l'administrateur, les valeurs personnelles pseudonymisées par Pseudalis ; éteint, tout reste sur ce Mac |
 
-Chaque choix vaut pour sa discussion. Le relais éteint d'office la bibliothèque : aucun document ne quitte le Mac sans avoir été joint exprès.
+Chaque choix vaut pour sa discussion. Le relais éteint d'office la bibliothèque : aucun document ne quitte le Mac sans avoir été joint exprès. Une question vide (ni texte ni image) ne part pas vers le modèle extérieur.
 
 Le texte tapé et pas encore envoyé (le brouillon) est gardé dans votre profil, sur le Mac : il se retrouve après un rechargement de la page, ou depuis un autre appareil connecté au même profil, et un autre profil ne le voit pas. Une discussion privée ne garde pas de brouillon.
 

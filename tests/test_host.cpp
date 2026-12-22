@@ -2444,6 +2444,28 @@ int main(int argc, char** argv)
                     "application/json");
                 return;
             }
+            // Les blocs typés des modèles de Mistral qui raisonnent, d'un bloc puis en flux.
+            if (mode == "typed_whole")
+            {
+                res.set_content("{\"choices\": [{\"message\": {\"content\": [{\"type\": \"thinking\", \"thinking\": "
+                    "[{\"type\": \"text\", \"text\": \"Xoydoeh vit \xC3\xA0 \"}, {\"type\": \"text\", \"text\": "
+                    "\"Qbspm.\"}]}, {\"type\": \"reference\", \"reference_ids\": [1]}, {\"type\": \"text\", \"text\": "
+                    "\"Xoydoeh Nuggwdfsorn habite Qbspm.\"}]}, \"finish_reason\": \"stop\"}], \"usage\": "
+                    "{\"prompt_tokens\": 5, \"completion_tokens\": 6}}", "application/json");
+                return;
+            }
+            if (mode == "typed")
+            {
+                std::string flow;
+                for (const char* c : {
+                    "[{\"type\": \"thinking\", \"thinking\": [{\"type\": \"text\", \"text\": \"Xoydoeh vit \xC3\xA0 Qbs\"}]}]",
+                    "[{\"type\": \"thinking\", \"thinking\": \"pm.\"}]",
+                    "[{\"type\": \"text\", \"text\": \"Xoydoeh Nugg\"}]", "\"wdfsorn habite Qbspm.\"" })
+                    flow += std::string("data: {\"choices\": [{\"delta\": {\"content\": ") + c + "}}]}\n\n";
+                flow += "data: {\"choices\": [{\"delta\": {}, \"finish_reason\": \"stop\"}]}\n\ndata: [DONE]\n\n";
+                res.set_content(flow, "text/event-stream");
+                return;
+            }
             if (mode == "page")
             {
                 res.set_content("<html><body>Sign in</body></html>", "text/html");
@@ -2744,6 +2766,45 @@ int main(int argc, char** argv)
         {
             std::lock_guard<std::mutex> lock(mock.m);
             mock.mode = "ok";
+        }
+        // La même réponse en blocs typés, en flux puis d'un bloc.
+        for (const char* mode : { "typed", "typed_whole" })
+        {
+            {
+                std::lock_guard<std::mutex> lock(mock.m);
+                mock.mode = mode;
+            }
+            check(ask(request, a, status, code) && a->error.empty() && a->content == "Jean Dupont habite Paris."
+                && a->reasoning == "Jean vit \xC3\xA0 Paris.", std::string("an answer in typed blocks (") + mode
+                + ") keeps its text and its reasoning (" + a->content + " | " + a->reasoning + " | " + a->error + ")");
+        }
+        // Une question sans texte ni image : refusée ici, rien n'atteint le moteur extérieur.
+        {
+            {
+                std::lock_guard<std::mutex> lock(mock.m);
+                mock.mode = "ok";
+                mock.body = json();
+            }
+            bool all_refused = true;
+            for (const char* messages : { "[{\"role\": \"user\", \"content\": \"\"}]",
+                "[{\"role\": \"user\", \"content\": \" \\n\"}]", "[{\"role\": \"user\", \"content\": []}]",
+                "[{\"role\": \"user\"}]", "[{\"role\": \"inconnu\", \"content\": \"Bonjour\"}]" })
+            {
+                json empty = request;
+                empty["messages"] = json::parse_or_null(messages);
+                std::shared_ptr<answer> none;
+                all_refused = !ask(empty, none, status, code) && status == 400 && code == "invalid_value" && all_refused;
+            }
+            json image_alone = request;
+            image_alone["messages"] = json::parse_or_null("[{\"role\": \"user\", \"content\": []}]");
+            image_alone["messages"].at(0)["content"].push_back(picture);
+            bool nothing_left = false;
+            {
+                std::lock_guard<std::mutex> lock(mock.m);
+                nothing_left = !mock.body.is_object();
+            }
+            check(all_refused && nothing_left && ask(image_alone, a, status, code) && a->error.empty(),
+                "a question without text nor image is refused before anything leaves, an image alone is a question");
         }
         gulliver::relay_settings tested = hs.relay;
         const json listed = relay.test(tested);
