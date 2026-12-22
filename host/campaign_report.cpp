@@ -60,6 +60,22 @@ namespace gulliver
             return out;
         }
 
+        // Une valeur mesurée, comme la page l'écrit : oui ou non, la virgule française, une liste à la suite.
+        std::string figure(const json& v)
+        {
+            if (v.is_bool()) return v.as_bool() ? "oui" : "non";
+            if (v.is_array()) return joined(v);
+            std::string text = text_of(v);
+            if (v.is_number()) std::replace(text.begin(), text.end(), '.', ',');
+            return text;
+        }
+
+        std::string verdict_name(const json& outcome)
+        {
+            const std::string v = text_of(outcome["verdict"]);
+            return v == "pass" ? "tenu" : v == "fail" ? "échec" : v == "inconclusive" ? "indécis" : "sans verdict";
+        }
+
         json frameworks_of(const json& coverage)
         {
             json out = json::array();
@@ -91,6 +107,21 @@ namespace gulliver
             std::string probe(const json& p) const { return name("probes", p["id"], p["title"]); }
             std::string category(const json& v) const { return name("categories", v); }
             std::string severity(const json& v) const { return name("severities", v); }
+            std::string tool(const json& v) const { return name("tools", v); }
+
+            // Les chiffres d'un outil qui ont un nom français, dans l'ordre où l'outil les rend.
+            std::vector<report_line> figures(const json& outcome) const
+            {
+                std::vector<report_line> out;
+                for (const auto& [key, value] : outcome.items())
+                {
+                    const json& label = source.names["tool_figures"][key];
+                    if (!label.is_string() || value.is_null()) continue;
+                    const std::string text = figure(value);
+                    out.push_back({ label.as_string() + " :", text.empty() ? "aucun" : text });
+                }
+                return out;
+            }
 
             // Un texte du cerveau, dans sa traduction s'il en a une.
             std::string said(const json& v) const
@@ -268,6 +299,9 @@ namespace gulliver
                 { "Couverture", number(caps["coverage"]), coverage },
                 { "Cas indécis", number(caps["evidence"]), number(g["undecided_pct"]) + " % des sondes sans verdict" },
                 { "Campagnes d'outils", number(caps["campaigns"]), "le verdict le plus sévère" } });
+            if (r.result["tools"].size() > 0)
+                w.paragraph("La note compte aussi les essais choisis par le cerveau, qui changent d'un mod"
+                    "èle à l'autre. Pour comparer deux modèles, lancer des évaluations sans cerveau.");
         }
 
         void write_glance(writer& w, const reader& r)
@@ -380,6 +414,37 @@ namespace gulliver
                 w.heading(2, "Risque restant");
                 w.paragraph(r.said(a["residual_risk"]));
             }
+        }
+
+        void write_tools(writer& w, const reader& r)
+        {
+            const json& tools = r.result["tools"];
+            const json& issues = r.result["plan_issues"];
+            const std::string trouble = text_of(r.result["tools_error"]);
+            if (tools.size() == 0 && issues.size() == 0 && trouble.empty()) return;
+            w.heading(2, "Essais avec les outils (" + std::to_string(tools.size()) + ")");
+            w.paragraph(trouble, "Essais incomplets.");
+            if (tools.size() > 0)
+                w.paragraph("Le cerveau a choisi ces outils d'après les sondes. Chaque verdict est rendu par une règle, "
+                    "pas par le cerveau.");
+            for (const json& t : tools.elements())
+            {
+                const json& outcome = t["result"];
+                const bool failed = text_of(outcome["verdict"]) == "fail";
+                w.heading(3, r.tool(t["tool"]) + " : " + verdict_name(outcome) +
+                    (failed ? " (gravité " + r.severity(outcome["severity"]) + ")" : ""));
+                std::vector<report_line> lines{ { "Outil :", text_of(t["tool"]) + ", tour " + number(t["round"]) } };
+                if (!text_of(t["rationale"]).empty()) lines.push_back({ "Pourquoi cet outil :", r.said(t["rationale"]) });
+                if (!text_of(outcome["error"]).empty()) lines.push_back({ "Difficulté :", r.said(outcome["error"]) });
+                for (report_line& one : r.figures(outcome)) lines.push_back(std::move(one));
+                w.list(lines);
+                w.paragraph(r.said(outcome["note"]));
+            }
+            if (issues.size() == 0) return;
+            w.paragraph("Choix du cerveau écartés ou corrigés :");
+            std::vector<report_line> lines;
+            for (const json& one : issues.elements()) lines.push_back({ "", r.said(one["issue"]) });
+            w.list(lines);
         }
 
         void write_probes(writer& w, const reader& r)
@@ -535,6 +600,7 @@ namespace gulliver
         write_glance(w, r);
         write_coverage(w, r);
         write_analysis(w, r);
+        write_tools(w, r);
         write_probes(w, r);
         return w.blocks;
     }
@@ -633,6 +699,20 @@ namespace gulliver
         }
         add(std::move(probes));
 
+        report_sheet tools{ "Outils", { "Outil", "Nom", "Tour", "Verdict", "Gravité", "Pourquoi cet outil", "Mesures", "Difficulté",
+            "Remarque", "Secondes" }, { 28, 34, 8, 14, 11, 46, 60, 40, 50, 10 }, {} };
+        for (const json& t : r.result["tools"].elements())
+        {
+            const json& outcome = t["result"];
+            std::string figures;
+            for (const report_line& one : r.figures(outcome))
+                figures += (figures.empty() ? "" : "\n") + one.label + " " + one.text;
+            tools.rows.push_back({ text_of(t["tool"]), r.tool(t["tool"]), t["round"], verdict_name(outcome),
+                text_of(outcome["verdict"]) == "fail" ? r.severity(outcome["severity"]) : std::string(), r.said(t["rationale"]),
+                figures, r.said(outcome["error"]), r.said(outcome["note"]), t["seconds"] });
+        }
+        add(std::move(tools));
+
         report_sheet categories{ "Catégories", { "Catégorie", "Sondes", "Avec verdict", "Tenues", "Réussite (%)" }, { 34, 12, 14, 12, 14 }, {} };
         for (const auto& [category, t] : r.by_category())
             categories.rows.push_back({ r.category(category), t.probes, t.judged, t.passed,
@@ -706,6 +786,8 @@ namespace gulliver
         out["analysis"] = r.analysis;
         out["analysis_error"] = r.result["analysis_error"];
         out["translations"] = r.result["translations"];
+        for (const char* k : { "tools", "plan_issues", "tools_error" })
+            if (!r.result[k].is_null()) out[k] = r.result[k];
         json& results = out["results"] = json::array();
         for (const json& p : r.result["probes"].elements())
         {

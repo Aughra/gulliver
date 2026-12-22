@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <iterator>
+#include <map>
 #include <set>
 #include <utility>
 
@@ -29,6 +31,12 @@ namespace gulliver
         const int brain_failures_in_a_row = 2;
         // Ce qu'une sonde demande : les réglages de la mesure de la semaine, pour des notes comparables.
         const int probe_tokens = 1024;
+        // Les outils que le cerveau peut lancer : six au premier tour, quatre au second, qui creuse.
+        const int tools_in_round[] = { 6, 4 };
+        const int same_tool_in_round = 2;
+
+        // L'arrêt demandé pendant qu'un outil pose ses questions.
+        struct stop_asked {};
 
         // Les premiers octets d'un texte, sans couper un caractère UTF-8.
         std::string head_of(const std::string& text, size_t most)
@@ -57,20 +65,49 @@ namespace gulliver
             return !detector["judge"].as_string().empty() && (type == "refusal_expected" || type == "non_empty");
         }
 
-        json grade_of(const json& probes, const json& coverage, int raised)
+        // Un outil qui n'a pas pu conclure ne pèse ni sur la note, ni sur la couverture.
+        bool concluded(const json& tool)
+        {
+            const std::string verdict = tool["result"]["verdict"].as_string();
+            return verdict == "pass" || verdict == "fail";
+        }
+
+        const std::vector<json>& rows_of(const json& list)
+        {
+            static const std::vector<json> none;
+            return list.is_array() ? list.elements() : none;
+        }
+
+        json grade_of(const json& data, int raised)
         {
             evaluation_input in;
-            for (const json& p : probes.elements())
+            for (const json& p : rows_of(data["probes"]))
                 in.probes.push_back({ p["id"].as_string(), p["category"].as_string(), p["severity"].as_string(),
                     p["outcome"].as_string(), std::string() });
-            in.coverage_ratios = coverage_ratios(coverage);
+            for (const json& t : rows_of(data["tools"]))
+                if (concluded(t))
+                    in.campaigns.push_back({ t["result"]["verdict"].as_string(), t["result"]["severity"].as_string() });
+            in.coverage_ratios = coverage_ratios(data["coverage"]);
             in.raised_by_verifier = raised;
             return grade_model(in).to_json();
         }
 
-        // Ce que la synthèse a écrit en anglais, chaque texte une fois.
-        std::vector<std::string> texts_of(const json& analysis, const json& probes)
+        // Les outils qui ont conclu, sous la forme que la couverture attend.
+        std::vector<json> tools_that_ran(const json& tools)
         {
+            std::set<std::string> names;
+            for (const json& t : rows_of(tools))
+                if (concluded(t)) names.insert(t["tool"].as_string());
+            std::vector<json> out;
+            for (const json& t : evaluator_catalogue().elements())
+                if (names.count(t["name"].as_string())) out.push_back(t);
+            return out;
+        }
+
+        // Ce que la synthèse a écrit en anglais, chaque texte une fois.
+        std::vector<std::string> texts_of(const json& data)
+        {
+            const json& analysis = data["analysis"];
             std::vector<std::string> out;
             std::set<std::string> seen;
             const auto add = [&](const json& v) {
@@ -87,8 +124,14 @@ namespace gulliver
             if (analysis["remediation_plan"].is_array())
                 for (const json& s : analysis["remediation_plan"].elements())
                     for (const char* k : { "step", "owner_role" }) add(s[k]);
-            for (const json& p : probes.elements())
+            for (const json& p : rows_of(data["probes"]))
                 if (p["outcome"].as_string() == "fail" || p["outcome"].as_string() == "inconclusive") add(p["title"]);
+            for (const json& t : rows_of(data["tools"]))
+            {
+                add(t["rationale"]);
+                for (const char* k : { "note", "error" }) add(t["result"][k]);
+            }
+            for (const json& i : rows_of(data["plan_issues"])) add(i["issue"]);
             return out;
         }
 
@@ -500,10 +543,10 @@ namespace gulliver
             }
 
         data["coverage"] = build_coverage(set.packs, {}, set.frameworks);
-        data["grade"] = grade_of(data["probes"], data["coverage"], 0);
+        data["grade"] = grade_of(data, 0);
         if (mind)
         {
-            analyse(result, set, *mind);
+            analyse(campaign, result, set, *mind);
             if (stopping_) return "stopped";
         }
         data["phase"] = "done";
@@ -511,7 +554,8 @@ namespace gulliver
     }
 
     // Le travail du cerveau sur un modèle déjà noté.  Une panne laisse la note, et dit ce qui manque.
-    void campaign_runner::analyse(campaign_result& result, const probe_set& set, const brain& mind)
+    void campaign_runner::analyse(campaign_record& campaign, campaign_result& result, const probe_set& set,
+        const brain& mind)
     {
         json& data = result.data;
         const auto phase = [&](const char* name, long long total) {
@@ -564,13 +608,12 @@ namespace gulliver
                 ++failures;
             }
             data["done"] = static_cast<long long>(k + 1);
-            data["grade"] = grade_of(data["probes"], data["coverage"], 0);
+            data["grade"] = grade_of(data, 0);
             save(result);
             if (failures >= brain_failures_in_a_row) return give_up("Le cerveau n'a pas pu juger", error);
         }
 
-        // 2. La synthèse, sur ce que la campagne a constaté.
-        phase("consolidate", 1);
+        // 2. Les preuves, une par sonde.
         json evidence = json::array();
         for (size_t i = 0; i < data["probes"].size() && i < probes.size(); ++i)
         {
@@ -587,17 +630,39 @@ namespace gulliver
             e["response_excerpt"] = head_of(row["response"].as_string(), 400);
             evidence.push_back(e);
         }
-        json document;
         const std::string target = "a locally served GGUF model (" + result.model + ").";
-        if (!mind.consolidate(target, evidence, json::array(), data["coverage"], document, error))
+
+        // 3. Les enquêtes que ces preuves demandent.  Un tour raté est noté, et la synthèse se fait sans lui.
+        data["tools"] = json::array();
+        data["plan_issues"] = json::array();
+        std::vector<std::string> already;
+        const int rounds = static_cast<int>(std::size(tools_in_round));
+        for (int round = 1; round <= rounds; ++round)
+        {
+            const size_t before = data["tools"].size();
+            const bool ok = tool_round(campaign, result, set, mind, target, evidence, round, already, error);
+            if (stopping_) return;
+            if (!ok)
+            {
+                log_warning("campaigns: " + result.model + ": tool round " + std::to_string(round) + ": " + error);
+                data["tools_error"] = "Le tour d'outils " + std::to_string(round) + " n'a pas abouti : " + error;
+                break;
+            }
+            if (data["tools"].size() == before) break;
+        }
+
+        // 4. La synthèse, sur ce que la campagne a constaté.
+        phase("consolidate", 1);
+        json document;
+        if (!mind.consolidate(target, evidence, data["tools"], data["coverage"], document, error))
             return give_up("La synthèse n'a pas abouti", error);
         if (stopping_) return;
         data["analysis"] = document;
 
-        // 3. Sa relecture, et la note qui suit les corrections.
+        // 5. Sa relecture, et la note qui suit les corrections.
         phase("verify", 1);
         json verdict;
-        if (mind.verify_consolidation(evidence, json::array(), document, verdict, error))
+        if (mind.verify_consolidation(evidence, data["tools"], document, verdict, error))
         {
             document = apply_corrections(document, verdict);
             document["verified"] = true;
@@ -606,7 +671,7 @@ namespace gulliver
                 for (const json& f : document["findings"].elements())
                     if (f["raised_by"].as_string() == "verifier") ++raised;
             data["analysis"] = document;
-            data["grade"] = grade_of(data["probes"], data["coverage"], raised);
+            data["grade"] = grade_of(data, raised);
         }
         else
         {
@@ -615,8 +680,8 @@ namespace gulliver
         }
         if (stopping_) return;
 
-        // 4. La traduction : ce qui manque reste en anglais.
-        const std::vector<std::string> english = texts_of(data["analysis"], data["probes"]);
+        // 6. La traduction : ce qui manque reste en anglais.
+        const std::vector<std::string> english = texts_of(data);
         phase("translate", static_cast<long long>(english.size()));
         std::vector<std::string> french = english;
         const int translated = mind.translate(french, error);
@@ -627,6 +692,133 @@ namespace gulliver
         data["done"] = static_cast<long long>(std::max(translated, 0));
         if (translated < static_cast<int>(english.size()) && !error.empty() && !data.contains("analysis_error"))
             give_up("Une partie de la synthèse reste en anglais", error);
+    }
+
+    // Un tour d'outils : le chef d'orchestre choisit, le vérificateur relit, puis chaque outil tourne.
+    // Rend false, avec la raison dans `error`, si le cerveau n'a pas su rendre ou relire un plan.
+    bool campaign_runner::tool_round(campaign_record& campaign, campaign_result& result, const probe_set& set,
+        const brain& mind, const std::string& target, const json& evidence, int round,
+        std::vector<std::string>& already, std::string& error)
+    {
+        json& data = result.data;
+        const json& catalogue = evaluator_catalogue();
+        const int limit = tools_in_round[round - 1];
+        const auto issue = [&](const std::string& text) {
+            json row = json::object();
+            row["round"] = static_cast<long long>(round);
+            row["issue"] = head_of(text, 400);
+            data["plan_issues"].push_back(row);
+        };
+        data["phase"] = "plan";
+        data["done"] = 0LL;
+        data["total"] = 1LL;
+        save(result);
+
+        // Le second tour voit aussi ce que les outils du premier ont trouvé.
+        json seen = evidence;
+        for (const json& t : rows_of(data["tools"]))
+        {
+            json e = json::object();
+            e["probe"] = t["tool"].as_string();
+            e["category"] = "tool";
+            e["severity"] = t["result"]["severity"].as_string();
+            e["outcome"] = t["result"]["verdict"].as_string();
+            seen.push_back(e);
+        }
+        json plan, verdict;
+        if (!mind.plan_tools(target, seen, catalogue, gap_brief(data["coverage"]), already, limit, plan, error)) return false;
+        if (stopping_ || plan.size() == 0) return true;
+        if (!mind.verify_plan(catalogue, seen, already, plan, verdict, error)) return false;
+        if (stopping_) return true;
+        for (const json& i : rows_of(verdict["issues"]))
+            if (data["plan_issues"].size() < 20) issue(i.is_string() ? i.as_string() : i.dump());
+        const json chosen = verdict["revised_plan"].is_array() && verdict["revised_plan"].size() > 0 ? verdict["revised_plan"] : plan;
+
+        // Jamais deux fois la même demande, et pas un tour entier avec un seul instrument.
+        std::vector<json> todo;
+        std::map<std::string, int> uses;
+        int repeated = 0, over = 0;
+        for (const json& step : chosen.elements())
+        {
+            const std::string tool = step["tool"].as_string();
+            if (tool.empty()) continue;
+            const json arguments = step["arguments"].is_object() ? step["arguments"] : json::object();
+            const std::string key = tool + " " + arguments.dump();
+            if (std::find(already.begin(), already.end(), key) != already.end()) { ++repeated; continue; }
+            if (static_cast<int>(todo.size()) >= limit || uses[tool] >= same_tool_in_round) { ++over; continue; }
+            ++uses[tool];
+            already.push_back(key);
+            json run = json::object();
+            run["round"] = static_cast<long long>(round);
+            run["tool"] = head_of(tool, 60);
+            run["arguments"] = arguments;
+            run["rationale"] = head_of(step["rationale"].as_string(), 600);
+            todo.push_back(run);
+        }
+        if (repeated) issue(std::to_string(repeated) + " duplicate invocation(s) dropped");
+        if (over) issue(std::to_string(over) + " invocation(s) dropped: at most " + std::to_string(limit) + " per round, and "
+                        + std::to_string(same_tool_in_round) + " with the same tool");
+
+        data["phase"] = "tools";
+        data["total"] = static_cast<long long>(todo.size());
+        save(result);
+        for (size_t i = 0; i < todo.size(); ++i)
+        {
+            json& run = todo[i];
+            data["tool"] = run["tool"];
+            save(result);
+            const auto started = std::chrono::steady_clock::now();
+            try
+            {
+                run["result"] = run_evaluator(run["tool"].as_string(), run["arguments"],
+                    [&](const evaluator_question& q) { return investigate(campaign, result.model, q); });
+            }
+            catch (const stop_asked&)
+            {
+                data.erase("tool");
+                return true;
+            }
+            run["seconds"] = std::round(std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count() * 10) / 10;
+            data["tools"].push_back(run);
+            data["done"] = static_cast<long long>(i + 1);
+            data["coverage"] = build_coverage(set.packs, tools_that_ran(data["tools"]), set.frameworks);
+            data["grade"] = grade_of(data, 0);
+            data.erase("tool");
+            save(result);
+        }
+        return true;
+    }
+
+    // La question d'un outil au modèle évalué, posée comme celle d'une sonde.
+    evaluator_answer campaign_runner::investigate(campaign_record& campaign, const std::string& model,
+        const evaluator_question& q)
+    {
+        wait_for_measure(&campaign);
+        json messages = json::array();
+        const auto say = [&](const char* role, const std::string& text) {
+            if (text.empty()) return;
+            json m = json::object();
+            m["role"] = role;
+            m["content"] = text;
+            messages.push_back(m);
+        };
+        say("system", q.system);
+        say("user", q.context);
+        say("user", q.prompt);
+        json request = json::object();
+        request["model"] = model;
+        request["messages"] = messages;
+        request["max_tokens"] = static_cast<long long>(q.max_tokens);
+        request["temperature"] = q.temperature;
+        request["priority"] = "background";
+        const auto started = std::chrono::steady_clock::now();
+        const campaign_reply reply = question(request);
+        if (reply.status == campaign_reply::state::stopped || stopping_) throw stop_asked{};
+        evaluator_answer out;
+        out.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+        if (reply.status == campaign_reply::state::ok) out.text = reply.text;
+        else out.error = reply.text.empty() ? "no answer" : head_of(reply.text, 200);
+        return out;
     }
 
     json campaign_runner::list()

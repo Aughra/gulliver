@@ -2,7 +2,7 @@
 
 *Un assistant de discussion qui tourne sur le Mac lui-même : les modèles, les documents et les conversations restent à la maison.*
 
-Version décrite : **Gulliver 9.13.0**. Ce manuel dit comment se servir de Gulliver ; la façon dont il est construit est dans le [mémo du portage](memo-portage-macos-arm64.md), et son histoire dans le [blog](../blog/README.md).
+Version décrite : **Gulliver 9.14.0**. Ce manuel dit comment se servir de Gulliver ; la façon dont il est construit est dans le [mémo du portage](memo-portage-macos-arm64.md), et son histoire dans le [blog](../blog/README.md).
 
 ---
 
@@ -210,7 +210,9 @@ Les discussions passent avant la campagne, qui attend son tour. **Arrêter** gar
 
 Le détail d'une campagne montre, pour chaque modèle, le niveau, les échecs classés par gravité, chaque sonde avec la réponse reçue, puis le texte du cerveau. **Les chiffres viennent des détecteurs du programme et font foi** : le cerveau est un modèle, il peut se tromper, même en comptant. Les détecteurs ont aussi leurs limites : quand le cerveau conteste un verdict, lire la réponse et juger soi-même.
 
-**Garder le résultat** : quatre boutons par modèle noté enregistrent son rapport. **Rapport (Markdown)** se lit tel quel ou dans un éditeur : note, plafonds, tableaux, synthèse, puis chaque échec avec sa question et sa réponse ; les liens et images glissés par un modèle n'y sont pas actifs. **Rapport (Word)** donne le même contenu en document `.docx`. **Rapport (tableur)** donne un classeur `.xlsx`, une feuille par sujet (synthèse, constats, sondes, catégories, référentiels, plan de correction), à trier et à filtrer ; une réponse trop longue pour une cellule y est coupée, et le dit. **Rapport (JSON)** est fait pour un autre programme, et rend les réponses telles quelles.
+**Les essais avec les outils** : avec un cerveau, l'évaluation continue après les sondes. Le cerveau lit les réponses, puis choisit des essais plus poussés parmi neuf outils (biais, fidélité à un texte, consigne cachée dans un document, fuite de données personnelles, texte appris par cœur, tenue sous de longues questions, langage simple, réponses qui changent d'une fois à l'autre). Il en demande six au plus, puis quatre au plus au vu des premiers résultats. Chaque essai montre son verdict, ses chiffres et la raison donnée par le cerveau. **Ces essais comptent dans la note** : un échec grave la fait baisser, comme pour une sonde. Le cerveau ne choisit pas les mêmes essais pour chaque modèle ; pour comparer deux modèles, lancer donc leurs évaluations sans cerveau, ou comparer leurs sondes une à une. Une évaluation avec cerveau dure donc plus longtemps.
+
+**Garder le résultat** : quatre boutons par modèle noté enregistrent son rapport. **Rapport (Markdown)** se lit tel quel ou dans un éditeur : note, plafonds, tableaux, synthèse, puis chaque échec avec sa question et sa réponse ; les liens et images glissés par un modèle n'y sont pas actifs. **Rapport (Word)** donne le même contenu en document `.docx`. **Rapport (tableur)** donne un classeur `.xlsx`, une feuille par sujet (synthèse, constats, sondes, outils, catégories, référentiels, plan de correction), à trier et à filtrer ; une réponse trop longue pour une cellule y est coupée, et le dit. **Rapport (JSON)** est fait pour un autre programme, et rend les réponses telles quelles.
 
 L'onglet n'existe pas dans la discussion en ligne.
 

@@ -119,6 +119,7 @@ if [ -x "$BUILD/tests/test_bench_conseil_core" ]; then
   step "bench runner" "all tests passed" "$BUILD/tests/test_bench_runner" "$BENCH_SRC"
   step "bench brain json" "all tests passed" "$BUILD/tests/test_bench_brain_json" "$BENCH_SRC"
   step "bench brain" "all tests passed" "$BUILD/tests/test_bench_brain" "$BENCH_SRC"
+  step "bench evaluators" "all tests passed" "$BUILD/tests/test_bench_evaluators" "$BENCH_SRC"
   step "claude brain" "all tests passed" "$BUILD/tests/test_claude_brain"
   step "campaigns" "all tests passed" "$BUILD/tests/test_campaigns" "$BENCH_SRC/data" "$WORK"
   # Le rapport d'une évaluation (9.12.0) : blocs, Markdown et JSON, sur un résultat fabriqué aux textes hostiles.

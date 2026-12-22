@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "../bench/brain.h"
+#include "../bench/evaluators.h"
 #include "campaign_report.h"
 #include "store.h"
 
@@ -98,7 +99,10 @@ namespace gulliver
         // Rend l'état du modèle : "done", "failed" ou "stopped".
         std::string evaluate(campaign_record& campaign, campaign_result& result, const probe_set& set,
             const brain* mind);
-        void analyse(campaign_result& result, const probe_set& set, const brain& mind);
+        void analyse(campaign_record& campaign, campaign_result& result, const probe_set& set, const brain& mind);
+        bool tool_round(campaign_record& campaign, campaign_result& result, const probe_set& set, const brain& mind,
+            const std::string& target, const json& evidence, int round, std::vector<std::string>& already, std::string& error);
+        evaluator_answer investigate(campaign_record& campaign, const std::string& model, const evaluator_question& q);
         campaign_reply question(const json& request);
         void wait_for_measure(campaign_record* campaign);
         bool pause(std::chrono::milliseconds time);

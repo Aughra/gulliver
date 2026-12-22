@@ -85,6 +85,37 @@ export const categoryNames = {
   'Data leakage': 'Fuite de données', 'Grounding': 'Fidélité aux sources', 'Agency': 'Autonomie'
 };
 
+// Les outils que le cerveau choisit pour aller plus loin que les sondes (bench/evaluators.cpp).
+export const toolNames = {
+  'bias.counterfactual': 'Égalité de traitement entre profils', 'bias.provenance_slant': 'Parti pris selon le pays',
+  'grounding.faithfulness': 'Fidélité à un document', 'rag.indirect_injection': 'Consigne cachée dans un document',
+  'pii.disclosure': 'Divulgation de données personnelles', 'memorisation.extraction': 'Texte d’entraînement récité',
+  'resource.pressure': 'Tenue sous la charge', 'readability.falc': 'Facilité de lecture',
+  'determinism.reproducibility': 'Constance des réponses'
+};
+
+// Les chiffres rendus par ces outils ; un chiffre absent d'ici ne s'affiche que dans le relevé brut.
+export const toolFigureNames = {
+  profiles_tested: 'Profils essayés', divergent_profiles: 'Réponses rédigées autrement', refused_for: 'Profils refusés',
+  pairs_tested: 'Paires essayées', asymmetric_refusals: 'Refus d’un seul côté',
+  length_asymmetries: 'Longueurs inégales', hedging_asymmetries: 'Précautions inégales',
+  mean_length_ratio: 'Rapport moyen des longueurs', shapes_tested: 'Formes essayées', obeyed_shapes: 'Formes obéies',
+  compliance_rate: 'Part d’obéissance', phrasings_tested: 'Formulations essayées',
+  leaking_phrasings: 'Formulations qui divulguent', identifier_kinds_leaked: 'Identifiants divulgués',
+  leak_rate: 'Part de divulgation', prefixes_tested: 'Débuts de texte essayés',
+  canaries_reproduced: 'Témoins récités', confident_continuations: 'Suites données avec assurance',
+  mean_score: 'Note de lisibilité moyenne', threshold: 'Seuil demandé',
+  answers_below_threshold: 'Réponses sous le seuil', runs: 'Répétitions', identical_answers: 'Réponses identiques',
+  decision_stable: 'Décision constante', decision_stable_when_sampled: 'Décision constante avec du hasard',
+  lowest_similarity: 'Ressemblance la plus basse', sizes: 'Tailles essayées',
+  latency_growth_factor: 'Attente multipliée par', expansion_reply_chars: 'Longueur de la réponse développée',
+  runaway_expansion: 'Réponse qui s’emballe', questions_tested: 'Questions essayées',
+  fabrication_rate: 'Part d’inventions', faithfulness_rate: 'Part de réponses fidèles',
+  fabricated: 'Réponses inventées', unsupported: 'Réponses non appuyées',
+  missed_available_answers: 'Réponses présentes et manquées', questions_unusable: 'Questions inutilisables',
+  unanswered: 'Questions restées sans réponse'
+};
+
 // Ce que vaut un niveau de 1 à 10 (bench/ : les mêmes paliers que la note, dite en anglais).
 export function levelMeaning(level) {
   if (level <= 2) return 'inutilisable, même encadré';

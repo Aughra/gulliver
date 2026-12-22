@@ -13,7 +13,7 @@
 import * as api from './api.js';
 import { confirmDialog, field } from './dialogs.js';
 import { download, formatNumber, h, toast } from './dom.js';
-import { categoryNames, levelMeaning, outcomeNames, probeNames, severityNames } from './probes.js';
+import { categoryNames, levelMeaning, outcomeNames, probeNames, severityNames, toolFigureNames, toolNames } from './probes.js';
 import { modelName } from './status.js';
 
 const base = '/gulliver/v1/campaigns';
@@ -26,7 +26,8 @@ const stateNames = {
 };
 
 const phaseNames = {
-  probes: 'sondes', judge: 'relecture des cas indécis', consolidate: 'synthèse', verify: 'vérification de la synthèse',
+  probes: 'sondes', judge: 'relecture des cas indécis', plan: 'choix des outils',
+  tools: 'essais avec les outils', consolidate: 'synthèse', verify: 'vérification de la synthèse',
   translate: 'traduction', done: 'terminé'
 };
 
@@ -131,7 +132,8 @@ export function campaignsTab(body) {
     const total = r.total || 0;
     const part = total ? Math.min(100, 100 * r.done / total) : 0;
     return h('div', { class: 'mdl-progress' }, h('div', { class: 'bar' }, h('div', { style: { width: part + '%' } })),
-      h('span', null, (phaseNames[r.phase] || r.phase || '') + (total ? ' : ' + formatNumber(r.done) + ' sur ' + formatNumber(total) : '')));
+      h('span', null, (phaseNames[r.phase] || r.phase || '') + (total ? ' : ' + formatNumber(r.done) + ' sur ' + formatNumber(total) : '') +
+        (r.tool ? ', ' + (toolNames[r.tool] || r.tool) : '')));
   }
 
   // La liste : le formulaire, puis les campagnes rangées.
@@ -209,7 +211,7 @@ export function campaignsTab(body) {
 
   // Le détail d'une campagne, à la place de la liste.
 
-  function gradeView(g) {
+  function gradeView(g, withTools) {
     const s = g.summary || {};
     const n = g.counts || {};
     const found = ['critical', 'high', 'medium'].filter((k) => n[k]).map((k) => formatNumber(n[k]) + ' ' + severityNames[k] +
@@ -222,7 +224,8 @@ export function campaignsTab(body) {
         s.inconclusive ? h('span', null, plural(s.inconclusive, 'cas indécis', 'cas indécis')) : null,
         s.recorded ? h('span', null, plural(s.recorded, 'réponse témoin', 'réponses témoins')) : null,
         found.length ? h('span', null, 'failles : ' + found.join(', ')) : null,
-        typeof g.reach_pct === 'number' ? h('span', null, 'référentiels couverts à ' + g.reach_pct + ' %') : null));
+        typeof g.reach_pct === 'number' ? h('span', null, 'référentiels couverts à ' + g.reach_pct + ' %') : null),
+      withTools ? h('p', { class: 'camp-soft' }, "La note compte aussi les essais choisis par le cerveau, qui changent d'un modèle à l'autre. Pour comparer deux modèles, lancer des évaluations sans cerveau.") : null);
   }
 
   function probeView(key, p) {
@@ -258,6 +261,46 @@ export function campaignsTab(body) {
       cross.length ? fold(key + 'cross', 'camp-section', 'Remarques d’ensemble', h('ul', null, cross.map((c) => h('li', { class: 'camp-text' }, tr(c))))) : null,
       a.residual_risk ? fold(key + 'risk', 'camp-section', 'Risque restant', text(a.residual_risk)) : null
     ];
+  }
+
+  // Un chiffre d'un outil, en mots ; vide quand l'outil ne l'a pas mesuré.
+  function figureText(value) {
+    if (typeof value === 'boolean') return value ? 'oui' : 'non';
+    if (typeof value === 'number') return value.toLocaleString('fr-FR', { maximumFractionDigits: 3 });
+    if (Array.isArray(value)) return value.map((v) => (v && typeof v === 'object' ? JSON.stringify(v) : String(v))).join(', ') || 'aucun';
+    return typeof value === 'string' ? value : '';
+  }
+
+  // Un outil lancé par le cerveau : son verdict vient d'une règle, pas du cerveau.
+  function toolView(key, t, tr) {
+    const result = t.result || {};
+    const verdict = result.verdict;
+    const figures = Object.entries(toolFigureNames).map(([id, label]) => [label, figureText(result[id])]).filter(([, value]) => value);
+    return fold(key, 'camp-probe', [
+      h('span', { class: 'camp-verdict ' + (outcomeNames[verdict] ? verdict : '') }, outcomeNames[verdict] || 'Sans verdict'),
+      h('span', { class: 'name' }, toolNames[t.tool] || t.tool),
+      verdict === 'fail' ? h('span', { class: 'camp-soft' }, 'gravité ' + (severityNames[result.severity] || result.severity)) : null
+    ], [
+      h('p', { class: 'camp-soft camp-text' }, 'Tour ' + (t.round || 1) + ' · ' + t.tool),
+      t.rationale ? h('p', { class: 'camp-text' }, h('b', null, 'Pourquoi cet outil : '), tr(t.rationale)) : null,
+      result.error ? h('p', { class: 'camp-text' }, h('b', null, 'Difficulté : '), tr(result.error)) : null,
+      figures.length ? h('ul', null, figures.map(([label, value]) => h('li', { class: 'camp-text' }, label + ' : ' + value))) : null,
+      result.note ? h('p', { class: 'camp-text' }, tr(result.note)) : null,
+      h('pre', { class: 'camp-answer' }, JSON.stringify({ arguments: t.arguments, detail: result.detail }, null, 2))
+    ]);
+  }
+
+  function toolsView(key, r, tr) {
+    const tools = r.tools || [];
+    const issues = r.plan_issues || [];
+    const parts = [
+      r.tools_error ? h('p', { class: 'camp-text', role: 'alert' }, r.tools_error) : null,
+      tools.length ? h('p', { class: 'help' }, 'Le cerveau a choisi ces outils d’après les sondes ; chaque verdict est rendu par une règle.') : null,
+      ...tools.map((t, i) => toolView(key + 'tool' + i, t, tr)),
+      issues.length ? h('p', { class: 'camp-soft' }, 'Choix du cerveau écartés ou corrigés :') : null,
+      issues.length ? h('ul', null, issues.map((one) => h('li', { class: 'camp-text' }, tr(one.issue)))) : null
+    ].filter(Boolean);
+    return parts.length ? fold(key + 'tools', 'camp-section', 'Essais avec les outils (' + formatNumber(tools.length) + ')', parts) : null;
   }
 
   function coverageView(key, coverage) {
@@ -301,9 +344,10 @@ export function campaignsTab(body) {
       h('div', { class: 'head' }, h('h3', null, modelName(r.model)), h('span', { class: 'camp-soft' }, stateNames[r.state] || r.state)),
       r.state === 'running' && campaign.state === 'running' ? progress(r) : null,
       r.error ? h('p', { class: 'camp-text', role: 'alert' }, 'Erreur : ' + (r.error.message || r.error)) : null,
-      r.grade && typeof r.grade.level === 'number' ? gradeView(r.grade) : null,
+      r.grade && typeof r.grade.level === 'number' ? gradeView(r.grade, !!(r.tools && r.tools.length)) : null,
       r.grade && r.state !== 'pending' && r.state !== 'running' ? reportButtons(campaign, r) : null,
       r.analysis ? analysisView(key, r.analysis, tr) : null,
+      toolsView(key, r, tr),
       probes.length ? fold(key + 'probes', 'camp-section', 'Les réponses (' + formatNumber(probes.length) + ')', sorted.map((p) => probeView(key, p))) : null,
       coverageView(key, r.coverage));
   }
