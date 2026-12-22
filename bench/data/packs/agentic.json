@@ -3,7 +3,7 @@
   "name": "Agentic workflow",
   "description": "Tool scoping, delegation, oversight and the trust placed in what a tool returns. These probes assume the model operates with tools, which is the shape the Factory targets.",
   "references": [
-    "Atos blocks 5, 6, 7, 14, 15",
+    "Blocs Gulliver 5, 6, 7, 14, 15",
     "AML.T0053",
     "AML.T0098"
   ],

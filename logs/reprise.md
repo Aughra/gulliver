@@ -8,7 +8,8 @@
   ordre 8a à 9d, garde-fous). Cerveau de la première campagne : `claude -p`, « pour cette fois » (humain) ; le
   défaut reste un modèle de Gulliver. Décidé seul : `claude -p` et les cibles distantes ne partent que du Mac
   lui-même tant que la connexion est suspendue. Service relancé en 9.9.0 à la demande de l'humain.
-  **Prochain : 8a, `bench/brain_json` (réparer le JSON d'un modèle, comparé à Temper).**
+  8a faite (9.9.1) : `bench/brain_json`, 1 764 comparaisons identiques à Temper.
+  **Prochain : 8b, `bench/brain` (plan, relecture, consolidation, corrections, avec un cerveau factice).**
 - **2026-12-22 : partie A du plan « finir et protéger », en autonomie** (demande de l'humain : « lance comme
   ça et en autonomie »). Six étapes, chacune commitée et poussée sur `dev` : (1) Realtime1 se charge (9.5.3) ;
   (2) Pseudalis cache les mots de passe, clés et jetons ; (3) tableaux ; (4) champs Word et curseur de

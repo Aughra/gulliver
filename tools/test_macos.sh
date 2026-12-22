@@ -117,6 +117,7 @@ if [ -x "$BUILD/tests/test_bench_conseil_core" ]; then
   for t in detectors score compare; do step "bench $t" "all tests passed" "$BUILD/tests/test_bench_$t"; done
   step "bench coverage" "all tests passed" "$BUILD/tests/test_bench_coverage" "$BENCH_SRC"
   step "bench runner" "all tests passed" "$BUILD/tests/test_bench_runner" "$BENCH_SRC"
+  step "bench brain json" "all tests passed" "$BUILD/tests/test_bench_brain_json" "$BENCH_SRC"
   step "bench advice" "all tests passed" "$BUILD/tests/test_bench_conseil_core" \
     "$BENCH_SRC/tests/fixtures/modeles-20261124-1350.raw" "$BENCH_SRC/tests/fixtures/conseil_ref.json"
   # Le conseil entier (7.19.0) : la page et le document contre ceux du Python, et les deux cas de test_conseil.py.

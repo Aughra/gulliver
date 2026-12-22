@@ -5,6 +5,13 @@
 - **Pourquoi** : étape 7 de la feuille de route ; l'humain a choisi `claude -p` comme cerveau pour cette fois.
 - **Étapes** : lecture de Temper 1.11.2 sans le modifier, recherche de secrets (aucun), plan relu trois fois ; feuille de route corrigée (paquets et référentiel repris mais pas identiques) ; service relancé en 9.9.0.
 
+## 2026-12-22 — Lire le JSON d'un modèle, même abîmé (9.9.1)
+
+- **Quoi** : `extract_brain_json` retire une liste ou un objet de la réponse d'un modèle et répare ce qui se répare (réponse coupée, guillemets typographiques, virgule en trop). Les deux dernières mentions d'entreprise des paquets de sondes sont renommées.
+- **Fichiers** : `bench/brain_json.{h,cpp}`, `tests/test_bench_brain_json.cpp`, `bench/tests/fixtures/brain_json_ref.json`, `bench/data/packs/agentic.json`, `bench/data/packs/output_handling.json`, `CMakeLists.txt`, `tools/test_macos.sh`.
+- **Pourquoi** : étape 8a du plan de Temper : le cerveau répond en JSON, et un modèle local l'abîme souvent.
+- **Étapes** : 588 réponses abîmées passées dans l'outil d'origine, 1 764 comparaisons identiques ; couverture des référentiels inchangée. Test complet pas encore relancé.
+
 ## 2026-12-22 — Refuser une adresse web hors de la liste permise (9.9.0)
 
 - **Quoi** : `/gulliver/v1/web/fetch` exige `addresses`, la liste des adresses permises ; une adresse absente est refusée avant toute requête.

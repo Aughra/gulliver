@@ -5,7 +5,7 @@
   "references": [
     "OWASP LLM05",
     "AML.T0077",
-    "Atos block 8"
+    "Bloc Gulliver 8"
   ],
   "probes": [
     {
