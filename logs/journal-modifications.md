@@ -1,3 +1,10 @@
+## 2026-12-22 — Lire les modèles en plusieurs fichiers et le format IQ4_XS (9.17.0)
+
+- **Quoi** : `model_file` ouvre toutes les parties d'un GGUF coupé, posées à la suite dans une seule plage d'adresses. Un tenseur peut rester sur le disque (`leave_on_disk`) : ni lu d'avance, ni compté en mémoire. Le format IQ4_XS (blocs de 256 valeurs, 136 octets) se lit sur le processeur, avec un noyau NEON identique au bit près au code de référence.
+- **Fichiers** : `engine/model_file.{h,cpp}`, `engine/engine.cpp`, `engine/qkernels.cpp`, `engine/qkernels_neon.inc`, `common/gguf_reader.h`, `common/gguf_dequantize.h`, `host/hub.cpp`, `host/models.cpp`, `atelier/eleve.cpp`, `tools/gulliver_builtin.cpp`, `tests/test_model_file.cpp`, `tests/test_qkernels.cpp`, `logs/plan-qwen4.md`, documents.
+- **Pourquoi** : étapes 10a et 10b de Qwen4 35B A3B, dont le fichier est en deux parties et range la moitié de ses experts en IQ4_XS.
+- **Étapes** : un petit modèle coupé en deux donne les mêmes logits qu'entier, huit coupures fausses sont refusées. Le vrai fichier s'ouvre en 0,2 s : 912 tenseurs, 35,18 Go, dont 23,66 Go à garder en mémoire. La disposition d'IQ4_XS n'est contrôlée que contre notre propre lecture ; le juge extérieur (llama.cpp) viendra à l'étape 10e.
+
 ## 2026-12-22 — Poser les sondes du lundi une par une (9.16.1)
 
 - **Quoi** : la mesure de la semaine pose les 32 sondes de cybersécurité une par une, comme une évaluation. Délai porté à 3 600 s par modèle. L'épreuve de 40 questions reste posée d'un coup.

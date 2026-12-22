@@ -1526,6 +1526,9 @@ namespace
     // Les poids du fichier, développés en float (rangés par lignes : une ligne GGUF = une ligne de la matrice).
     poids<float> charger(const model_file& file, const model_config& cfg)
     {
+        // L'élève se réécrit d'un bloc, par copie de son fichier : un modèle en plusieurs fichiers n'en est pas un.
+        if (file.part_count() > 1)
+            throw std::runtime_error("atelier_eleve: a model split into several files cannot be trained");
         poids<float> w;
         w.disposer(forme_de(cfg));
         for (const morceau& m : morceaux(w))

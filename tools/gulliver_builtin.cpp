@@ -989,6 +989,8 @@ namespace
     json check_model(const std::string& path, const json& desc, bool converted)
     {
         model_file file(path);
+        // Le catalogue donne une empreinte et une taille par modèle : un seul fichier.
+        if (file.part_count() > 1) throw std::runtime_error("a model split into several files is not supported here");
         const model_config cfg = read_model_config(file);
         gulliver::hf_tokenizer tok;
         tok.load_from_gguf(file.reader());

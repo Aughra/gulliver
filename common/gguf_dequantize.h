@@ -163,6 +163,33 @@ namespace gulliver
         }
     }
 
+    /* L'échelle sur 6 bits, de -32 à 31, du groupe j (32 valeurs) d'un bloc IQ4_XS : quatre bits de poids
+       faible dans p[4..7], deux de poids fort dans p[2..3]. */
+    inline int gguf_iq4_xs_scale(const uint8_t* p, int j)
+    {
+        const unsigned high = static_cast<unsigned>(p[2]) | (static_cast<unsigned>(p[3]) << 8);
+        return static_cast<int>(((p[4 + j / 2] >> (4 * (j % 2))) & 0x0F) | (((high >> (2 * j)) & 3) << 4)) - 32;
+    }
+
+    /* IQ4_XS : les valeurs de IQ4_NL, avec une échelle de bloc (256 valeurs) et une par groupe de 32. */
+    inline void gguf_dq_iq4_xs(const uint8_t* p, float* y)
+    {
+        static const int8_t kvalues[16] = {
+            -127, -104, -83, -65, -49, -35, -22, -10, 1, 13, 25, 38, 53, 69, 89, 113
+        };
+        const float d = gguf_rd_half(p);
+        const uint8_t* qs = p + 8;
+        for (int j = 0; j < 8; ++j, qs += 16, y += 32)
+        {
+            const float scale = d * static_cast<float>(gguf_iq4_xs_scale(p, j));
+            for (int i = 0; i < 16; ++i)
+            {
+                y[i]      = scale * kvalues[qs[i] & 0x0F];
+                y[i + 16] = scale * kvalues[qs[i] >>   4];
+            }
+        }
+    }
+
     /* K-quant super-block formats, 256 values per super-block split into sub-blocks. Sub-block
        scales (and mins) are quantized to 6 bits and rescaled by the fp16 super-block factors d
        (and dmin). Q2/3/4/5_K are asymmetric (scale and min); Q6_K is symmetric (scale only). */
@@ -380,6 +407,7 @@ namespace gulliver
         case ggml_type::Q6_K: gguf_dq_blocks(t, raw, out, 256, 210, gguf_dq_q6_K); break;
         case ggml_type::Q8_K: gguf_dq_blocks(t, raw, out, 256, 292, gguf_dq_q8_K); break;
         case ggml_type::IQ4_NL: gguf_dq_blocks(t, raw, out, 32, 18, gguf_dq_iq4_nl); break;
+        case ggml_type::IQ4_XS: gguf_dq_blocks(t, raw, out, 256, 136, gguf_dq_iq4_xs); break;
         case ggml_type::BF16:
         {
             if (raw.size() < n * 2) throw std::runtime_error("gguf_dequantize: short BF16 buffer for '" + t.name + "'");

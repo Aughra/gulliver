@@ -115,6 +115,36 @@ namespace
         return sum;
     }
 
+    /*
+        IQ4_XS : chaque valeur de quatre bits choisit l'une des seize valeurs de la table, lue seize à la fois
+        (vqtbl1q_s8) ; les sommes de chaque groupe de 32 sont multipliées par l'échelle signée du groupe.
+    */
+    float dot_iq4_xs_neon(const uint8_t* w, const block_q8_K* y, long n)
+    {
+        const uint8x16_t m4 = vdupq_n_u8(0x0F);
+        const int8x16_t table = vld1q_s8(iq4nl_values);
+        float sum = 0.0f;
+        for (long b = 0; b < n / 256; ++b, w += 136)
+        {
+            const uint8_t* qs = w + 8;
+            const int8_t* q8 = y[b].qs;
+            int32x4_t acc1 = vdupq_n_s32(0), acc2 = vdupq_n_s32(0);
+            for (int j = 0; j < 8; j += 2, qs += 32, q8 += 64)
+            {
+                const uint8x16_t q0 = vld1q_u8(qs);
+                const uint8x16_t q1 = vld1q_u8(qs + 16);
+                int32x4_t a1 = vdotq_s32(vdupq_n_s32(0), vqtbl1q_s8(table, vandq_u8(q0, m4)), vld1q_s8(q8));
+                a1 = vdotq_s32(a1, vqtbl1q_s8(table, vshrq_n_u8(q0, 4)), vld1q_s8(q8 + 16));
+                int32x4_t a2 = vdotq_s32(vdupq_n_s32(0), vqtbl1q_s8(table, vandq_u8(q1, m4)), vld1q_s8(q8 + 32));
+                a2 = vdotq_s32(a2, vqtbl1q_s8(table, vshrq_n_u8(q1, 4)), vld1q_s8(q8 + 48));
+                acc1 = vmlaq_n_s32(acc1, a1, gulliver::gguf_iq4_xs_scale(w, j));
+                acc2 = vmlaq_n_s32(acc2, a2, gulliver::gguf_iq4_xs_scale(w, j + 1));
+            }
+            sum += h2f(w) * y[b].d * static_cast<float>(vaddvq_s32(vaddq_s32(acc1, acc2)));
+        }
+        return sum;
+    }
+
     float dot_q6_K_neon(const uint8_t* w, const block_q8_K* y, long n)
     {
         const uint8x16_t m4 = vdupq_n_u8(0x0F);

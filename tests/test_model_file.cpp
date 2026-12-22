@@ -275,6 +275,114 @@ namespace
             !r.empty() ? r.c_str() : same ? "loaded, the values read and the logits checked"
             : "loaded, other logits");
     }
+
+    // Une partie d'un modèle coupé en plusieurs fichiers : les tenseurs [first, last) du modèle entier.
+    struct split_values { uint64_t no = 0, count = 0, tensors = 0; };
+
+    std::vector<unsigned char> make_part(const tiny_gguf& model, size_t first, size_t last, const split_values& v)
+    {
+        const gulliver::gguf_reader g(model.bytes.data(), model.bytes.size());
+        std::vector<unsigned char> b;
+        auto number = [&](uint64_t x, size_t bytes) {
+            for (size_t i = 0; i < bytes; ++i) b.push_back(static_cast<unsigned char>(x >> (8 * i)));
+        };
+        auto text = [&](const std::string& s) {
+            number(s.size(), 8);
+            b.insert(b.end(), s.begin(), s.end());
+        };
+        number(0x46554747u, 4);
+        number(3, 4);
+        number(last - first, 8);
+        uint64_t kv = 0;
+        for (size_t i = 0; i < 8; ++i) kv |= static_cast<uint64_t>(model.bytes[16 + i]) << (8 * i);
+        // Seule la première partie porte les métadonnées du modèle.
+        number(v.no == 0 ? kv + 3 : 3, 8);
+        if (v.no == 0)
+            b.insert(b.end(), model.bytes.begin() + 24, model.bytes.begin()
+                + static_cast<std::ptrdiff_t>(model.find("length name token_embd.weight")->offset));
+        text("split.no"); number(2, 4); number(v.no, 2);
+        text("split.count"); number(2, 4); number(v.count, 2);
+        text("split.tensors.count"); number(5, 4); number(v.tensors, 4);
+        const auto& list = g.tensors();
+        const uint64_t base = first < last ? list[first].offset : 0;
+        uint64_t end = base;
+        for (size_t t = first; t < last; ++t)
+        {
+            text(list[t].name);
+            number(list[t].dims.size(), 4);
+            for (uint64_t d : list[t].dims) number(d, 8);
+            number(static_cast<uint64_t>(list[t].type), 4);
+            number(list[t].offset - base, 8);
+            end = list[t].offset + list[t].nbytes;
+        }
+        while (b.size() % 32 != 0) b.push_back(0);
+        b.insert(b.end(), model.bytes.begin() + static_cast<std::ptrdiff_t>(model.header_end + base),
+            model.bytes.begin() + static_cast<std::ptrdiff_t>(model.header_end + end));
+        return b;
+    }
+
+    // Un modèle en deux fichiers donne les nombres du modèle entier ; des parties mal assorties sont refusées.
+    void split_model(const tiny_gguf& model, const std::string& folder)
+    {
+        const std::string whole = folder + "test_model_file_whole.gguf";
+        const std::string one = folder + "test_model_file-00001-of-00002.gguf";
+        const std::string two = folder + "test_model_file-00002-of-00002.gguf";
+        const size_t n = gulliver::gguf_reader(model.bytes.data(), model.bytes.size()).tensors().size();
+        const size_t half = n / 2;
+        auto part_one = [&](split_values v, size_t last) { expect(model.save(one, make_part(model, 0, last, v)), "write " + one); };
+        auto part_two = [&](split_values v, size_t first) { expect(model.save(two, make_part(model, first, n, v)), "write " + two); };
+        auto refused_for = [&](const std::string& path, const std::string& reason) {
+            const std::string r = load(path);
+            expect(r.find(reason) != std::string::npos, "expected a refusal with \"" + reason + "\", got: " + r);
+        };
+
+        std::vector<float> reference, logits;
+        expect(model.save(whole, model.bytes), "write " + whole);
+        expect(load(whole, &reference).empty(), "the whole model does not load");
+        part_one({ 0, 2, n }, half);
+        part_two({ 1, 2, n }, half);
+        const std::string r = load(one, &logits);
+        expect(r.empty(), "the model in two files does not load: " + r);
+        expect(!reference.empty() && logits == reference, "the model in two files gives other logits");
+        try
+        {
+            model_file f(one);
+            expect(f.part_count() == 2 && f.tensors().size() == n, "the model in two files lost tensors");
+            const uint64_t before = f.resident_bytes();
+            f.leave_on_disk("token_embd.weight");
+            f.leave_on_disk("token_embd.weight");
+            expect(before == f.size() && f.resident_bytes() == before - f.find("token_embd.weight")->nbytes,
+                "the tensor left on the disk is counted");
+            f.warm_up(false);
+        }
+        catch (const std::exception& e)
+        {
+            expect(false, std::string("the model in two files: ") + e.what());
+        }
+
+        refused_for(two, "open its first part");
+        part_two({ 1, 3, n }, half);
+        refused_for(one, "does not belong with the others");
+        part_two({ 0, 2, n }, half);
+        refused_for(one, "does not belong with the others");
+        part_two({ 1, 2, n + 1 }, half);
+        refused_for(one, "does not belong with the others");
+        part_two({ 1, 2, n }, half + 1);
+        refused_for(one, "expected");
+        part_two({ 1, 2, n }, half - 1);
+        refused_for(one, "two parts of the model hold the tensor");
+        std::remove(two.c_str());
+        refused_for(one, "cannot open");
+        expect(model.save(whole, make_part(model, 0, half, { 0, 2, n })), "write " + whole);
+        refused_for(whole, "lost its part number");
+        for (const std::string& p : { whole, one, two }) std::remove(p.c_str());
+
+        expect(model_parts("a.gguf").size() == 1 && model_parts("m-00001-of-0000x.gguf").size() == 1
+            && model_parts("m-00001-of-00001.gguf").size() == 1, "a whole model is taken for a split one");
+        const auto three = model_parts("d/m-00001-of-00003.gguf");
+        expect(three.size() == 3 && three[2] == "d/m-00003-of-00003.gguf", "the names of the parts");
+        std::printf("  model in two files: %s\n", r.empty() ? "loaded, same logits; 8 mismatches refused" : r.c_str());
+    }
 }
 
 int main(int argc, char** argv)
@@ -288,6 +396,8 @@ int main(int argc, char** argv)
     const std::string intact = load(path);
     expect(intact.empty(), "the intact model does not load: " + intact);
     std::printf("  intact model: %s\n", intact.empty() ? "loaded, one pass computed" : intact.c_str());
+
+    split_model(model, folder);
 
     long cases = 0;
     auto damaged = [&](const std::string& name, const std::vector<unsigned char>& bytes) {

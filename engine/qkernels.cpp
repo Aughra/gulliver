@@ -292,7 +292,7 @@ namespace gulliver
         case ggml_type::Q8_0: case ggml_type::IQ4_NL:
             return act_format::q8_0;
         case ggml_type::Q2_K: case ggml_type::Q3_K: case ggml_type::Q4_K: case ggml_type::Q5_K:
-        case ggml_type::Q6_K:
+        case ggml_type::Q6_K: case ggml_type::IQ4_XS:
             return act_format::q8_k;
         default:
             return act_format::f32;
@@ -307,7 +307,7 @@ namespace gulliver
         case ggml_type::Q4_0: case ggml_type::Q4_1: case ggml_type::Q5_0: case ggml_type::Q5_1:
         case ggml_type::Q8_0: case ggml_type::IQ4_NL:
         case ggml_type::Q2_K: case ggml_type::Q3_K: case ggml_type::Q4_K: case ggml_type::Q5_K:
-        case ggml_type::Q6_K:
+        case ggml_type::Q6_K: case ggml_type::IQ4_XS:
             return true;
         default:
             return false;
@@ -439,6 +439,26 @@ namespace gulliver
                 for (int j = 0; j < 16; ++j)
                     s += iq4nl_values[qs[j] & 0x0F] * y[b].qs[j] + iq4nl_values[qs[j] >> 4] * y[b].qs[j + 16];
                 sum += h2f(w) * y[b].d * static_cast<float>(s);
+            }
+            return sum;
+        }
+
+        float dot_iq4_xs_ref(const uint8_t* w, const block_q8_K* y, long n)
+        {
+            float sum = 0.0f;
+            for (long b = 0; b < n / 256; ++b, w += 136)
+            {
+                const uint8_t* qs = w + 8;
+                const int8_t* q8 = y[b].qs;
+                int isum = 0;
+                for (int j = 0; j < 8; ++j, qs += 16, q8 += 32)
+                {
+                    int s = 0;
+                    for (int i = 0; i < 16; ++i)
+                        s += iq4nl_values[qs[i] & 0x0F] * q8[i] + iq4nl_values[qs[i] >> 4] * q8[i + 16];
+                    isum += gulliver::gguf_iq4_xs_scale(w, j) * s;
+                }
+                sum += h2f(w) * y[b].d * static_cast<float>(isum);
             }
             return sum;
         }
@@ -703,6 +723,7 @@ namespace gulliver
         case ggml_type::Q5_1: return dot_q5_1_ref(w, static_cast<const block_q8_0x*>(act), n);
         case ggml_type::Q8_0: return dot_q8_0_ref(w, static_cast<const block_q8_0x*>(act), n);
         case ggml_type::IQ4_NL: return dot_iq4_nl_ref(w, static_cast<const block_q8_0x*>(act), n);
+        case ggml_type::IQ4_XS: return dot_iq4_xs_ref(w, static_cast<const block_q8_K*>(act), n);
         case ggml_type::Q2_K: return dot_q2_K_ref(w, static_cast<const block_q8_K*>(act), n);
         case ggml_type::Q3_K: return dot_q3_K_ref(w, static_cast<const block_q8_K*>(act), n);
         case ggml_type::Q4_K: return dot_q4_K_ref(w, static_cast<const block_q8_K*>(act), n);
@@ -720,7 +741,7 @@ namespace gulliver
     float qk_dot(ggml_type t, const uint8_t* w, const void* act, long n)
     {
         /*
-            Les noyaux NEON pour Q4_K, Q5_K et Q6_K ; les autres formats par le code portable.  Un noyau NEON pour
+            Les noyaux NEON pour Q4_K, Q5_K, Q6_K et IQ4_XS ; les autres formats par le code portable.  Un noyau NEON pour
             Q8_0, essayé en 5.8.0, ne gagnait rien : le compilateur vectorise déjà sa boucle portable.
         */
         switch (t)
@@ -728,6 +749,7 @@ namespace gulliver
         case ggml_type::Q4_K: return dot_q4_K_neon(w, static_cast<const block_q8_K*>(act), n);
         case ggml_type::Q5_K: return dot_q5_K_neon(w, static_cast<const block_q8_K*>(act), n);
         case ggml_type::Q6_K: return dot_q6_K_neon(w, static_cast<const block_q8_K*>(act), n);
+        case ggml_type::IQ4_XS: return dot_iq4_xs_neon(w, static_cast<const block_q8_K*>(act), n);
         default: break;
         }
         return qk_dot_portable(t, w, act, n);
@@ -772,6 +794,7 @@ namespace gulliver
         case ggml_type::Q5_1: fn = gulliver::gguf_dq_q5_1; qk = 32; bytes = 24; break;
         case ggml_type::Q8_0: fn = gulliver::gguf_dq_q8_0; qk = 32; bytes = 34; break;
         case ggml_type::IQ4_NL: fn = gulliver::gguf_dq_iq4_nl; qk = 32; bytes = 18; break;
+        case ggml_type::IQ4_XS: fn = gulliver::gguf_dq_iq4_xs; qk = 256; bytes = 136; break;
         case ggml_type::Q2_K: fn = gulliver::gguf_dq_q2_K; qk = 256; bytes = 84; break;
         case ggml_type::Q3_K: fn = gulliver::gguf_dq_q3_K; qk = 256; bytes = 110; break;
         case ggml_type::Q4_K: fn = gulliver::gguf_dq_q4_K; qk = 256; bytes = 144; break;

@@ -127,6 +127,7 @@ namespace gulliver
             case gulliver::ggml_type::Q6_K: return "Q6_K";
             case gulliver::ggml_type::Q8_K: return "Q8_K";
             case gulliver::ggml_type::IQ4_NL: return "IQ4_NL";
+            case gulliver::ggml_type::IQ4_XS: return "IQ4_XS";
             }
             return "unknown";
         }
@@ -1474,7 +1475,7 @@ namespace gulliver
             qu'aux poids du modèle, qu'une génération lit à chaque token et qui doivent rester en
             mémoire physique.
         */
-        const uint64_t weights = static_cast<uint64_t>(m->file->size())
+        const uint64_t weights = m->file->resident_bytes()
             + (m->projector && m->projector != m->file ? static_cast<uint64_t>(m->projector->size()) : 0);
         const uint64_t margin = std::max<uint64_t>(uint64_t(1) << 30, mem.total / 8);
         const uint64_t reserve = margin + weights;
@@ -1659,9 +1660,9 @@ namespace gulliver
 
         // Taille et type de stockage dominant des poids.
         std::map<std::string, uint64_t> by_type;
-        for (const auto& t : m->file->reader().tensors())
+        for (const auto& t : m->file->tensors())
         {
-            m->parameters += t.n_elements();
+            m->parameters += t.elements();
             by_type[type_name(t.type)] += t.nbytes;
         }
         m->bytes = m->file->size();

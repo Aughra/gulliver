@@ -4,6 +4,9 @@
 
 ## État actuel
 
+- **2026-12-22 : partie C, étape 10, Qwen4 35B A3B, en cours, en autonomie.** Plan et avancement :
+  `logs/plan-qwen4.md`. 10a (fichiers coupés) et 10b (IQ4_XS sur le processeur) faites (9.17.0). Prochain :
+  10c, la configuration, puis 10d, le calcul sur le processeur. Modèle : `build/essais-qwen4/`.
 - **2026-12-22 : partie B, Temper, commencée.** Étape 7 faite : `docs/temper/plan.md` (tri fichier par fichier,
   ordre 8a à 9d, garde-fous). Cerveau de la première campagne : `claude -p`, « pour cette fois » (humain) ; le
   défaut reste un modèle de Gulliver. Décidé seul : `claude -p` et les cibles distantes ne partent que du Mac

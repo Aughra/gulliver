@@ -64,6 +64,7 @@ namespace
             { ggml_type::Q5_1, "Q5_1", 32, 24, { 0, 2 } },
             { ggml_type::Q8_0, "Q8_0", 32, 34, { 0 } },
             { ggml_type::IQ4_NL, "IQ4_NL", 32, 18, { 0 } },
+            { ggml_type::IQ4_XS, "IQ4_XS", 256, 136, { 0 } },
             { ggml_type::Q2_K, "Q2_K", 256, 84, { 80, 82 } },
             { ggml_type::Q3_K, "Q3_K", 256, 110, { 108 } },
             { ggml_type::Q4_K, "Q4_K", 256, 144, { 0, 2 } },
@@ -194,7 +195,7 @@ namespace
                 check(err < 2e-5, f.name, got, ref);
                 const double port = qk_dot_portable(f.type, w.data(), act.data(), n);
                 check(std::fabs(port - ref) / (mag + 1e-12) < 2e-5, "portable kernel", port, ref);
-                // Les noyaux vectoriels (Q4_K, Q5_K, Q6_K) rendent le résultat du code portable, bit pour bit.
+                // Les noyaux vectoriels (Q4_K, Q5_K, Q6_K, IQ4_XS) rendent le résultat du code portable, bit pour bit.
                 check(got == port, "vector kernel bit for bit with the portable one", got, port);
             }
             std::printf("  dot %-7s worst relative error %.3g\n", f.name, worst);

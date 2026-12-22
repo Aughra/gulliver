@@ -2,6 +2,17 @@
 
 Gulliver, le service de chat local pour macOS sur puce Apple, dérivé d'Albireo Community Edition (Cydral Technology) et maintenu par papy cyber. Les numéros suivent la gestion sémantique des versions : majeur pour une rupture, mineur pour une fonction nouvelle, correctif pour une correction. Les versions sont présentées de la plus récente à la plus ancienne. (Les sections antérieures à la 6.0.0 nomment le service « Albireo », son nom avant le renommage.)
 
+## 9.17.0
+
+### Moteur
+
+- **Les modèles publiés en plusieurs fichiers se lisent directement**, à partir du premier (`…-00001-of-00002.gguf`).
+  Une partie absente, en double ou venue d'un autre modèle est refusée avec sa raison.
+- **Nouveau format de poids : IQ4_XS** (4 bits et quart par valeur), sur le processeur. Le GPU ne le lit pas encore.
+- L'atelier refuse les modèles en plusieurs fichiers.
+
+---
+
 ## 9.16.1
 
 ### Évaluation des modèles

@@ -27,9 +27,15 @@ namespace gulliver
                 ce que ne permettrait pas une copie dans le tas.
 
                 Le chemin est en UTF-8 sur toutes les plateformes.
+
+                Un modèle publié en plusieurs fichiers (« split » de llama.cpp) se mappe d'un seul
+                tenant : les fichiers sont posés l'un après l'autre dans une même plage d'adresses,
+                chacun au début d'une page, si bien que le GPU reçoit toujours un seul bloc.  Les
+                octets entre la fin d'un fichier et le suivant valent zéro.
         !*/
     public:
         explicit mapped_file(const std::string& utf8_path);
+        explicit mapped_file(const std::vector<std::string>& utf8_paths);
         ~mapped_file();
         mapped_file(const mapped_file&) = delete;
         mapped_file& operator=(const mapped_file&) = delete;
@@ -37,13 +43,25 @@ namespace gulliver
         const uint8_t* data() const { return data_; }
         uint64_t size() const { return size_; }
 
+        // La place du fichier i dans le mappage, et sa taille.
+        struct part { uint64_t offset = 0, size = 0; };
+        const std::vector<part>& parts() const { return parts_; }
+
         // Demande au système de lire une plage avant son utilisation.
         void prefetch(uint64_t offset, uint64_t length) const;
 
     private:
         const uint8_t* data_ = nullptr;
         uint64_t size_ = 0;
+        std::vector<part> parts_;
     };
+
+    /*
+        Les chemins d'un modèle dont utf8_path est le premier fichier : lui seul le plus souvent, ou les
+        parties « nom-00001-of-0000N.gguf » à « nom-0000N-of-0000N.gguf ».  Lève une exception quand
+        utf8_path nomme une autre partie que la première.  Ne regarde que le nom, pas le disque.
+    */
+    std::vector<std::string> model_parts(const std::string& utf8_path);
 
     struct tensor_view
     {
@@ -68,6 +86,9 @@ namespace gulliver
                 Un modèle GGUF ouvert pour l'inférence : ses métadonnées, analysées par
                 gulliver::gguf_reader depuis le mappage, et une vue de chaque tenseur pointant
                 dans le mappage.
+
+                Un modèle en plusieurs fichiers s'ouvre par le premier, qui porte les métadonnées ;
+                les autres, cherchés à côté de lui, n'apportent que leurs tenseurs.
         !*/
     public:
         explicit model_file(const std::string& utf8_path);
@@ -75,10 +96,13 @@ namespace gulliver
         const gulliver::gguf_reader& reader() const { return *reader_; }
         const std::string& path() const { return path_; }
         uint64_t size() const { return file_->size(); }
+        size_t part_count() const { return file_->parts().size(); }
         // Le premier octet du mappage du fichier, sur une page : le GPU le prend en entier
         // (cpu_runtime_metal.cpp).
         const uint8_t* data() const { return file_->data(); }
 
+        // Tous les tenseurs, ceux de chaque partie à la suite.
+        const std::vector<tensor_view>& tensors() const { return tensors_; }
         const tensor_view* find(const std::string& name) const;
         bool has(const std::string& name) const { return find(name) != nullptr; }
 
@@ -99,14 +123,24 @@ namespace gulliver
 
         // Lit toute la section de données une fois pour que le premier token n'attende pas le
         // disque, sur un thread d'arrière-plan quand asynchronous vaut true.
+        // Les tenseurs déclarés par leave_on_disk() n'en font pas partie.
         void warm_up(bool asynchronous) const;
+
+        // Un tenseur dont on ne lit que quelques lignes à la fois (la table des suites de mots de Qwen4,
+        // 11,5 Go) : ni lu d'avance, ni compté dans resident_bytes().
+        void leave_on_disk(const std::string& name);
+        // Les octets que le calcul garde en mémoire.
+        uint64_t resident_bytes() const;
 
     private:
         std::string path_;
         std::unique_ptr<mapped_file> file_;
+        void add_tensors(const gulliver::gguf_reader& reader, uint64_t offset);
+
         std::unique_ptr<gulliver::gguf_reader> reader_;
         std::vector<tensor_view> tensors_;
         std::unordered_map<std::string, size_t> index_;
+        std::vector<size_t> on_disk_;   // rangs dans tensors_
     };
 
 }

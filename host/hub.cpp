@@ -95,7 +95,7 @@ namespace gulliver
         // Ce que les noyaux du moteur lisent (qkernels.cpp) ; les autres formats sont refusés au chargement.
         bool quant_supported(const std::string& q)
         {
-            static const std::regex rx("^(Q2_K.*|Q3_K.*|Q4_K.*|Q5_K.*|Q6_K|Q4_0|Q4_1|Q5_0|Q5_1|Q8_0|F16|BF16|F32|IQ4_NL)$");
+            static const std::regex rx("^(Q2_K.*|Q3_K.*|Q4_K.*|Q5_K.*|Q6_K|Q4_0|Q4_1|Q5_0|Q5_1|Q8_0|F16|BF16|F32|IQ4_NL|IQ4_XS)$");
             return std::regex_match(q, rx);
         }
 
