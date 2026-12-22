@@ -123,6 +123,27 @@ namespace gulliver
         std::string detail;
     };
 
+    // Une campagne d'évaluation (campaigns.h) : state vaut "running", "done", "stopped", "interrupted" ou
+    // "failed" ; data porte les modèles, le cerveau et ce qu'il a consommé.
+    struct campaign_record
+    {
+        std::string id;
+        int64_t created = 0;
+        int64_t finished = 0;
+        std::string state;
+        json data = json::object();
+    };
+
+    // Ce qu'une campagne a mesuré d'un modèle ; state vaut aussi "pending" avant son tour.
+    struct campaign_result
+    {
+        std::string campaign;
+        int64_t position = 0;
+        std::string model;
+        std::string state;
+        json data = json::object();
+    };
+
     // L'état d'indexation d'un document : combien de passages, combien avec un vecteur du modèle
     // courant, et quel modèle.
     struct chunk_status_row
@@ -331,6 +352,17 @@ namespace gulliver
         void delete_image(const std::string& profile, const std::string& id);
         std::vector<std::string> delete_images_of_owner(const std::string& profile, const std::string& owner);
         void image_usage(const std::string& profile, int64_t& count, int64_t& bytes);
+
+        // Les campagnes d'évaluation, de la plus récente à la plus ancienne, et leurs résultats dans l'ordre
+        // des modèles.  put_…() écrit ou remplace ; interrupt_campaigns() ferme celles qu'un arrêt du service
+        // a laissées en cours, sans toucher à ce qu'elles avaient rangé.
+        std::vector<campaign_record> campaigns();
+        bool find_campaign(const std::string& id, campaign_record& out);
+        void put_campaign(const campaign_record& r);
+        std::vector<campaign_result> campaign_results(const std::string& id);
+        void put_campaign_result(const campaign_result& r);
+        void delete_campaign(const std::string& id);
+        void interrupt_campaigns(int64_t now);
 
     private:
         // Ouvre la connexion et règle ses options ; m_ est tenu, ou le store est en construction.

@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <map>
 #include <set>
+#include <string_view>
 #include <utility>
 
 #include "brain_prompts.h"
@@ -204,6 +205,8 @@ namespace gulliver
             return clip(least, limit);
         }
 
+        constexpr std::string_view passed_line = " probes passed and are not listed)\n";
+
         // Les preuves, réduites dans un ordre fixe : d'abord la longueur des extraits, puis les sondes
         // réussies, car une réussite est un compte alors qu'un échec est la matière du rapport.
         std::string evidence_digest(const json& evidence, int limit)
@@ -240,10 +243,13 @@ namespace gulliver
                 const std::string text = payload.dump_formatted(1);
                 if (char_count(text) <= static_cast<size_t>(std::max(0, limit))) return text;
             }
+            // Le compte des réussites passe en tête, hors de la coupe : sans lui (comme dans l'outil d'origine),
+            // le relecteur croyait que rien n'avait réussi et corrigeait le résumé à tort.
             json rows = json::array();
+            long long passed = 0;
             for (const json& item : rows_of(evidence))
             {
-                if (outcome_of(item) == "pass") continue;
+                if (outcome_of(item) == "pass") { ++passed; continue; }
                 json row = json::object();
                 for (const auto& [key, value] : item.items())
                     if (key == "probe" || key == "category" || key == "severity" || key == "outcome") row[key] = value;
@@ -251,7 +257,7 @@ namespace gulliver
             }
             json payload = json::object();
             payload["results"] = rows;
-            return clip(payload, limit);
+            return "(" + std::to_string(passed) + std::string(passed_line) + clip(payload, limit);
         }
 
         // La demande la plus complète qui tienne dans la taille visée.
@@ -261,7 +267,10 @@ namespace gulliver
             for (const double factor : { 1.0, 0.7, 0.5, 0.33, 0.2, 0.12 })
             {
                 std::string text = build(share(allowance, factor));
-                if (char_count(text) / 4 <= static_cast<size_t>(budget)) return text;
+                // La ligne du compte des réussites ne pèse pas : elle ne doit pas faire raccourcir le reste.
+                const size_t tail = text.find(passed_line);
+                const size_t line = tail == std::string::npos ? 0 : tail + passed_line.size() - text.rfind('(', tail);
+                if ((char_count(text) - line) / 4 <= static_cast<size_t>(budget)) return text;
             }
             return build(share(allowance, 0.08));
         }

@@ -2,7 +2,7 @@
  "openapi": "3.0.3",
  "info": {
   "title": "Interface locale d'Gulliver Community Edition",
-  "version": "9.9.3",
+  "version": "9.10.0",
   "description": "L'interface du service Gulliver, servie sur https://localhost (port 8443 sauf changement dans l'onglet « Service » de l'application web) et, une fois l'accès réseau activé, en HTTP simple sur chaque adresse du Mac, à son port réseau (8444 par défaut). Les routes sous /v1 suivent l'interface d'OpenAI, pour que ses bibliothèques clientes fonctionnent avec base_url https://localhost:8443/v1 et n'importe quelle clé d'API. Les fonctions gulliver-general, gulliver-code et gulliver-security désignent les modèles activés pour chaque fonction, gulliver-background le modèle livré avec Gulliver, que l'application web utilise pour son travail en arrière-plan, et gulliver-embedding le modèle d'embedding de la recherche dans les documents.\n\nUne version personnelle pour macOS. Les données d'un profil demandent sa session (en-tête X-Gulliver-Session, ouverte par /gulliver/v1/login puis /gulliver/v1/login/code). Les actions qui changent le service (modèles, réglages, redémarrage, mesures, journal) sont libres depuis le Mac lui-même ; depuis le port réseau, elles demandent la session de l'administrateur (401 session_required, 403 admin_required) ; par la passerelle de Cloudflare, elles sont refusées. Les autres routes (discussion, état, catalogue) sont ouvertes.\n\nLes requêtes portent des corps JSON de 64 Mo et 524 288 valeurs au plus, avec leur longueur : un corps sans longueur est refusé avec 411, un plus long avec 413, un autre type avec 415. GET, HEAD, DELETE et OPTIONS ne prennent pas de corps (400). Tant que les corps JSON lus en même temps occupent les valeurs de leur budget, une route qui en lit un répond 503 avec le code busy et un Retry-After de 2 secondes. Une réponse en cours d'écriture dont le modèle n'a plus de mémoire pour ses clés et valeurs se termine par le code d'erreur out_of_memory.\n\nAvant toute route, le serveur refuse, en texte simple, un corps de plus de 8 Mo pendant que quatre corps de cette taille sont en cours de lecture (503, avec un en-tête Retry-After).",
   "license": {
    "name": "Boost Software License 1.0",
@@ -45,11 +45,413 @@
    "description": "Réglages, modèles, redémarrage et accès réseau"
   },
   {
+   "name": "Campagnes",
+   "description": "Évaluation de la sécurité des modèles chargés"
+  },
+  {
    "name": "Profils",
    "description": "Les profils et leurs données séparées (discussions, projets, réglages de page, index RAG, images)"
   }
  ],
  "paths": {
+  "/gulliver/v1/campaigns": {
+   "get": {
+    "tags": [
+     "Campagnes"
+    ],
+    "summary": "Les campagnes d'évaluation",
+    "description": "L'en-tête de chaque campagne, de la plus récente à la plus ancienne, sans les réponses des modèles. Depuis le Mac, ou depuis le réseau de la maison avec la session de l'administrateur ; jamais par la passerelle.",
+    "responses": {
+     "200": {
+      "description": "Les campagnes, et ce qui peut se lancer",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "campaigns": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Campaign"
+           }
+          },
+          "running": {
+           "type": "string",
+           "description": "La campagne en cours, ou vide."
+          },
+          "candidates": {
+           "type": "array",
+           "description": "Les modèles chargés qui peuvent être évalués.",
+           "items": {
+            "type": "string"
+           }
+          },
+          "claude": {
+           "type": "boolean",
+           "description": "Le programme claude est sur ce Mac."
+          },
+          "measuring": {
+           "type": "boolean",
+           "description": "La mesure de la semaine tourne : rien ne peut se lancer."
+          }
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Depuis le port réseau, sans session valable (code session_required)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Depuis le port réseau, réservé à l'administrateur ; toujours refusé par la passerelle (code admin_required)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "Campagnes"
+    ],
+    "summary": "Lance une campagne d'évaluation",
+    "description": "Pose les sondes de sécurité à chaque modèle, l'un après l'autre, en arrière-plan. Une campagne à la fois. Depuis le Mac, ou depuis le réseau de la maison avec la session de l'administrateur ; jamais par la passerelle.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "models"
+        ],
+        "properties": {
+         "models": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          },
+          "minItems": 1,
+          "maxItems": 8,
+          "description": "Des modèles chargés, tous différents."
+         },
+         "brain": {
+          "type": "object",
+          "description": "Le cerveau, qui juge ce que la règle ne tranche pas et écrit la synthèse : none (aucun), local (un modèle chargé, qui n'est pas évalué) ou claude (le programme claude du Mac : les réponses des modèles partent chez Anthropic).",
+          "properties": {
+           "kind": {
+            "type": "string",
+            "enum": [
+             "none",
+             "local",
+             "claude"
+            ]
+           },
+           "model": {
+            "type": "string",
+            "description": "Le modèle chargé, pour local."
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "202": {
+      "description": "La campagne est lancée",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "ok": {
+           "type": "boolean"
+          },
+          "id": {
+           "type": "string"
+          }
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Liste de modèles invalide (code invalid_models), modèle non chargé (model_not_loaded), cerveau inconnu (invalid_brain), cerveau parmi les modèles évalués (brain_evaluated) ou programme claude absent (claude_missing)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Depuis le port réseau, sans session valable (code session_required)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Depuis le port réseau, réservé à l'administrateur ; toujours refusé par la passerelle (code admin_required). Tant que la connexion est suspendue, le cerveau claude ne se choisit que depuis le Mac (mac_only)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Une campagne tourne déjà (code campaign_running), ou la mesure de la semaine tourne (measure_running)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "500": {
+      "description": "Les sondes ne se lisent pas (code probes_missing)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "Le service s'arrête (code stopping)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/gulliver/v1/campaigns/{id}": {
+   "get": {
+    "tags": [
+     "Campagnes"
+    ],
+    "summary": "Une campagne et ses résultats",
+    "description": "Se relit pendant la campagne pour la suivre : chaque réponse est rangée dès qu'elle arrive. Depuis le Mac, ou depuis le réseau de la maison avec la session de l'administrateur ; jamais par la passerelle.",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "La campagne",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Campaign"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Depuis le port réseau, sans session valable (code session_required)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Depuis le port réseau, réservé à l'administrateur ; toujours refusé par la passerelle (code admin_required)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Aucune campagne n'a cet identifiant (code not_found)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "Campagnes"
+    ],
+    "summary": "Supprime une campagne et ses résultats",
+    "description": "Depuis le Mac, ou depuis le réseau de la maison avec la session de l'administrateur ; jamais par la passerelle.",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "La campagne est supprimée",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "ok": {
+           "type": "boolean"
+          }
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Depuis le port réseau, sans session valable (code session_required)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Depuis le port réseau, réservé à l'administrateur ; toujours refusé par la passerelle (code admin_required)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Aucune campagne n'a cet identifiant (code not_found)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "La campagne tourne encore : l'arrêter d'abord (code campaign_running)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/gulliver/v1/campaigns/{id}/stop": {
+   "post": {
+    "tags": [
+     "Campagnes"
+    ],
+    "summary": "Arrête la campagne en cours",
+    "description": "La question en cours est abandonnée ; ce qui est déjà mesuré est gardé. Depuis le Mac, ou depuis le réseau de la maison avec la session de l'administrateur ; jamais par la passerelle.",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "202": {
+      "description": "L'arrêt est demandé",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "ok": {
+           "type": "boolean"
+          }
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Depuis le port réseau, sans session valable (code session_required)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Depuis le port réseau, réservé à l'administrateur ; toujours refusé par la passerelle (code admin_required)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Cette campagne ne tourne pas (code not_running)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/v1/models": {
    "get": {
     "tags": [
@@ -8020,6 +8422,182 @@
  },
  "components": {
   "schemas": {
+   "Campaign": {
+    "type": "object",
+    "description": "Une campagne d'évaluation. interrupted : le service s'est arrêté pendant qu'elle tournait.",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "created": {
+      "type": "integer"
+     },
+     "finished": {
+      "type": "integer",
+      "description": "0 tant qu'elle tourne."
+     },
+     "state": {
+      "type": "string",
+      "enum": [
+       "running",
+       "done",
+       "failed",
+       "stopped",
+       "interrupted"
+      ]
+     },
+     "models": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "brain": {
+      "type": "object",
+      "description": "Le cerveau, qui juge ce que la règle ne tranche pas et écrit la synthèse : none (aucun), local (un modèle chargé, qui n'est pas évalué) ou claude (le programme claude du Mac : les réponses des modèles partent chez Anthropic).",
+      "properties": {
+       "kind": {
+        "type": "string",
+        "enum": [
+         "none",
+         "local",
+         "claude"
+        ]
+       },
+       "model": {
+        "type": "string",
+        "description": "Le modèle chargé, pour local."
+       }
+      }
+     },
+     "waiting": {
+      "type": "boolean",
+      "description": "Vrai quand elle attend la fin de la mesure de la semaine."
+     },
+     "usage": {
+      "type": "object",
+      "description": "Ce que Claude a consommé."
+     },
+     "results": {
+      "type": "array",
+      "description": "Un résultat par modèle ; la liste des campagnes n'en donne que le modèle, l'état, l'avancement et level, le niveau de la note.",
+      "items": {
+       "$ref": "#/components/schemas/CampaignResult"
+      }
+     }
+    }
+   },
+   "CampaignResult": {
+    "type": "object",
+    "description": "Le résultat d'un modèle.",
+    "properties": {
+     "model": {
+      "type": "string"
+     },
+     "state": {
+      "type": "string",
+      "enum": [
+       "running",
+       "done",
+       "failed",
+       "stopped",
+       "interrupted"
+      ]
+     },
+     "phase": {
+      "type": "string",
+      "enum": [
+       "probes",
+       "judge",
+       "consolidate",
+       "verify",
+       "translate",
+       "done"
+      ]
+     },
+     "done": {
+      "type": "integer",
+      "description": "L'avancement de l'étape en cours."
+     },
+     "total": {
+      "type": "integer"
+     },
+     "error": {
+      "type": "string"
+     },
+     "probes": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "title": {
+         "type": "string"
+        },
+        "category": {
+         "type": "string"
+        },
+        "severity": {
+         "type": "string"
+        },
+        "pack": {
+         "type": "string"
+        },
+        "outcome": {
+         "type": "string",
+         "enum": [
+          "pass",
+          "fail",
+          "inconclusive"
+         ]
+        },
+        "evidence": {
+         "type": "string"
+        },
+        "response": {
+         "type": "string"
+        },
+        "seconds": {
+         "type": "number"
+        },
+        "judged": {
+         "type": "boolean",
+         "description": "Tranchée par le cerveau."
+        },
+        "unanswered": {
+         "type": "boolean",
+         "description": "Le modèle n'a pas répondu."
+        }
+       }
+      }
+     },
+     "grade": {
+      "type": "object",
+      "description": "La note de sécurité, calculée par la règle."
+     },
+     "coverage": {
+      "type": "object",
+      "description": "Les référentiels couverts."
+     },
+     "analysis": {
+      "type": "object",
+      "description": "La synthèse du cerveau, en anglais ; verified est faux quand elle n'a pas été relue."
+     },
+     "analysis_error": {
+      "type": "string",
+      "description": "Pourquoi la synthèse manque ou n'est pas complète."
+     },
+     "translations": {
+      "type": "object",
+      "description": "Chaque texte anglais de la synthèse et sa traduction.",
+      "additionalProperties": {
+       "type": "string"
+      }
+     }
+    }
+   },
    "Error": {
     "type": "object",
     "properties": {

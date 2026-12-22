@@ -6,6 +6,8 @@
 
 #include "service.h"
 #include "pseudalis.h"
+#include "campaigns.h"
+#include "claude_brain.h"
 
 #include <algorithm>
 #include <cctype>
@@ -528,6 +530,7 @@ namespace gulliver
             std::lock_guard<std::mutex> lock(server_m_);
             relay_->set_pseudalis_direct(std::move(d));
         }
+        make_campaigns();
         install_routes(*server_, *this);
         start_lan_server(settings_->get());
         {
@@ -571,6 +574,7 @@ namespace gulliver
         if (background_.joinable()) background_.join();
         if (library_.joinable()) library_.join();
         if (lan_thread_.joinable()) lan_thread_.join();
+        if (campaigns_) campaigns_->end();
         if (pseudalis_) pseudalis_->close();
         std::unique_ptr<model_manager> models;
         {
@@ -619,6 +623,8 @@ namespace gulliver
         http_cancel_all(stopping_reason);
         // Les réponses du relais finissent, pour que les requêtes du serveur qui les attendent finissent aussi.
         if (relay_) relay_->stop();
+        // Une campagne finit sur la question en cours ; la suite n'est pas posée.
+        if (campaigns_) campaigns_->ask_end();
         if (models_) models_->stop();
         if (gate_) gate_->stop();
         if (server_) server_->stop();
@@ -1088,6 +1094,100 @@ namespace gulliver
             : a->text.substr(first, a->text.find_last_not_of(" \t\r\n") - first + 1);
         if (description.empty()) error = "the model gave no description";
         return !description.empty();
+    }
+
+    campaign_reply service::campaign_chat(const json& request, const std::atomic<bool>& stop)
+    {
+        using state = campaign_reply::state;
+        const std::string model = request["model"].as_string();
+        // La réponse du moteur, que le fil de la campagne attend.
+        struct answer
+        {
+            std::mutex m;
+            std::condition_variable cv;
+            std::string text, message;
+            json usage;
+            bool finished = false, failed = false;
+        };
+        auto a = std::make_shared<answer>();
+        uint64_t id = 0;
+        int code = GULLIVER_OK;
+        std::string error;
+        if (!engine_.submit(request, [a](int kind, const std::string& data) {
+                std::lock_guard<std::mutex> lock(a->m);
+                if (kind == GULLIVER_EVENT_CONTENT) a->text += data;
+                if (kind == GULLIVER_EVENT_DONE || kind == GULLIVER_EVENT_ERROR)
+                {
+                    a->finished = true;
+                    a->failed = kind == GULLIVER_EVENT_ERROR;
+                    const json end = json::parse_or_null(data);
+                    if (a->failed) a->message = end["message"].as_string();
+                    else a->usage = end["usage"];
+                    a->cv.notify_all();
+                }
+            }, id, error, &code))
+        {
+            if (stop || stopping_) return { state::stopped, std::string() };
+            if (code == GULLIVER_E_BUSY || !starting_phase().empty() || model_loading(model)) return { state::retry, error };
+            return { state::failed, error };
+        }
+        std::unique_lock<std::mutex> lock(a->m);
+        while (!a->finished)
+        {
+            if (stop || stopping_)
+            {
+                lock.unlock();
+                engine_.cancel(id);
+                return { state::stopped, std::string() };
+            }
+            a->cv.wait_for(lock, std::chrono::milliseconds(200));
+        }
+        if (a->failed) return { state::failed, a->message.empty() ? std::string("the engine failed") : a->message };
+        const json usage = a->usage;
+        std::string text = std::move(a->text);
+        lock.unlock();
+        record_usage(static_cast<long>(usage["prompt_tokens"].as_int(0)), static_cast<long>(usage["completion_tokens"].as_int(0)));
+        return { state::ok, std::move(text) };
+    }
+
+    void service::make_campaigns()
+    {
+        campaign_host h;
+        h.models = [this]() {
+            std::vector<std::string> out;
+            for (const std::string& id : engine_.loaded_models())
+            {
+                installed_model m;
+                if (db_->find_model(id, m) && is_embedding(m)) continue;
+                out.push_back(id);
+            }
+            return out;
+        };
+        h.chat = [this](const json& request, const std::atomic<bool>& stop) { return campaign_chat(request, stop); };
+        h.claude_ready = []() { return !find_claude().empty(); };
+        h.open_claude = []() {
+            auto claude = std::make_shared<claude_brain>(claude_options());
+            campaign_brain b;
+            b.request_tokens = 16000;   // les 32 sondes, leurs extraits et la synthèse à relire y tiennent
+            b.ask = [claude](brain_role role, brain_task task, const std::string& prompt) { return claude->ask(role, task, prompt); };
+            b.stop = [claude]() { claude->stop(); };
+            b.usage = [claude]() {
+                const claude_usage u = claude->usage();
+                json o = json::object();
+                o["calls"] = static_cast<long long>(u.calls);
+                o["input_tokens"] = static_cast<long long>(u.input_tokens);
+                o["output_tokens"] = static_cast<long long>(u.output_tokens);
+                o["plan_used"] = u.plan_used;
+                return o;
+            };
+            return b;
+        };
+        h.measuring = []() { return weekly_measure_running(); };
+        h.data_folder = join_path(program_dir_, "bench");
+        std::unique_ptr<campaign_runner> made(new campaign_runner(*db_, std::move(h)));
+        std::lock_guard<std::mutex> lock(server_m_);
+        campaigns_ = std::move(made);
+        if (stopping_) campaigns_->ask_end();
     }
 
     json service::relay_status()

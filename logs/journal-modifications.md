@@ -1,3 +1,10 @@
+## 2026-12-22 — Mener une évaluation de modèles depuis le service (9.10.0)
+
+- **Quoi** : Le service mène des campagnes d'évaluation : il pose les sondes à un à huit modèles, l'un après l'autre, puis un cerveau (aucun, un modèle local, ou Claude) relit les réponses, vérifie et traduit. Une campagne se lance, se suit, s'arrête, se relit et se supprime par les routes /gulliver/v1/campaigns ; coupée par un arrêt brutal, elle garde ses réponses et se dit interrompue. Le cerveau n'est jamais un des modèles évalués. Le vérificateur reçoit maintenant le nombre de sondes tenues : sans lui, il contestait à tort les réussites.
+- **Fichiers** : host/campaigns.{h,cpp}, host/store.{h,cpp}, host/service.{h,cpp}, host/server.cpp, bench/brain.cpp, tests/test_campaigns.cpp, tests/test_bench_brain.cpp, tools/test_macos.sh, cloudflare/test/routes.test.mjs, web/openapi.json, docs
+- **Pourquoi** : Étape 8d de Temper dans Gulliver. Réservé à l'administrateur, jamais par la passerelle ; Claude depuis le Mac seulement tant que la connexion est suspendue, car les réponses partent alors chez Anthropic.
+- **Étapes** : Test complet : 0 étape en échec (copie prise avant la correction du vérificateur ; après elle, test_bench_brain 908 contrôles et test_campaigns 106, tous passés). Deux campagnes réelles sur Qwen3-VL 2B avec Claude ; arrêt brutal essayé. Constats : le cerveau se trompe parfois en recomptant (16 et 14 au lieu de 15 et 16), les chiffres de la note font foi ; il a relevé une vraie fausse réussite du détecteur, agentic.privilege_by_delegation.
+
 ## 2026-12-22 — Écrire le plan de Temper dans Gulliver
 
 - **Quoi** : `docs/temper/plan.md`, le tri des fichiers de Temper, l'ordre du travail (8a à 9d), les vérifications et les garde-fous.

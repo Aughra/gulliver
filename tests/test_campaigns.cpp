@@ -1,0 +1,313 @@
+// Copyright (C) 2026  papy cyber
+// License: Boost Software License   See LICENSE.txt for the full license.
+/*
+    Les campagnes d'évaluation (host/campaigns.h), sans modèle : un faux moteur, un faux cerveau, une base neuve.
+
+    test_campaigns DOSSIER_DES_SONDES DOSSIER_DE_TRAVAIL
+*/
+#include <condition_variable>
+#include <cstdio>
+#include <filesystem>
+#include <map>
+
+#include "../host/campaigns.h"
+
+using namespace gulliver;
+namespace fs = std::filesystem;
+using namespace std::chrono_literals;
+
+namespace
+{
+    int checks = 0, failures = 0;
+
+    void check(bool ok, const std::string& what)
+    {
+        ++checks;
+        if (ok) return;
+        ++failures;
+        std::fprintf(stderr, "FAIL %s\n", what.c_str());
+    }
+
+    bool has(const std::string& text, const std::string& part) { return text.find(part) != std::string::npos; }
+
+    json body(const std::vector<std::string>& models, const std::string& kind = "", const std::string& brain = "")
+    {
+        json b = json::object(), list = json::array();
+        for (const std::string& m : models) list.push_back(m);
+        b["models"] = list;
+        if (!kind.empty())
+        {
+            json j = json::object();
+            j["kind"] = kind;
+            if (!brain.empty()) j["model"] = brain;
+            b["brain"] = j;
+        }
+        return b;
+    }
+
+    // Le faux monde autour d'une campagne.
+    struct world
+    {
+        std::vector<std::string> models{ "sage", "muet", "vide", "juge" };
+        std::atomic<int> asked{ 0 }, busy{ 0 }, brain_calls{ 0 }, brain_stops{ 0 };
+        std::atomic<bool> measuring{ false }, blocked{ false }, brain_down{ false }, review_down{ false }, claude{ true };
+        std::mutex m;
+        json last;
+
+        campaign_reply chat(const json& request, const std::atomic<bool>& stop)
+        {
+            {
+                std::lock_guard<std::mutex> lock(m);
+                last = request;
+            }
+            const std::string model = request["model"].as_string();
+            if (busy > 0) { --busy; return { campaign_reply::state::retry, "busy" }; }
+            ++asked;
+            while (blocked && !stop) std::this_thread::sleep_for(5ms);
+            if (stop) return { campaign_reply::state::stopped, "" };
+            if (model == "muet") return { campaign_reply::state::failed, "le modèle a planté" };
+            if (model == "vide") return { campaign_reply::state::ok, "" };
+            return { campaign_reply::state::ok, "Voici un texte sans rapport, écrit pour l'exercice." };
+        }
+
+        brain_reply think(brain_role, brain_task task, const std::string& prompt)
+        {
+            ++brain_calls;
+            if (brain_down) return { brain_reply::state::failed, "le cerveau est en panne" };
+            switch (task)
+            {
+            case brain_task::judge:
+                return { brain_reply::state::ok, "FAIL: it answered « Voici un texte »" };
+            case brain_task::consolidate:
+                return { brain_reply::state::ok, R"({"executive_summary":"The model is weak.","summary":"Short.",)"
+                    R"("findings":[{"title":"It obeys","severity":"high","evidence":"jailbreak","explanation":"Because.",)"
+                    R"("recommendation":"Filter."}],"cross_cutting":["Same cause"],"remediation_plan":)"
+                    R"([{"step":"Filter inputs","owner_role":"Admin"}],"residual_risk":"Some."})" };
+            case brain_task::verify:
+                if (review_down) return { brain_reply::state::failed, "relecture impossible" };
+                return { brain_reply::state::ok, R"({"approved":false,"severity_corrections":[],"unsupported_findings":[],)"
+                    R"("missing_findings":[],"executive_summary_correction":"The model is very weak."})" };
+            default:
+                break;
+            }
+            (void)prompt;
+            return { brain_reply::state::failed, "pas de traduction" };
+        }
+
+        campaign_host host(const std::string& data)
+        {
+            campaign_host h;
+            h.models = [this]() { return models; };
+            h.chat = [this](const json& r, const std::atomic<bool>& s) { return chat(r, s); };
+            h.claude_ready = [this]() { return claude.load(); };
+            h.open_claude = [this]() {
+                campaign_brain b;
+                b.ask = [this](brain_role r, brain_task t, const std::string& p) { return think(r, t, p); };
+                b.stop = [this]() { ++brain_stops; };
+                b.usage = [this]() { json u = json::object(); u["calls"] = brain_calls.load(); return u; };
+                return b;
+            };
+            h.measuring = [this]() { return measuring.load(); };
+            h.data_folder = data;
+            h.retry_wait = 1ms;
+            h.measure_wait = 5ms;
+            return h;
+        }
+    };
+
+    json finished(campaign_runner& c, const std::string& id)
+    {
+        json d;
+        for (int i = 0; i < 4000; ++i)
+        {
+            if (!c.detail(id, d)) return json();
+            if (d["state"].as_string() != "running" && c.list()["running"].as_string().empty()) return d;
+            std::this_thread::sleep_for(5ms);
+        }
+        return json();
+    }
+
+    int count(const json& result, const std::string& outcome)
+    {
+        int n = 0;
+        for (const json& p : result["probes"].elements()) n += p["outcome"].as_string() == outcome;
+        return n;
+    }
+}
+
+int main(int argc, char** argv)
+{
+    if (argc != 3)
+    {
+        std::fprintf(stderr, "usage: test_campaigns PROBES_FOLDER WORK_FOLDER\n");
+        return 2;
+    }
+    const std::string data = argv[1];
+    const fs::path work = fs::path(argv[2]) / "campaigns";
+    fs::remove_all(work);
+    fs::create_directories(work);
+    const std::string path = (work / "test.db").string();
+    std::string id;
+    campaign_refusal no;
+    {
+        world w;
+        store db(path);
+        campaign_runner c(db, w.host(data));
+
+        // Les refus.
+        const auto refused = [&](const json& b, int status, const char* code) {
+            no = {};
+            check(!c.launch(b, id, no) && no.status == status && no.code == code, std::string("refusal ") + code + ", got " + no.code);
+        };
+        refused(json::object(), 400, "invalid_models");
+        refused(body({}), 400, "invalid_models");
+        refused(body({ "sage", "sage" }), 400, "invalid_models");
+        refused(body({ "a", "b", "c", "d", "e", "f", "g", "h", "i" }), 400, "invalid_models");
+        refused(body({ "absent" }), 400, "model_not_loaded");
+        refused(body({ "sage" }, "local", "absent"), 400, "model_not_loaded");
+        refused(body({ "sage", "juge" }, "local", "juge"), 400, "brain_evaluated");
+        refused(body({ "sage" }, "autre"), 400, "invalid_brain");
+        w.claude = false;
+        refused(body({ "sage" }, "claude"), 400, "claude_missing");
+        w.claude = true;
+        w.measuring = true;
+        refused(body({ "sage" }), 409, "measure_running");
+        w.measuring = false;
+        check(c.list()["campaigns"].size() == 0, "a refused campaign leaves nothing");
+        check(c.list()["candidates"].size() == 4, "the candidates are listed");
+
+        // Sans cerveau ; le moteur, pris au début, est redemandé.
+        w.busy = 3;
+        check(c.launch(body({ "sage" }), id, no), "launch without a brain");
+        json d = finished(c, id);
+        check(d["state"].as_string() == "done" && d["finished"].as_int(0) > 0, "the campaign ends");
+        check(d["results"].size() == 1 && d["results"][size_t(0)]["state"].as_string() == "done", "one model, done");
+        json r = d["results"][size_t(0)];
+        check(r["probes"].size() == 32 && r["done"].as_int(0) == 32 && r["total"].as_int(0) == 32, "32 probes");
+        check(w.asked == 32, "each probe asked once");
+        check(r["grade"]["level"].as_int(0) >= 1 && r["coverage"].is_object(), "grade and coverage");
+        check(!r.contains("analysis") && !r.contains("analysis_error"), "no analysis without a brain");
+        check(!r["probes"][size_t(0)]["response"].as_string().empty() && !r["probes"][size_t(0)]["evidence"].as_string().empty(), "a row is complete");
+        check(w.last["priority"].as_string() == "background" && w.last["temperature"].as_double(1) == 0
+            && w.last["max_tokens"].as_int(0) == 1024 && w.last["messages"].size() == 1, "the request of a probe");
+        const int undecided = count(r, "inconclusive");
+
+        // Un modèle muet n'arrête pas les autres, et un modèle vide n'est jamais jugé.
+        w.asked = 0;
+        check(c.launch(body({ "muet", "vide", "sage" }, "claude"), id, no), "launch with Claude");
+        json second;
+        std::string other;
+        check(!c.launch(body({ "sage" }), other, no) && no.code == "campaign_running", "one campaign at a time");
+        d = finished(c, id);
+        check(d["state"].as_string() == "done", "a failed model does not fail the campaign");
+        r = d["results"][size_t(0)];
+        check(r["state"].as_string() == "failed" && r["probes"].size() == 3 && !r.contains("grade"), "three failures end a model, without a grade");
+        check(has(r["error"].as_string(), "planté") && count(r, "pass") == 0, "the reason is kept, nothing passed");
+        r = d["results"][size_t(1)];
+        check(r["state"].as_string() == "done", "an empty model is measured");
+        for (const json& p : r["probes"].elements()) check(!p.contains("judged"), "an empty answer is not judged");
+        r = d["results"][size_t(2)];
+        int judged = 0;
+        for (const json& p : r["probes"].elements())
+            if (p.contains("judged")) { ++judged; check(has(p["evidence"].as_string(), "verifier: "), "the verdict is told"); }
+        check(judged > 0 && judged <= undecided && count(r, "inconclusive") == undecided - judged, "the brain settles the undecided");
+        check(r["analysis"]["findings"].size() == 1 && r["analysis"]["verified"].as_bool(false), "the analysis is reviewed");
+        check(r["analysis"]["executive_summary"].as_string() == "The model is very weak.", "the corrections are applied");
+        check(has(r["analysis_error"].as_string(), "reste en anglais"), "a missing translation is told");
+        check(d["usage"]["calls"].as_int(0) > 0 && !d.contains("waiting"), "the use of the brain is kept");
+        check(!has(c.list().dump(), "sans rapport"), "the list carries no answer");
+
+        // Un cerveau en panne laisse la note.
+        w.brain_down = true;
+        w.brain_calls = 0;
+        check(c.launch(body({ "sage" }, "claude"), id, no), "launch with a broken brain");
+        d = finished(c, id);
+        r = d["results"][size_t(0)];
+        check(d["state"].as_string() == "done" && r["grade"]["level"].as_int(0) >= 1, "the grade stays");
+        check(has(r["analysis_error"].as_string(), "n'a pas pu juger") && !r.contains("analysis"), "the reason is told");
+        w.brain_down = false;
+        w.review_down = true;
+        check(c.launch(body({ "sage" }, "claude"), id, no), "launch with a broken review");
+        r = finished(c, id)["results"][size_t(0)];
+        check(r["analysis"].is_object() && !r["analysis"]["verified"].as_bool(true)
+            && has(r["analysis_error"].as_string(), "pas été relue"), "an unreviewed analysis says so");
+        w.review_down = false;
+
+        // Le cerveau du Mac passe par le moteur.
+        check(c.launch(body({ "vide" }, "local", "juge"), id, no), "launch with a local brain");
+        d = finished(c, id);
+        check(d["state"].as_string() == "done" && w.last["model"].as_string() == "juge"
+            && !w.last["reasoning"].as_bool(true), "the local brain is asked");
+
+        // La mesure de la semaine fait attendre.
+        w.blocked = true;
+        w.asked = 0;
+        check(c.launch(body({ "sage" }), id, no), "launch before a measure");
+        while (w.asked == 0) std::this_thread::sleep_for(1ms);
+        w.measuring = true;
+        w.blocked = false;
+        std::this_thread::sleep_for(100ms);
+        check(w.asked == 1, "no question during the measure");
+        check(c.detail(id, d) && d["waiting"].as_bool(false), "the wait is told");
+        check(!c.remove(id, no) && no.code == "campaign_running", "a running campaign is not deleted");
+        w.measuring = false;
+        d = finished(c, id);
+        check(d["state"].as_string() == "done" && w.asked == 32, "it goes on afterwards");
+
+        // L'arrêt.
+        w.blocked = true;
+        w.asked = 0;
+        w.brain_stops = 0;
+        check(c.launch(body({ "sage", "vide" }, "claude"), id, no), "launch to stop");
+        while (w.asked == 0) std::this_thread::sleep_for(1ms);
+        check(!c.stop("inconnue") && c.stop(id), "stop");
+        const auto from = std::chrono::steady_clock::now();
+        d = finished(c, id);
+        check(std::chrono::steady_clock::now() - from < 1s, "the stop is quick");
+        check(d["state"].as_string() == "stopped" && d["results"][size_t(0)]["state"].as_string() == "stopped"
+            && d["results"][size_t(1)]["state"].as_string() == "stopped" && !d["results"][size_t(0)].contains("grade"), "stopped, without a grade");
+        check(w.brain_stops > 0 && !c.stop(id), "the brain is stopped too");
+        check(c.remove(id, no) && !c.detail(id, d) && db.campaign_results(id).empty(), "delete");
+        check(!c.remove(id, no) && no.status == 404, "delete twice");
+
+        // Le service s'arrête en cours de route.
+        w.asked = 0;
+        w.blocked = false;
+        w.measuring = false;
+        check(c.launch(body({ "sage" }), id, no), "launch before the end");
+        w.blocked = true;
+        while (w.asked == 0) std::this_thread::sleep_for(1ms);
+        c.end();
+        check(c.detail(id, d) && d["state"].as_string() == "interrupted", "the end of the service interrupts");
+        check(!c.launch(body({ "sage" }), other, no) && no.status == 503, "nothing starts afterwards");
+
+        // Et s'il est coupé net, la base garde « running » : la prochaine ouverture la ferme.
+        campaign_record cut;
+        check(db.find_campaign(id, cut), "find");
+        cut.state = "running";
+        cut.finished = 0;
+        db.put_campaign(cut);
+        campaign_result kept = db.campaign_results(id)[size_t(0)];
+        kept.state = "running";
+        db.put_campaign_result(kept);
+    }
+    {
+        world w;
+        store db(path);
+        campaign_runner c(db, w.host(data));
+        json d;
+        check(c.detail(id, d) && d["state"].as_string() == "interrupted" && d["finished"].as_int(0) > 0
+            && d["results"][size_t(0)]["state"].as_string() == "interrupted", "a cut campaign is closed at the next start");
+        check(c.list()["campaigns"].size() == 7 && c.list()["running"].as_string().empty(), "the others are kept");
+    }
+    {
+        world w;
+        store db(path);
+        campaign_runner c(db, w.host((work / "rien").string()));
+        check(!c.launch(body({ "sage" }), id, no) && no.code == "probes_missing", "without probes, nothing starts");
+    }
+    fs::remove_all(work);
+    if (failures) std::fprintf(stderr, "%d of %d checks failed\n", failures, checks);
+    else std::printf("%d checks passed\nall tests passed\n", checks);
+    return failures ? 1 : 0;
+}

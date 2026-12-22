@@ -120,6 +120,7 @@ if [ -x "$BUILD/tests/test_bench_conseil_core" ]; then
   step "bench brain json" "all tests passed" "$BUILD/tests/test_bench_brain_json" "$BENCH_SRC"
   step "bench brain" "all tests passed" "$BUILD/tests/test_bench_brain" "$BENCH_SRC"
   step "claude brain" "all tests passed" "$BUILD/tests/test_claude_brain"
+  step "campaigns" "all tests passed" "$BUILD/tests/test_campaigns" "$BENCH_SRC/data" "$WORK"
   step "bench advice" "all tests passed" "$BUILD/tests/test_bench_conseil_core" \
     "$BENCH_SRC/tests/fixtures/modeles-20261124-1350.raw" "$BENCH_SRC/tests/fixtures/conseil_ref.json"
   # Le conseil entier (7.19.0) : la page et le document contre ceux du Python, et les deux cas de test_conseil.py.
@@ -662,6 +663,38 @@ relay_guard() {
   echo "web $web, lan $lan, test $test, mac $mac"
 }
 
+# Une campagne d'évaluation (9.10.0) : lancée sur le modèle chargé, suivie jusqu'à quelques réponses, refusée à
+# la passerelle et à une seconde demande, arrêtée, puis supprimée.  La campagne entière est l'affaire de
+# test_campaigns : ici on vérifie que le moteur, la base et les routes se tiennent.
+campaign_route() {
+  local base="https://localhost:$PORT/gulliver/v1/campaigns" id done=0 state="" remote again kept gone code
+  code() { curl -sk --max-time 10 -o /dev/null -w '%{http_code}' "$@"; }
+  field() { perl -MJSON::PP -e 'local $/; my $j = eval { decode_json(<STDIN>) } || {};
+    print eval($ARGV[0]) // ""' "$1"; }
+  id=$(curl -sk --max-time 10 -H "Content-Type: application/json" -d "{\"models\": [\"$1\"]}" "$base" | tee "$WORK/campaign.json" | field '$j->{id}')
+  if [ -z "$id" ]; then echo "not launched: $(cat "$WORK/campaign.json")"; return 1; fi
+  for i in $(seq 1 600); do
+    done=$(curl -sk --max-time 10 "$base/$id" | field 'scalar grep { length $_->{response} } @{$j->{results}[0]{probes}}')
+    [ "${done:-0}" -ge 2 ] && break
+    sleep 0.1
+  done
+  remote=$(code -H 'X-Gulliver-Remote: 1' "$base")
+  again=$(code -X POST -H "Content-Type: application/json" -d "{\"models\": [\"$1\"]}" "$base")
+  kept=$(code -X DELETE "$base/$id")
+  code -X POST "$base/$id/stop" > /dev/null
+  for i in $(seq 1 100); do
+    state=$(curl -sk --max-time 10 "$base/$id" | field '$j->{state}')
+    [ "$state" != running ] && break
+    sleep 0.1
+  done
+  for i in $(seq 1 50); do
+    gone=$(code -X DELETE "$base/$id")
+    [ "$gone" != 409 ] && break
+    sleep 0.1
+  done
+  [ "${done:-0}" -ge 2 ] && echo "answers kept, remote $remote, second $again, running deletion $kept, $state, deletion $gone, then $(code "$base/$id")"
+}
+
 # Le résumé d'une longue discussion par le modèle de fond (9.2.0) : un résumé non vide pour des échanges
 # réels, et les corps mauvais refusés.  Le texte du résumé dépend du modèle : seules sa présence et les
 # refus sont vérifiés.
@@ -754,6 +787,8 @@ if [ -x "$SERVICE" ] && [ -f "$MODEL" ]; then
     step "service chat" "Paris" curl -sk --max-time 300 https://localhost:$PORT/v1/chat/completions \
       -H "Content-Type: application/json" -d "$BODY"
     step "service summary" "summary of .* part.*bad bounds and room 400" summary_route
+    step "service campaign" 'answers kept, remote 403, second 409, running deletion 409, stopped, deletion 200, then 404' \
+      campaign_route "$UPLOADED"
     step "offline reserve" "local restoration and missing reserve reported" offline_reserve_test
     # Hors ligne, une recherche Hugging Face jamais gardée sur le Mac ne sort pas : 404 hub_not_cached.
     step "hub search kept on the Mac" '"code":"hub_not_cached"' curl -sk --max-time 5 \

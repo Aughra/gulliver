@@ -25,6 +25,8 @@ namespace httplib { class Server; }
 namespace gulliver { class tls_gate; }
 namespace gulliver { class relay_service; }
 namespace gulliver { class pseudalis_host; }
+namespace gulliver { class campaign_runner; }
+namespace gulliver { struct campaign_reply; }
 
 namespace gulliver
 {
@@ -159,6 +161,8 @@ namespace gulliver
         relay_service& relay() { return *relay_; }
         // Pseudalis (pseudalis.h, 7.37.0), ouvert par run() quand son dossier existe.
         pseudalis_host& pseudalis() { return *pseudalis_; }
+        // Les campagnes d'évaluation (campaigns.h), faites par run() avant les routes.
+        campaign_runner& campaigns() { return *campaigns_; }
         /*
             Le relais tel que l'interface le donne (relay_description()), avec image_mode : "sent"
             quand les images partent vers le modèle extérieur, "described" quand un modèle du Mac
@@ -378,6 +382,10 @@ namespace gulliver
         bool replace_model_files(const std::string& id, const std::function<bool()>& place);
         json engine_config(const host_settings& s, const std::string& device) const;
         std::string engines_dir() const;
+        // Pose une question d'une campagne au moteur et attend la réponse entière ; finit tôt quand stop
+        // devient vrai ou quand le service s'arrête.
+        campaign_reply campaign_chat(const json& request, const std::atomic<bool>& stop);
+        void make_campaigns();
 
         std::string program_dir_;
         std::string data_dir_;
@@ -390,6 +398,8 @@ namespace gulliver
         std::unique_ptr<relay_service> relay_;
         // Faite par run() avant les routes, fermée après l'arrêt du serveur et des tâches de fond.
         std::unique_ptr<pseudalis_host> pseudalis_;
+        // Attendues par run() avant l'arrêt du moteur, dont leurs questions se servent.
+        std::unique_ptr<campaign_runner> campaigns_;
         // Écrit une fois par start_engines(), puis lu par les routes une fois engines_ready_
         // vrai.
         std::vector<engine_candidate> candidates_;

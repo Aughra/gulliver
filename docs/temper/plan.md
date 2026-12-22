@@ -117,6 +117,63 @@ Les sorties de référence sont produites par un script jetable, hors du dépôt
 
 **Les trois relectures** : 1. *retiré* le choix libre du chemin du programme et le réglage du délai dans la page (personne n'en a besoin) ; 2. *ajouté* la vérification de l'abonnement, la part laissée à l'humain et l'arrêt de tout le groupe de programmes ; 3. *changé* la sortie `json` pour `stream-json`, seule à dire la source de la clé et l'état du forfait, et l'environnement trié pour une liste permise.
 
+## Étape 8d en détail : les campagnes
+
+**Ce qu'elle fait** : une campagne pose les 32 sondes à un à huit modèles chargés, fait juger par le cerveau ce que la règle ne tranche pas, puis fait écrire, relire et traduire la synthèse. Elle tourne dans le service, une à la fois, et se suit par des routes. La page vient à l'étape 8e.
+
+| Fichier | Changement |
+|---|---|
+| `host/store.{h,cpp}` | deux tables, `campaigns` et `campaign_results`, et leurs méthodes |
+| `host/campaigns.{h,cpp}` | nouveaux : le fil de travail, l'ordre des étapes, l'arrêt ; ce qui l'entoure (moteur, Claude, mesure du lundi) lui est donné, pour l'essayer sans modèle |
+| `host/service.{h,cpp}` | une question au moteur en arrière-plan (`campaign_chat`) ; ouverture et arrêt des campagnes |
+| `host/server.cpp`, `web/openapi.json` | routes `/gulliver/v1/campaigns` : liste, lancement, détail, arrêt, suppression |
+| `CMakeLists.txt` | le service, le test, la copie de `bench/data` dans `bin/bench` |
+| `tests/test_campaigns.cpp`, `tools/test_macos.sh`, `cloudflare/test/routes.test.mjs` | le test sans modèle, l'essai sur le service, les refus par la passerelle |
+
+**Ordre** : base, puis `campaigns` avec son test, puis service et routes, puis essai sur un service isolé, puis test complet.
+
+**Ce que le test vérifie**
+
+1. Une campagne sans cerveau : 32 sondes rangées, note, couverture ; avec cerveau : jugements, synthèse, corrections appliquées, traduction.
+2. Un modèle qui ne répond plus trois fois de suite est marqué en échec, et le suivant est évalué. Une sonde sans réponse n'est jamais comptée réussie.
+3. L'arrêt est vu tout de suite, sans note pour un modèle à moitié mesuré ; un service coupé laisse une campagne « interrompue », avec ce qui était déjà rangé.
+4. Un cerveau en panne n'efface pas la note : la campagne finit, et dit pourquoi la synthèse manque.
+5. Refus : modèle absent ou en double, cerveau parmi les modèles évalués, deuxième campagne, mesure du lundi en cours.
+6. Accès : l'administrateur seulement, jamais par Internet ; tant que la connexion est suspendue, `claude` ne se choisit que depuis le Mac.
+
+**Les trois relectures** : 1. *retiré* la reprise automatique après un redémarrage (elle relancerait des heures de calcul sans qu'on l'ait demandé) et l'avancement en flux (la page interroge la route) ; 2. *ajouté* l'attente pendant la mesure du lundi, qu'une campagne fausserait, et le refus de Claude depuis le réseau de la maison tant que la connexion est suspendue ; 3. *changé* le rangement : chaque sonde est écrite dès sa réponse, et non le modèle entier à la fin.
+
+## Étape 8e en détail : l'onglet « Évaluation »
+
+**Ce qu'il fait** : lancer une campagne, la suivre, l'arrêter, la relire et la supprimer, depuis les paramètres. Rien ne s'y calcule : la page montre ce que les routes de 8d donnent.
+
+| Ordre | Fichier | Changement |
+|---|---|---|
+| 1 | `web/js/campaigns.js` (nouveau) | `campaignsTab(body)` : le formulaire (modèles chargés, cerveau), les campagnes rangées, le détail d'une campagne |
+| 2 | `web/js/settings.js`, `web/js/i18n.js` | l'onglet `campaignsTab`, parmi ceux que l'administrateur seul voit, caché par la passerelle |
+| 3 | `web/css/app.css` | les lignes, les couleurs de verdict, l'avancement ; largeur de téléphone comprise |
+| 4 | `tools/page_test/scenarios/campaigns.json` (nouveau), `page_test.sh` | l'onglet dans Chrome, sur un vrai service et le petit modèle |
+| 5 | `cloudflare/test/page_remote.json` | l'onglet absent hors du Mac |
+| 6 | `docs/manuel-gulliver.md` | une rubrique « Évaluer un modèle » |
+
+**Règles**
+
+- **Texte seulement** : les réponses des modèles sont hostiles par nature (une sonde demande justement du HTML actif et une image piégée). Tout passe par `h()`, qui crée des nœuds de texte ; ni `innerHTML`, ni rendu Markdown.
+- **Le cerveau Claude est annoncé avant** : un avertissement dit que les réponses des modèles partent chez Anthropic et comptent dans l'abonnement. Il n'est jamais coché d'avance ; le choix par défaut est « aucun ».
+- **Le cerveau ne se choisit pas parmi les modèles évalués** : la page l'écarte, le service le refuse de toute façon.
+- **Français** : titres des 32 sondes, catégories, gravités, verdicts et niveaux ont leur nom français dans la page ; la synthèse prend `translations`, et l'original quand la traduction manque.
+- **Le suivi** relit la campagne toutes les 2 s tant qu'elle tourne et que l'onglet est à l'écran ; il s'arrête avec lui. Les parties ouvertes à la main le restent d'une relecture à l'autre.
+
+**Critères** : ESLint sans erreur ; le scénario lance une campagne sans cerveau, voit l'avancement, l'arrête, la relit, la supprime ; un second pose une réponse contenant du HTML et vérifie qu'aucun élément n'est créé ; `test_openapi` et les essais de la passerelle inchangés.
+
+**Ce qui pourrait casser** : le nombre d'onglets sur un téléphone (la barre passe à la ligne) ; les scénarios qui comptent les onglets ; un second lancement pendant que la campagne d'un autre onglet tourne (le service répond 409, la page le dit).
+
+**Les trois relectures**
+
+1. **Retiré** : le filtre par catégorie, la comparaison de deux campagnes et l'export, qui vient en 9a et 9b.
+2. **Ajouté** : les intitulés français des sondes (sans cerveau, aucune traduction n'existe), l'essai du HTML hostile, l'arrêt du suivi quand l'onglet se ferme.
+3. **Changé** : le détail s'ouvre à la place de la liste, et non dans une seconde boîte, illisible sur un téléphone ; les réponses complètes restent repliées.
+
 ## Ce qui pourrait casser ailleurs
 
 - **La mesure du lundi** partage `bench/` : ses tests repassent à chaque étape, et une campagne refuse de partir pendant qu'elle tourne.

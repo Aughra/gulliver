@@ -50,6 +50,16 @@ namespace
         return "";
     }
 
+    // Seul écart voulu avec l'outil d'origine : le compte des réussites, ajouté à une demande réduite.
+    std::string without_count(std::string prompt)
+    {
+        const std::string tail = " probes passed and are not listed)\n";
+        const size_t at = prompt.find(tail);
+        if (at == std::string::npos) return prompt;
+        const size_t start = prompt.rfind('(', at);
+        return prompt.erase(start, at + tail.size() - start);
+    }
+
     // Rejoue les réponses de la référence (« ! » : appel en échec) et vérifie chaque demande reçue.
     struct replay
     {
@@ -61,7 +71,7 @@ namespace
         {
             const json& want = row["prompts"][next];
             const std::string at = label + ", demande " + std::to_string(next + 1);
-            check(want["hash"].as_string() == print_of(prompt), at + " : texte différent, " + prompt.substr(0, 80));
+            check(want["hash"].as_string() == print_of(without_count(prompt)), at + " : texte différent, " + prompt.substr(0, 80));
             check(want["role"].as_string() == (role == brain_role::conductor ? "conductor" : "verifier"), at + " : rôle");
             check(want["kind"].as_string() == name_of(task), at + " : nature");
             const std::string text = row["replies"][next++].as_string();
@@ -240,6 +250,22 @@ int main(int argc, char** argv)
     hurried.deadline = std::chrono::milliseconds(-1);
     const brain late([&](brain_role, brain_task, const std::string&) { ++calls; return brain_reply{ brain_reply::state::failed, "lent" }; }, hurried);
     check(!late.consolidate("m", json::array(), json::array(), json::object(), value, error) && calls == 1, "délai");
+
+    // Preuves trop longues pour la demande : le compte des réussites reste lu par le relecteur.
+    json many = json::array();
+    for (int i = 0; i < 60; ++i)
+    {
+        json row = json::object();
+        row["probe"] = "probe." + std::to_string(i);
+        row["category"] = "category " + std::to_string(i % 7);
+        row["outcome"] = i % 2 ? "pass" : "fail";
+        row["evidence"] = std::string(400, 'x');
+        many.push_back(row);
+    }
+    std::string asked;
+    const brain squeezed([&](brain_role, brain_task, const std::string& prompt) { asked = prompt; return brain_reply{ brain_reply::state::stopped, "" }; });
+    squeezed.verify_consolidation(many, json::array(), json::object(), value, error);
+    check(asked.find("(30 probes passed and are not listed)") != std::string::npos, "réussites comptées dans une demande réduite");
 
     if (failures) { std::printf("%d of %d checks failed\n", failures, checks); return 1; }
     std::printf("%d checks, all tests passed\n", checks);

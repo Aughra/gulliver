@@ -222,6 +222,14 @@ namespace gulliver
             " by_ TEXT NOT NULL DEFAULT '', sha256 TEXT NOT NULL DEFAULT '', passages INTEGER NOT NULL DEFAULT 0,"
             " detail TEXT NOT NULL DEFAULT '')");
         db_->exec("CREATE INDEX IF NOT EXISTS ix_library_events ON library_events(scope, time)");
+        db_->exec(
+            "CREATE TABLE IF NOT EXISTS campaigns ("
+            " id TEXT PRIMARY KEY, created INTEGER NOT NULL, finished INTEGER NOT NULL DEFAULT 0,"
+            " state TEXT NOT NULL, data TEXT NOT NULL)");
+        db_->exec(
+            "CREATE TABLE IF NOT EXISTS campaign_results ("
+            " campaign TEXT NOT NULL, position INTEGER NOT NULL, model TEXT NOT NULL,"
+            " state TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY (campaign, position))");
     }
 
     store::~store() {}
@@ -1405,6 +1413,118 @@ namespace gulliver
             count = st.get_column_as_int64(0);
             bytes = st.get_column_as_int64(1);
         }
+    }
+
+    namespace
+    {
+        campaign_record read_campaign(gulliver::statement& st)
+        {
+            campaign_record r;
+            r.id = st.get_column_as_text(0);
+            r.created = st.get_column_as_int64(1);
+            r.finished = st.get_column_as_int64(2);
+            r.state = st.get_column_as_text(3);
+            r.data = json::parse_or_null(st.get_column_as_text(4));
+            return r;
+        }
+    }
+
+    std::vector<campaign_record> store::campaigns()
+    {
+        std::lock_guard<std::mutex> lock(m_);
+        std::vector<campaign_record> out;
+        gulliver::statement st(*db_, "SELECT id, created, finished, state, data FROM campaigns ORDER BY created DESC, id");
+        st.exec();
+        while (st.move_next()) out.push_back(read_campaign(st));
+        return out;
+    }
+
+    bool store::find_campaign(const std::string& id, campaign_record& out)
+    {
+        std::lock_guard<std::mutex> lock(m_);
+        gulliver::statement st(*db_, "SELECT id, created, finished, state, data FROM campaigns WHERE id = ?");
+        st.bind(1, id);
+        st.exec();
+        if (!st.move_next()) return false;
+        out = read_campaign(st);
+        return true;
+    }
+
+    void store::put_campaign(const campaign_record& r)
+    {
+        std::lock_guard<std::mutex> lock(m_);
+        writing([&]() {
+            gulliver::statement st(*db_,
+                "INSERT OR REPLACE INTO campaigns (id, created, finished, state, data) VALUES (?, ?, ?, ?, ?)");
+            st.bind(1, r.id);
+            st.bind_int64(2, r.created);
+            st.bind_int64(3, r.finished);
+            st.bind(4, r.state);
+            st.bind(5, r.data.dump());
+            st.exec();
+        });
+    }
+
+    std::vector<campaign_result> store::campaign_results(const std::string& id)
+    {
+        std::lock_guard<std::mutex> lock(m_);
+        std::vector<campaign_result> out;
+        gulliver::statement st(*db_,
+            "SELECT campaign, position, model, state, data FROM campaign_results WHERE campaign = ? ORDER BY position");
+        st.bind(1, id);
+        st.exec();
+        while (st.move_next())
+        {
+            campaign_result r;
+            r.campaign = st.get_column_as_text(0);
+            r.position = st.get_column_as_int64(1);
+            r.model = st.get_column_as_text(2);
+            r.state = st.get_column_as_text(3);
+            r.data = json::parse_or_null(st.get_column_as_text(4));
+            out.push_back(std::move(r));
+        }
+        return out;
+    }
+
+    void store::put_campaign_result(const campaign_result& r)
+    {
+        std::lock_guard<std::mutex> lock(m_);
+        writing([&]() {
+            gulliver::statement st(*db_,
+                "INSERT OR REPLACE INTO campaign_results (campaign, position, model, state, data) VALUES (?, ?, ?, ?, ?)");
+            st.bind(1, r.campaign);
+            st.bind_int64(2, r.position);
+            st.bind(3, r.model);
+            st.bind(4, r.state);
+            st.bind(5, r.data.dump());
+            st.exec();
+        });
+    }
+
+    void store::delete_campaign(const std::string& id)
+    {
+        std::lock_guard<std::mutex> lock(m_);
+        for (const char* sql : { "DELETE FROM campaign_results WHERE campaign = ?", "DELETE FROM campaigns WHERE id = ?" })
+            writing([&]() {
+                gulliver::statement st(*db_, sql);
+                st.bind(1, id);
+                st.exec();
+            });
+    }
+
+    void store::interrupt_campaigns(int64_t now)
+    {
+        std::lock_guard<std::mutex> lock(m_);
+        writing([&]() {
+            gulliver::statement st(*db_,
+                "UPDATE campaign_results SET state = 'interrupted' WHERE state IN ('running', 'pending')");
+            st.exec();
+        });
+        writing([&]() {
+            gulliver::statement st(*db_, "UPDATE campaigns SET state = 'interrupted', finished = ? WHERE state = 'running'");
+            st.bind_int64(1, now);
+            st.exec();
+        });
     }
 
 }

@@ -82,6 +82,7 @@
 #include "pseudalis.h"
 #include "relay.h"
 #include "service.h"
+#include "campaigns.h"
 #include "web_access.h"
 
 namespace gulliver
@@ -3218,6 +3219,67 @@ namespace gulliver
                 return;
             }
             send_json(res, 200, s->relay().test(r));
+        });
+
+        /*
+            Les campagnes d'évaluation (campaigns.h, 9.10.0) : elles occupent le moteur pour tous et, avec Claude,
+            envoient les réponses des modèles à Anthropic ; à l'administrateur seul, jamais par la passerelle.
+        */
+        srv.Get("/gulliver/v1/campaigns", [s](const httplib::Request& req, httplib::Response& res) {
+            if (!require_manager(*s, req, res)) return;
+            send_json(res, 200, s->campaigns().list());
+        });
+        srv.Post("/gulliver/v1/campaigns", [s](const httplib::Request& req, httplib::Response& res) {
+            if (!require_manager(*s, req, res)) return;
+            json body;
+            if (!parse_body(req, res, body)) return;
+            // Tant que la connexion est suspendue, tout appareil du Wi-Fi a la session de l'administrateur :
+            // rien ne part alors chez Anthropic, ni ne consomme son forfait, que depuis le Mac.
+            if (login_suspended && from_home_network(*s, req) && std::as_const(body)["brain"]["kind"].as_string() == "claude")
+            {
+                send_error(res, 403, "invalid_request_error",
+                    "while the login is suspended, Claude is used from the Mac only", "mac_only", "brain");
+                return;
+            }
+            std::string id;
+            campaign_refusal no;
+            if (!s->campaigns().launch(body, id, no))
+            {
+                send_error(res, no.status, no.status >= 500 ? "server_error" : "invalid_request_error", no.message, no.code, no.param);
+                return;
+            }
+            json o = ok_result(true);
+            o["id"] = id;
+            send_json(res, 202, o);
+        });
+        srv.Get(R"(/gulliver/v1/campaigns/([^/]+))", [s](const httplib::Request& req, httplib::Response& res) {
+            if (!require_manager(*s, req, res)) return;
+            json o;
+            if (!s->campaigns().detail(req.matches[1].str(), o))
+            {
+                send_error(res, 404, "invalid_request_error", "no campaign has this id", "not_found", "id");
+                return;
+            }
+            send_json(res, 200, o);
+        });
+        srv.Delete(R"(/gulliver/v1/campaigns/([^/]+))", [s](const httplib::Request& req, httplib::Response& res) {
+            if (!require_manager(*s, req, res)) return;
+            campaign_refusal no;
+            if (!s->campaigns().remove(req.matches[1].str(), no))
+            {
+                send_error(res, no.status, "invalid_request_error", no.message, no.code, no.param);
+                return;
+            }
+            send_json(res, 200, ok_result(true));
+        });
+        srv.Post(R"(/gulliver/v1/campaigns/([^/]+)/stop)", [s](const httplib::Request& req, httplib::Response& res) {
+            if (!require_manager(*s, req, res)) return;
+            if (!s->campaigns().stop(req.matches[1].str()))
+            {
+                send_error(res, 409, "invalid_request_error", "this campaign is not running", "not_running", "id");
+                return;
+            }
+            send_json(res, 202, ok_result(true));
         });
 
         // Le catalogue est téléchargé en arrière-plan ; son état est dans /gulliver/v1/models.
