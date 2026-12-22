@@ -42,6 +42,11 @@
      "desc": "Ce qui vient ensuite : le Mac mini, puis l'atelier d'entraînement."
     },
     {
+     "path": "docs/temper/plan.md",
+     "title": "Temper dans Gulliver : le plan",
+     "desc": "Évaluer la sécurité des modèles : ce qu'on garde, l'ordre du travail et les garde-fous."
+    },
+    {
      "path": "docs/inventaire-javascript.md",
      "title": "Le JavaScript de la page",
      "desc": "Ce que la page calcule encore elle-même, et l'ordre pour le confier au service."

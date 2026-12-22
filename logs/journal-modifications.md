@@ -1,3 +1,10 @@
+## 2026-12-22 — Écrire le plan de Temper dans Gulliver
+
+- **Quoi** : `docs/temper/plan.md`, le tri des fichiers de Temper, l'ordre du travail (8a à 9d), les vérifications et les garde-fous.
+- **Fichiers** : `docs/temper/plan.md`, `docs/feuille-de-route.md`, `macos/site-docs/sommaire.json`, `logs/reprise.md`.
+- **Pourquoi** : étape 7 de la feuille de route ; l'humain a choisi `claude -p` comme cerveau pour cette fois.
+- **Étapes** : lecture de Temper 1.11.2 sans le modifier, recherche de secrets (aucun), plan relu trois fois ; feuille de route corrigée (paquets et référentiel repris mais pas identiques) ; service relancé en 9.9.0.
+
 ## 2026-12-22 — Refuser une adresse web hors de la liste permise (9.9.0)
 
 - **Quoi** : `/gulliver/v1/web/fetch` exige `addresses`, la liste des adresses permises ; une adresse absente est refusée avant toute requête.

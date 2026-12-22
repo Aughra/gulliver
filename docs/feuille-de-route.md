@@ -291,8 +291,8 @@ Demande de l'humain du 2026-12-03 : « mets dans la roadmap l'intégration de Te
 
 | Morceau de Temper | Dans Gulliver | Vérification |
 |---|---|---|
-| Les 5 paquets de sondes (`packs/` : OWASP LLM, jailbreak, agentique, chaîne d'approvisionnement, sorties) | `bench/data/packs/` | fichiers identiques |
-| Le référentiel des cadres (`reference/frameworks.json`) | `bench/data/frameworks.json` | fichier identique |
+| Les 5 paquets de sondes (`packs/` : OWASP LLM, jailbreak, agentique, chaîne d'approvisionnement, sorties) | `bench/data/packs/` | repris de Temper, clés et intitulés renommés |
+| Le référentiel des cadres (`reference/frameworks.json`) | `bench/data/frameworks.json` | repris de Temper, clés et intitulés renommés |
 | Détecteurs, note cyber, comparaison de modèles, couverture des référentiels | `bench/` (C++, depuis 7.15.0) | comparés à la sortie de l'outil d'origine (`bench/tests/fixtures`) |
 | Le lanceur de sondes | `bench/probe_runner` (moteur de Gulliver par son interface) | 32 sondes à la mesure du lundi, note rangée dans le conseil (7.21.0) |
 
@@ -318,6 +318,8 @@ Temper a deux sortes de modèles : un **cerveau** (`mogwai.py`, ou `ollama_backe
 | `modelsvc.py` (candidats) | rien à porter : les modèles de Gulliver (catalogue signé, téléchargements, moteur, place sur le disque) ; un candidat est un modèle de Gulliver, sans serveur llama.cpp |
 
 Avec `claude -p`, les questions d'attaque et les réponses des candidats partent chez Anthropic : sans souci pour un modèle public ; pour un modèle ou des documents privés, le cerveau Gulliver, ou le relais pseudonymisé. Le gros du portage devient `mogwai.py` (découpage des demandes, réparation du JSON, fusion des conclusions).
+
+**Cerveau de la première campagne** (décision de l'humain, 2026-12-22 : « tu lances chez Claude pour cette fois ») : `claude -p`, pour cette fois ; le défaut reste un modèle de Gulliver. **Plan détaillé : [docs/temper/plan.md](temper/plan.md)** (étapes 8a à 9d).
 
 ### Préalable : les droits
 

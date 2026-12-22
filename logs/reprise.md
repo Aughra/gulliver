@@ -4,13 +4,17 @@
 
 ## État actuel
 
+- **2026-12-22 : partie B, Temper, commencée.** Étape 7 faite : `docs/temper/plan.md` (tri fichier par fichier,
+  ordre 8a à 9d, garde-fous). Cerveau de la première campagne : `claude -p`, « pour cette fois » (humain) ; le
+  défaut reste un modèle de Gulliver. Décidé seul : `claude -p` et les cibles distantes ne partent que du Mac
+  lui-même tant que la connexion est suspendue. Service relancé en 9.9.0 à la demande de l'humain.
+  **Prochain : 8a, `bench/brain_json` (réparer le JSON d'un modèle, comparé à Temper).**
 - **2026-12-22 : partie A du plan « finir et protéger », en autonomie** (demande de l'humain : « lance comme
   ça et en autonomie »). Six étapes, chacune commitée et poussée sur `dev` : (1) Realtime1 se charge (9.5.3) ;
   (2) Pseudalis cache les mots de passe, clés et jetons ; (3) tableaux ; (4) champs Word et curseur de
   sensibilité ; (5) relais : blocs typés de Mistral, question vide ; (6) lecture des pages web par le service
-  (morceau 13). Puis un bilan, avant Temper (partie B, pas commencée : le cerveau, local ou `claude -p`, reste
-  à confirmer). Plans et relectures : `logs/plan-partie-a.md`. Ordre complet : `docs/feuille-de-route.md`.
-  **Fait : 1, 2 (9.6.0), 3 (9.7.0), 4 (9.8.0), 5 (9.8.1), 6 (9.9.0). Prochain : le bilan avec l'humain, avant Temper.**
+  (morceau 13). Plans et relectures : `logs/plan-partie-a.md`. Ordre complet : `docs/feuille-de-route.md`.
+  **Fait : 1, 2 (9.6.0), 3 (9.7.0), 4 (9.8.0), 5 (9.8.1), 6 (9.9.0). Bilan rendu.**
 - **2026-12-15 : Gemma 4 26B-A4B se charge (9.5.1).** Son projecteur standardise sa sortie (`v.std_bias`,
   `v.std_scale`) ; le moteur l'applique désormais (`project_gemma` de `engine/vision_encoder.cpp`) au lieu
   de refuser tout le modèle. Demande relayée par la session TortueTech, pour la fonction general (conseil
