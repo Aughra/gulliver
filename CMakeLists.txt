@@ -10,7 +10,7 @@
 
 cmake_minimum_required(VERSION 3.26)
 # Swift (7.39.0) remplace l'Objective-C++ fichier par fichier ; CMake le compile avec Ninja.
-project(gulliver VERSION 9.5.2 LANGUAGES C CXX OBJCXX Swift)
+project(gulliver VERSION 9.5.3 LANGUAGES C CXX OBJCXX Swift)
 set(CMAKE_Swift_LANGUAGE_VERSION 6)
 
 # La version est écrite à quatre endroits qui doivent concorder : project() ci-dessus, les numéros et

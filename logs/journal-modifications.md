@@ -1,3 +1,10 @@
+## 2026-12-22 — Charger un modèle dont le projecteur n'a pas d'images (9.5.3)
+
+- **Quoi** : un projecteur sans encodeur d'images (audio seul, Realtime1-Mini-Thinker) est mis de côté au lieu de faire refuser le modèle ; tableau et ordre de la feuille de route remis à jour, droits de Temper confirmés.
+- **Fichiers** : `engine/engine.cpp`, `docs/feuille-de-route.md`, `web/changelog.md`, version, ce journal.
+- **Pourquoi** : le modèle conseillé de la semaine ne se chargeait pas ; le tableau disait encore « machine en préparation ».
+- **Étapes** : construction, chargement dans le service réel, test complet.
+
 ## 2026-12-18 — Compléter les règles des nouveaux épisodes du blog
 
 - **Quoi** : explication de la marmotte, Carnet de bord, méfiance de méthode, question du jalon avant chaque commit, annonce de chaque mise à jour du blog.

@@ -4,12 +4,25 @@ Ce qui vient ensuite, dans l'ordre. Écrite le 2026-11-19, le jour où le Mac mi
 
 | Partie | Sujet | État |
 |---|---|---|
-| 1 | Passer sur le Mac mini, mesurer, régler | à faire (machine en préparation) |
-| 2 | Le reste en attente du Mac mini | à faire après la partie 1 |
-| 3 | L'atelier : affiner, alléger et créer des modèles | à faire après la partie 2 |
-| 4 | Intégrer Temper dans Gulliver : campagnes d'évaluation de sécurité des modèles, interface, pont MCP, rapports | à faire ; ordre à fixer par l'humain (demande du 2026-12-03) ; droits de publication à confirmer d'abord |
+| 1 | Passer sur le Mac mini, mesurer, régler | **fait** (2026-11-19 et jours suivants) |
+| 2 | Le reste en attente du Mac mini | vitesse : instruite, aucune piste connue à plus de 2 % ; reste « vider le JavaScript » (morceaux 13 à 16) |
+| 3 | L'atelier : affiner, alléger et créer des modèles | à faire ; dlib a servi aux premiers essais, sa base est à porter dans Gulliver |
+| 4 | Intégrer Temper dans Gulliver : campagnes d'évaluation de sécurité des modèles, interface, pont MCP, rapports | à faire, après le lot A ci-dessous ; **droits de publication confirmés par l'humain le 2026-12-22** |
 | 5 | L'archive de dlib : ce qu'il reste à en tirer sur Mac, et les idées propres à Apple Silicon | **en cours** : X1 fini, X9 avec I5 (l'entraîneur sur le GPU) **clos après l'étape 11**, ×2,82 (544,75 → 1 545 tokens/s) ; le pas de l'attention porté puis éteint par la mesure (9.1.1) ; ordre fixé par l'humain le 2026-12-05 |
-| Fil rouge | Rendre Gulliver indépendant de dlib, un morceau à la fin de chaque chantier | à faire, à partir de la fin de la partie 1 |
+| Fil rouge | Rendre Gulliver indépendant de dlib, un morceau à la fin de chaque chantier | **fini** : plus rien de dlib depuis la 6.12.0, dlib retiré le 2026-12-03 |
+
+## Ordre en cours (accepté par l'humain le 2026-12-22)
+
+Le plan mêle cette feuille de route et la comparaison avec le journal de dlib (de septembre à décembre).
+
+| Lot | Étapes, dans l'ordre |
+|---|---|
+| **A. Finir et protéger** | 1. projecteur sans images (9.5.3) ; 2. Pseudalis : secrets ; 3. Pseudalis : tableaux ; 4. Pseudalis : champs Word et curseur de sensibilité ; 5. relais : blocs de Mistral, question vide ; 6. lecture des pages web par le service (morceau 13) |
+| **B. Temper** | 7. lire, trier, écrire `docs/temper/plan.md` ; 8. campagnes et onglet ; 9. rapports, puis pont MCP |
+| **C. Modèles** | 10. Qwen4 35B A3B, puis Olala ; 11. atelier : garder le meilleur élève, essayer la moyenne des poids ; 12. affiner et recharger (R2 à R7) ; 13. alléger (R8 à R13) |
+| **D. Fin du JavaScript** | 14. morceaux 14 à 16 |
+
+Mis de côté : R14 et R15 (tokenizer et modèle maison), le second tri des documents, les grilles et sudokus dans l'épreuve. Un bilan avec l'humain est prévu entre les lots A et B.
 
 ---
 
@@ -308,7 +321,7 @@ Avec `claude -p`, les questions d'attaque et les réponses des candidats partent
 
 ### Préalable : les droits
 
-Le dépôt de Gulliver est public. Temper contient des documents de référence (dont le questionnaire d’auto-évaluation, appelé « questionnaire Gulliver » dans le banc). **Avant toute intégration**, l'humain confirme que ce code et ses données peuvent être publiés ; ce qui ne peut pas l'être reste hors du dépôt (données de référence chargées depuis un dossier local, par exemple).
+Le dépôt de Gulliver est public. Temper contient des documents de référence (dont le questionnaire d’auto-évaluation, appelé « questionnaire Gulliver » dans le banc). **L'humain a confirmé le 2026-12-22 que ce code et ses données peuvent être publiés.** Secrets et noms privés sont quand même cherchés avant chaque publication ; ce qui ne peut pas l'être reste hors du dépôt (données de référence chargées depuis un dossier local, par exemple).
 
 ### Phases proposées
 

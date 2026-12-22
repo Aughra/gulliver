@@ -1,9 +1,16 @@
 # Reprise — portage Mac de Dlib-Transformer-extensions
 
-> À lire en premier à chaque session (règle de CLAUDE.md). Dernière mise à jour : 2026-12-13, sur le **Mac mini M5 Pro** (machine actuelle ; le M2 reste joignable par `ssh m2`). Ce fichier va **du plus récent au plus ancien** : l'état actuel, ce qui est en cours et à faire, puis ce qui est fait et les décisions (antéchronologiques), les problèmes ouverts et les commandes. Le détail de chaque étape est dans `logs/journal-modifications.md`.
+> À lire en premier à chaque session (règle de CLAUDE.md). Dernière mise à jour : 2026-12-22, sur le **Mac mini M5 Pro** (machine actuelle ; le M2 reste joignable par `ssh m2`). Ce fichier va **du plus récent au plus ancien** : l'état actuel, ce qui est en cours et à faire, puis ce qui est fait et les décisions (antéchronologiques), les problèmes ouverts et les commandes. Le détail de chaque étape est dans `logs/journal-modifications.md`.
 
 ## État actuel
 
+- **2026-12-22 : partie A du plan « finir et protéger », en autonomie** (demande de l'humain : « lance comme
+  ça et en autonomie »). Six étapes, chacune commitée et poussée sur `dev` : (1) Realtime1 se charge (9.5.3) ;
+  (2) Pseudalis cache les mots de passe, clés et jetons ; (3) tableaux ; (4) champs Word et curseur de
+  sensibilité ; (5) relais : blocs typés de Mistral, question vide ; (6) lecture des pages web par le service
+  (morceau 13). Puis un bilan, avant Temper (partie B, pas commencée : le cerveau, local ou `claude -p`, reste
+  à confirmer). Plans et relectures : `logs/plan-partie-a.md`. Ordre complet : `docs/feuille-de-route.md`.
+  **Fait : 1. En cours : 2.**
 - **2026-12-15 : Gemma 4 26B-A4B se charge (9.5.1).** Son projecteur standardise sa sortie (`v.std_bias`,
   `v.std_scale`) ; le moteur l'applique désormais (`project_gemma` de `engine/vision_encoder.cpp`) au lieu
   de refuser tout le modèle. Demande relayée par la session TortueTech, pour la fonction general (conseil

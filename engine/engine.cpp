@@ -1327,8 +1327,9 @@ namespace gulliver
         if (!projector.empty())
         {
             m->projector = std::make_shared<model_file>(projector);
-            if (!vision_encoder::present(*m->projector))
-                throw std::invalid_argument("the projector file holds no image encoder");
+            // Un projecteur sans encodeur d'images (celui de Realtime1-Mini-Thinker ne porte que l'audio) :
+            // le modèle lit le texte seul, sans refuser de se charger.
+            if (!vision_encoder::present(*m->projector)) m->projector.reset();
         }
         else if (vision_encoder::present(*m->file))
         {
