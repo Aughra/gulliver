@@ -10,7 +10,7 @@
 
 cmake_minimum_required(VERSION 3.26)
 # Swift (7.39.0) remplace l'Objective-C++ fichier par fichier ; CMake le compile avec Ninja.
-project(gulliver VERSION 9.12.0 LANGUAGES C CXX OBJCXX Swift)
+project(gulliver VERSION 9.13.0 LANGUAGES C CXX OBJCXX Swift)
 set(CMAKE_Swift_LANGUAGE_VERSION 6)
 
 # La version est écrite à quatre endroits qui doivent concorder : project() ci-dessus, les numéros et
@@ -214,7 +214,7 @@ if (GULLIVER_PROGRAMS)
       host/models.cpp host/approval_key.cpp host/engine_host.cpp host/http_fetch.cpp host/crypto.cpp host/accounts.cpp host/mailer.cpp
       host/certificates.cpp host/web_access.cpp host/hub.cpp host/carnet.cpp host/relay.cpp host/pseudonyms.cpp
       host/rag_engine.cpp host/doc_extract.cpp host/doc_extract_pdf.cpp host/pdf_render.cpp host/highlight.cpp host/markdown.cpp host/content_guard.cpp host/text_search.cpp host/spotlight.cpp host/titles.cpp host/summary.cpp host/prompt.cpp host/model_assess.cpp host/memory.cpp host/tls_gate.cpp
-      host/tls_client.cpp host/thermal.cpp host/claude_brain.cpp host/campaigns.cpp host/campaign_report.cpp $<TARGET_OBJECTS:gulliver-bench>)
+      host/tls_client.cpp host/thermal.cpp host/claude_brain.cpp host/campaigns.cpp host/campaign_report.cpp host/office_file.cpp $<TARGET_OBJECTS:gulliver-bench>)
    target_include_directories(gulliver-service PRIVATE ${CMAKE_BINARY_DIR}/generated)
    # Le carnet du portage lit les documents du dépôt où le service est construit (host/carnet.h).
    get_filename_component(GULLIVER_FORK_ROOT "${CMAKE_CURRENT_SOURCE_DIR}" ABSOLUTE)
@@ -554,9 +554,9 @@ if (GULLIVER_TESTS AND GULLIVER_PROGRAMS)
    target_link_libraries(test_campaigns PRIVATE gulliver_common gulliver_sqlite)
    target_compile_options(test_campaigns PRIVATE ${GULLIVER_WARNINGS})
    gulliver_output_dir(test_campaigns ${CMAKE_BINARY_DIR}/tests)
-   # Le rapport d'une évaluation, sur un résultat fabriqué.
-   add_executable(test_campaign_report tests/test_campaign_report.cpp host/campaign_report.cpp)
-   target_link_libraries(test_campaign_report PRIVATE gulliver_common)
+   # Le rapport d'une évaluation, sur un résultat fabriqué, en Markdown, en Word et en classeur.
+   add_executable(test_campaign_report tests/test_campaign_report.cpp host/campaign_report.cpp host/office_file.cpp)
+   target_link_libraries(test_campaign_report PRIVATE gulliver_common ZLIB::ZLIB)
    target_compile_options(test_campaign_report PRIVATE ${GULLIVER_WARNINGS})
    gulliver_output_dir(test_campaign_report ${CMAKE_BINARY_DIR}/tests)
    add_executable(test_bench_epreuve tests/test_bench_epreuve.cpp $<TARGET_OBJECTS:gulliver-epreuve>)

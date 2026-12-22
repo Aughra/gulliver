@@ -17,7 +17,10 @@
   8e fait (9.11.0) : l'onglet « Évaluation » (`web/js/campaigns.js`, `web/js/probes.js`), le manuel, un scénario
   du banc.
   9a fait (9.12.0) : le rapport d'un modèle en Markdown et en JSON (`host/campaign_report`), par la route et par
-  deux boutons. **Prochain : 8f, la première vraie campagne avec Claude, puis 9b (Word et tableur).**
+  deux boutons.
+  9b fait (9.13.0) : le même rapport en Word et en classeur (`host/office_file`).
+  9c commencé : `bench/evaluators` (neuf outils) écrit, pas encore testé ni branché.
+  **Prochain : 8f, la première vraie campagne avec Claude, puis la fin de 9c et 9d (pont MCP).**
 - **2026-12-22 : partie A du plan « finir et protéger », en autonomie** (demande de l'humain : « lance comme
   ça et en autonomie »). Six étapes, chacune commitée et poussée sur `dev` : (1) Realtime1 se charge (9.5.3) ;
   (2) Pseudalis cache les mots de passe, clés et jetons ; (3) tableaux ; (4) champs Word et curseur de

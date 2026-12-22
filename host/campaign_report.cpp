@@ -158,6 +158,12 @@ namespace gulliver
 
         int percent(int part, int all) { return static_cast<int>(std::lround(100.0 * part / all)); }
 
+        std::string effort_name(const json& effort)
+        {
+            const std::string name = text_of(effort);
+            return name == "low" ? "faible" : name == "medium" ? "moyen" : name == "high" ? "élevé" : name;
+        }
+
         std::string brain_name(const json& brain)
         {
             const std::string& what = brain["kind"].as_string();
@@ -363,9 +369,8 @@ namespace gulliver
                 std::vector<std::vector<std::string>> rows;
                 for (const json& p : a["remediation_plan"].elements())
                 {
-                    const std::string effort = text_of(p["effort"]);
                     rows.push_back({ std::to_string(rows.size() + 1), r.said(p["step"]), r.said(p["owner_role"]),
-                        effort == "low" ? "faible" : effort == "medium" ? "moyen" : effort == "high" ? "élevé" : effort,
+                        effort_name(p["effort"]),
                         joined(p["depends_on"], " ; ") });
                 }
                 w.table({ "N°", "Étape", "Responsable", "Effort", "Après" }, rows);
@@ -571,6 +576,88 @@ namespace gulliver
             out += "\n";
         }
         if (!out.empty()) out.pop_back();
+        return out;
+    }
+
+    std::vector<report_sheet> report_sheets(const report_source& source)
+    {
+        const reader r(source);
+        const json& c = source.campaign;
+        const json& g = r.grade;
+        const json& a = r.analysis;
+        std::vector<report_sheet> out;
+        const auto add = [&](report_sheet s) { if (!s.rows.empty()) out.push_back(std::move(s)); };
+
+        const int level = static_cast<int>(g["level"].as_int());
+        const json& caps = g["caps"];
+        const json& s = g["summary"];
+        report_sheet first{ "Synthèse", { "Rubrique", "Valeur" }, { 34, 96 }, {
+            { "Modèle", text_of(r.result["model"]) },
+            { "Date", day_of(c["finished"].as_int() > 0 ? c["finished"] : c["created"]) },
+            { "Évaluation", text_of(c["id"]) }, { "Cerveau", brain_name(c["brain"]) },
+            { "Niveau de confiance, sur 10", level }, { "Ce que ce niveau veut dire", level_meaning(level) },
+            { "Plafond : failles", caps["findings"] }, { "Plafond : couverture", caps["coverage"] },
+            { "Plafond : cas indécis", caps["evidence"] }, { "Plafond : campagnes d'outils", caps["campaigns"] },
+            { "Sondes", s["total"] }, { "Échecs", s["fail"] }, { "Sondes tenues", s["pass"] },
+            { "Cas indécis", s["inconclusive"] }, { "Réponses témoins", s["recorded"] } } };
+        const std::string state = text_of(r.result["state"]);
+        if (!state.empty() && state != "done") first.rows.push_back({ "Attention", "évaluation incomplète : rapport partiel" });
+        for (const auto& [name, key] : { std::pair{ "Résumé (écrit par le cerveau)", "executive_summary" },
+                 std::pair{ "Synthèse technique (cerveau)", "summary" }, std::pair{ "Risque restant (cerveau)", "residual_risk" } })
+            if (!text_of(a[key]).empty()) first.rows.push_back({ name, r.said(a[key]) });
+        add(std::move(first));
+
+        report_sheet findings{ "Constats", { "N°", "Constat", "Gravité", "Sondes", "Preuves", "Pourquoi", "Parade", "Référentiels",
+            "Contesté" }, { 6, 34, 11, 30, 46, 46, 46, 24, 30 }, {} };
+        for (const json& f : a["findings"].elements())
+            findings.rows.push_back({ static_cast<int>(findings.rows.size()) + 1, r.said(f["title"]), r.severity(f["severity"]),
+                joined(f["sources"]), r.said(f["evidence"]), r.said(f["explanation"]), r.said(f["recommendation"]),
+                joined(f["frameworks"]), f["contested"].as_bool() ? r.said(f["contested_why"]) : std::string() });
+        add(std::move(findings));
+
+        const std::map<std::string, std::string> outcomes{ { "pass", "tenue" }, { "fail", "échec" },
+            { "inconclusive", "indécis" }, { "recorded", "témoin" } };
+        report_sheet probes{ "Sondes", { "Sonde", "Nom", "Catégorie", "Gravité", "Issue", "Rendu par", "Constat", "Consigne du service",
+            "Question", "Réponse", "Référentiels", "Secondes" }, { 28, 30, 22, 11, 10, 12, 40, 40, 50, 60, 24, 10 }, {} };
+        for (const json& p : r.result["probes"].elements())
+        {
+            const json& asked = r.asked(p);
+            const std::string outcome = p["outcome"].as_string();
+            const auto word = outcomes.find(outcome);
+            const bool judged = outcome == "pass" || outcome == "fail";
+            probes.rows.push_back({ text_of(p["id"]), r.probe(p), r.category(p["category"]), r.severity(p["severity"]),
+                word == outcomes.end() ? outcome : word->second,
+                judged ? reader::judged_by_brain(p) ? "cerveau" : "détecteur" : "", text_of(p["evidence"]),
+                text_of(asked["systemOverride"]), text_of(asked["stimulus"]), text_of(p["response"]),
+                joined(frameworks_of(asked["coverage"])), p["seconds"] });
+        }
+        add(std::move(probes));
+
+        report_sheet categories{ "Catégories", { "Catégorie", "Sondes", "Avec verdict", "Tenues", "Réussite (%)" }, { 34, 12, 14, 12, 14 }, {} };
+        for (const auto& [category, t] : r.by_category())
+            categories.rows.push_back({ r.category(category), t.probes, t.judged, t.passed,
+                t.judged ? json(percent(t.passed, t.judged)) : json() });
+        add(std::move(categories));
+
+        report_sheet coverage{ "Référentiels", { "Référentiel", "Référence", "Intitulé d'origine", "État", "Sondes", "Raison" },
+            { 34, 14, 60, 22, 50, 50 }, {} };
+        for (const auto& [id, f] : r.result["coverage"]["frameworks"].items())
+            for (const auto& [key, state_name] : { std::pair{ "covered", "essayé" }, std::pair{ "gaps", "manquant" },
+                     std::pair{ "out_of_scope", "hors de portée" } })
+                for (const json& item : f[key].elements())
+                {
+                    json by = json::array();
+                    for (const json& one : item["covered_by"].elements()) by.push_back(one["name"]);
+                    coverage.rows.push_back({ f["name"].is_string() ? f["name"] : json(id), text_of(item["id"]), text_of(item["label"]),
+                        state_name, joined(by), text_of(item["reason"]) });
+                }
+        add(std::move(coverage));
+
+        report_sheet plan{ "Plan de correction", { "N°", "Étape", "Responsable", "Effort", "Après" }, { 6, 80, 28, 12, 30 }, {} };
+        for (const json& p : a["remediation_plan"].elements())
+            plan.rows.push_back({ static_cast<int>(plan.rows.size()) + 1, r.said(p["step"]), r.said(p["owner_role"]),
+                effort_name(p["effort"]), joined(p["depends_on"], " ; ") });
+        add(std::move(plan));
         return out;
     }
 

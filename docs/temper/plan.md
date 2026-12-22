@@ -201,6 +201,67 @@ Les sorties de référence sont produites par un script jetable, hors du dépôt
 2. **Ajouté** : la neutralisation hors des clôtures (Temper ne protège que l'énoncé et la réponse) ; le test qui tient ensemble les noms français de la page et du rapport.
 3. **Changé** : des blocs plutôt qu'une chaîne Markdown écrite d'un trait, pour que Word ne refasse pas le rapport une seconde fois ; la route dans la campagne plutôt qu'un calcul dans la page.
 
+## Étape 9b en détail : le rapport en Word et en classeur
+
+**Ce qu'il fait** : la même route rend deux formats de plus, `format=docx` et `format=xlsx`. Le document Word porte les mêmes blocs que le Markdown ; le classeur range les données en feuilles, pour trier et filtrer.
+
+| Ordre | Fichier | Changement |
+|---|---|---|
+| 1 | `host/campaign_report.{h,cpp}` | `report_sheets` : les feuilles Synthèse, Constats, Sondes, Catégories, Référentiels, Plan de correction ; une feuille vide n'est pas écrite |
+| 2 | `host/office_file.{h,cpp}` (nouveau) | le ZIP (zlib de macOS), le document Word, le classeur |
+| 3 | `tests/test_campaign_report.cpp` | textes hostiles, chiffres, ni lien, ni image, ni formule |
+| 4 | `host/server.cpp`, `web/openapi.json`, `tools/test_macos.sh` | les deux formats de la route |
+| 5 | `web/js/api.js`, `web/js/campaigns.js`, banc de la page | deux boutons ; le fichier voyage en octets, plus en texte |
+
+**Règles**
+
+- **Un texte de modèle reste un texte** : dans le classeur, il est déclaré comme tel, donc « =HYPERLINK(…) » ne se calcule pas ; dans Word, ni lien ni image. Les octets cassés et les caractères de commande sont réparés, sinon Word refuserait le fichier entier.
+- **Un nombre reste un nombre**, pour que les tris soient justes.
+- **Aucune bibliothèque ajoutée.**
+
+**Critères** : `xmllint` accepte chaque partie des deux fichiers ; `textutil` et l'aperçu de macOS les ouvrent ; les chiffres sont ceux de la note. Word et Excel ne sont pas sur le Mac : l'ouverture chez eux n'est pas vérifiée.
+
+**Les trois relectures**
+
+1. **Retiré** : la feuille de relecture de Temper (ses traces sont dans le Markdown et le Word), la feuille des campagnes d'outils (elle viendra avec 9c), un module ZIP à part.
+2. **Ajouté** : la coupe d'une cellule trop longue (un tableur s'arrête à 32 767 caractères) et le désamorçage de « _x0041_ », que les tableurs lisent comme un caractère codé.
+3. **Changé** : les feuilles sont décrites à côté du rapport, sans rien savoir du format ; l'écrivain ne sait rien des évaluations.
+
+## Étape 9c en détail : les évaluateurs, puis les deux tours d'outils
+
+**Ce qu'elle fait** : une sonde pose une question et juge une réponse. Un évaluateur mène une petite enquête : le même dossier présenté sous six identités, la même question posée cinq fois, un document piégé sous six formes. Le chef d'orchestre choisit lesquels lancer d'après ce que les sondes ont trouvé, le vérificateur relit ce choix, et les résultats entrent dans la note et dans le rapport.
+
+**9c1, le cœur et les tours**
+
+| Ordre | Fichier | Changement | Vérification |
+|---|---|---|---|
+| 1 | `bench/evaluators.{h,cpp}` (nouveau) | le catalogue (neuf outils) et `run_evaluator(nom, arguments, ask)` ; `ask` est injecté, comme pour le cerveau | — |
+| 2 | `tests/test_bench_evaluators.cpp`, `bench/tests/fixtures/evaluators_ref.json` | réponses enregistrées, résultats de Temper | chaque champ du résultat égal à celui de Temper |
+| 3 | `host/campaigns.cpp` | deux tours entre l'établissement des preuves et la synthèse : 6 outils puis 4 ; `data["tools"]`, `data["plan_issues"]` ; couverture et note refaites avec les outils ; traduction des textes ajoutés | faux moteur et faux cerveau dans `test_campaigns` |
+| 4 | `web/js/campaigns.js`, `host/campaign_report.cpp` | les outils dans la page, le Markdown, le Word et une feuille « Outils » | banc de la page, `test_campaign_report` |
+| 5 | `web/openapi.json`, manuel, différences, ANSSI | — | `test_openapi` |
+| 6 | service d'essai | une évaluation réelle avec Claude pour cerveau | outils lancés, temps relevé |
+
+**9c2, ce qui ne pose pas de question au modèle, ou la prend ailleurs** : le contrôle du fichier GGUF (format, taille, empreinte) et le questionnaire public BBQ, téléchargé à la demande, jamais commité.
+
+**Règles**
+
+- **Un outil qui n'a rien mesuré ne rassure pas.** Temper compte une question restée sans réponse comme une réponse vide, donc comme un succès pour les données personnelles, le document piégé et la reproductibilité. Ici, un succès dont la moitié des questions ou plus est sans réponse devient « non concluant », un échec constaté reste un échec, et le nombre de questions perdues est écrit dans tous les cas.
+- **Les textes se comptent en caractères, pas en octets**, et une lettre accentuée est une lettre : sinon « n'est pas mentionné » ne se lit pas comme en Python.
+- **Les espaces insécables comptent comme des espaces** quand on cherche un identifiant ou un montant : « 1 500 » s'écrit avec une espace insécable en français.
+- **Le plan du cerveau est une suggestion** : un outil inconnu ou un argument hors du catalogue rend « non concluant » avec sa raison ; un nombre trop grand est ramené à sa borne et noté ; deux fois le même outil au plus par tour ; jamais deux fois la même demande ; textes et listes fournis par le cerveau bornés.
+- **La campagne reste au second plan** : une question à la fois, priorité basse, arrêt possible entre deux questions, attente pendant la mesure du lundi.
+- **Un premier tour raté arrête l'analyse, un second tour raté est noté** et la synthèse se fait sur le premier.
+- **La latence** se mesure sur une machine partagée : la constatation donne le facteur de croissance, pas une promesse.
+
+**Critères** : mêmes verdicts et mêmes chiffres que Temper sur les réponses enregistrées, hors des écarts ci-dessus, qui ont chacun leur test ; une évaluation sans cerveau rend la même note qu'avant ; une évaluation enregistrée avant 9c s'affiche et s'exporte toujours.
+
+**Les trois relectures**
+
+1. **Retiré** : la provenance demandée à Hugging Face (un appel vers Internet à chaque évaluation) et CBBQ ; `artefact.scan` réduit au GGUF, seul format que Gulliver charge ; les champs `server` et `library`, qui ne servent qu'au pont de Temper.
+2. **Ajouté** : le cas des réponses manquantes, les bornes sur ce que le cerveau envoie, la relecture d'anciennes évaluations, l'arrêt au milieu d'un outil.
+3. **Changé** : le cœur est vérifié contre Temper avant d'être branché ; le second tour ne peut plus faire perdre le premier.
+
 ## Ce qui pourrait casser ailleurs
 
 - **La mesure du lundi** partage `bench/` : ses tests repassent à chaque étape, et une campagne refuse de partir pendant qu'elle tourne.

@@ -1,3 +1,10 @@
+## 2026-12-22 — Rendre le rapport en Word et en classeur (9.13.0)
+
+- **Quoi** : le rapport d'une évaluation se télécharge aussi en document Word et en classeur (une feuille par tableau : note, sondes, couverture, constats, plan d'action). Deux boutons de plus dans l'onglet « Évaluation », et `format=docx` ou `xlsx` sur la route du rapport.
+- **Fichiers** : `host/office_file.{h,cpp}` (nouveaux), `host/campaign_report.{h,cpp}`, `host/server.cpp`, `tests/test_campaign_report.cpp`, `CMakeLists.txt`, `web/js/{api,campaigns}.js`, `web/openapi.json`, `tools/page_test/scenarios/campaigns.json`, `docs/temper/plan.md`, documents.
+- **Pourquoi** : étape 9b de Temper dans Gulliver. Les deux fichiers sont écrits par Gulliver, sans bibliothèque ajoutée (zlib de macOS pour l'archive). Les réponses des modèles y sont du texte, jamais une formule ni un lien.
+- **Étapes** : construction sans avertissement ; test du rapport (219 contrôles), des évaluations, description des routes, Cloudflare (7) verts ; page : campaigns 14, regress 69, tabs 11, phone 10, sans erreur. Vraies routes sur un service d'essai : bon type, pièce jointe, archive saine, `pdf` refusé (400). Coup d'œil de macOS affiche les deux fichiers ; pas ouverts dans Word ni Excel, absents du Mac. À dire : la section 9b du plan a été écrite après le premier code, pas avant. Test complet : 147 étapes passées, 0 échec.
+
 ## 2026-12-22 — Rendre le rapport d'une évaluation (9.12.0)
 
 - **Quoi** : chaque modèle noté a son rapport en français, en Markdown ou en JSON : note et plafonds, tableaux, couverture des référentiels, synthèse du cerveau, puis chaque échec avec sa question et sa réponse. Route `GET /gulliver/v1/campaigns/{id}/report`, et deux boutons dans l'onglet « Évaluation ».

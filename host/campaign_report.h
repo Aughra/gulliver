@@ -39,9 +39,19 @@ namespace gulliver
         json names;                                // bench/data/noms_fr.json
     };
 
+    // Une feuille du classeur : une ligne de titres, puis des cellules ; un nombre y reste un nombre.
+    struct report_sheet
+    {
+        std::string name;
+        std::vector<std::string> headers;
+        std::vector<int> widths;                   // en caractères, une par titre
+        std::vector<std::vector<json>> rows;
+    };
+
     std::vector<report_part> report_blocks(const report_source& source);
     std::string report_markdown(const std::vector<report_part>& blocks);
     json report_json(const report_source& source);
+    std::vector<report_sheet> report_sheets(const report_source& source);
 
     // « evaluation-<modèle>-<date> », sans extension : lettres, chiffres, point, tiret et souligné seulement.
     std::string report_file_name(const report_source& source);

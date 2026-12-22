@@ -275,14 +275,16 @@ export function campaignsTab(body) {
 
   // Le rapport d'un modèle noté : le service l'écrit, la page l'enregistre sans l'ouvrir.
   function reportButtons(campaign, r) {
-    const save = (format, type) => async () => {
+    const save = (format, extension, type) => async () => {
       const file = await api.getFile(base + '/' + encodeURIComponent(campaign.id) + '/report?format=' + format +
         '&model=' + encodeURIComponent(r.model));
-      download(file.name || 'evaluation.' + (format === 'json' ? 'json' : 'md'), file.text, type + ';charset=utf-8');
+      download(file.name || 'evaluation.' + extension, file.content, type);
     };
     return h('div', { class: 'actions' },
-      button('Rapport (Markdown)', '', save('markdown', 'text/markdown')),
-      button('Rapport (JSON)', '', save('json', 'application/json')));
+      button('Rapport (Markdown)', '', save('markdown', 'md', 'text/markdown')),
+      button('Rapport (Word)', '', save('docx', 'docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document')),
+      button('Rapport (tableur)', '', save('xlsx', 'xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')),
+      button('Rapport (JSON)', '', save('json', 'json', 'application/json')));
   }
 
   function resultView(campaign, r) {

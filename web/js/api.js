@@ -45,7 +45,7 @@ export async function getFile(url) {
   const r = await fetch(url, { cache: 'no-store' });
   if (!r.ok) throw await errorOf(r);
   const name = /filename="([^"]+)"/.exec(r.headers.get('Content-Disposition') || '');
-  return { name: name ? name[1] : '', text: await r.text() };
+  return { name: name ? name[1] : '', content: await r.blob() };
 }
 
 // Un signal qui met fin à une requête après ms millisecondes, là où le navigateur en propose un.

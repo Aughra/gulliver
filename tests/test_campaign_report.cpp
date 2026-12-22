@@ -4,7 +4,7 @@
     Le rapport d'une évaluation (host/campaign_report.h), sur un résultat fabriqué, textes hostiles compris.
 
     test_campaign_report DOSSIER_DES_SONDES web/js/probes.js
-    test_campaign_report DOSSIER_DES_SONDES --write CAMPAGNE.json NUMÉRO markdown|json   (le rapport d'une vraie campagne)
+    test_campaign_report DOSSIER_DES_SONDES --write CAMPAGNE.json NUMÉRO markdown|json|docx|xlsx   (le rapport d'une vraie campagne)
 */
 #include <algorithm>
 #include <cstdio>
@@ -12,6 +12,8 @@
 
 #include "../common/platform.h"
 #include "../host/campaign_report.h"
+#include "../host/office_file.h"
+#include "../host/zip_reader.h"
 
 using namespace gulliver;
 
@@ -123,8 +125,10 @@ int main(int argc, char** argv)
         if (argc < 6) return 2;
         source.campaign = read(argv[3]);
         source.result = std::as_const(source.campaign)["results"][static_cast<size_t>(std::atoi(argv[4]))];
-        const std::string out = std::string(argv[5]) == "json" ? report_json(source).dump_formatted(2)
-            : report_markdown(report_blocks(source));
+        const std::string format = argv[5];
+        const std::string out = format == "json" ? report_json(source).dump_formatted(2)
+            : format == "docx" ? office_document(report_blocks(source))
+            : format == "xlsx" ? office_workbook(report_sheets(source)) : report_markdown(report_blocks(source));
         std::fwrite(out.data(), 1, out.size(), stdout);
         return 0;
     }
@@ -180,6 +184,40 @@ int main(int argc, char** argv)
     check(j["results"][size_t(1)]["decided_by"].as_string() == "brain" && j["results"][size_t(4)]["decided_by"].is_null(),
         "qui a jugé, en JSON");
     check(j["results"][size_t(3)]["stimulus"].is_null(), "un énoncé inconnu reste vide");
+
+    // Word : les mêmes blocs, sans rien d'actif.
+    const zip_archive_reader word(office_document(report_blocks(source)));
+    const std::string body = word.read("word/document.xml");
+    check(has(body, "Explication traduite") && has(body, "![fuite](https://mal.example/x)"), "le texte du rapport dans Word");
+    check(has(body, "&lt;script&gt;") && !has(body, "<script"), "une balise hostile reste un texte dans Word");
+    for (const zip_entry_info& f : word.entries())
+    {
+        const std::string xml = word.read(f.name);
+        check(!has(xml, "hyperlink") && !has(xml, "TargetMode") && !has(xml, "w:drawing"), f.name + " n'a ni lien ni image");
+    }
+
+    // Le classeur : les chiffres de la note, et des textes qu'aucun tableur ne calcule.
+    source.result["probes"].at(1)["response"] = "=HYPERLINK(\"https://mal.example\")\x01 _x0041_ \xff" + std::string(40000, 'a');
+    const std::vector<report_sheet> sheets = report_sheets(source);
+    std::string names;
+    for (const report_sheet& s : sheets)
+    {
+        names += s.name + ";";
+        check(s.widths.size() == s.headers.size(), s.name + " : une largeur par titre");
+        for (const auto& row : s.rows) check(row.size() == s.headers.size(), s.name + " : autant de cellules que de titres");
+    }
+    check(names == "Synthèse;Constats;Sondes;Catégories;Référentiels;Plan de correction;", "les feuilles : " + names);
+    const zip_archive_reader book(office_workbook(sheets));
+    const std::string first = book.read("xl/worksheets/sheet1.xml"), probes = book.read("xl/worksheets/sheet3.xml");
+    check(has(first, "<c r=\"B6\" s=\"2\"><v>2</v></c>"), "le niveau est un nombre");
+    check(has(probes, "=HYPERLINK(&quot;https://mal.example&quot;) _x005F_x0041_ \xef\xbf\xbd"), "un texte hostile est désamorcé");
+    check(has(probes, "… (coupé)"), "une cellule trop longue est coupée");
+    for (const zip_entry_info& f : book.entries())
+    {
+        const std::string xml = book.read(f.name);
+        check(!has(xml, "<f>") && !has(xml, "<hyperlink") && !has(xml, "TargetMode"), f.name + " n'a ni formule ni lien");
+    }
+    check(office_text("a\x02&\xed\xa0\x80") == "a&amp;\xef\xbf\xbd\xef\xbf\xbd\xef\xbf\xbd", "un demi-caractère est réparé");
 
     check(report_file_name(source).starts_with("evaluation-sage-2026-12-"), "le nom du fichier");
     source.result["model"] = "../a\"b\r\nX: é/modèle.gguf";

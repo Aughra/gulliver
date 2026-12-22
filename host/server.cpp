@@ -60,6 +60,7 @@
 #include "../common/version.h"
 #include "accounts.h"
 #include "mailer.h"
+#include "office_file.h"
 #include "carnet.h"
 #include "certificates.h"
 #include "thermal.h"
@@ -3276,9 +3277,9 @@ namespace gulliver
         srv.Get(R"(/gulliver/v1/campaigns/([^/]+)/report)", [s](const httplib::Request& req, httplib::Response& res) {
             if (!require_manager(*s, req, res)) return;
             const std::string format = req.has_param("format") ? req.get_param_value("format") : "markdown";
-            if (format != "markdown" && format != "json")
+            if (format != "markdown" && format != "json" && format != "docx" && format != "xlsx")
             {
-                send_error(res, 400, "invalid_request_error", "format is markdown or json", "invalid_format", "format");
+                send_error(res, 400, "invalid_request_error", "format is markdown, json, docx or xlsx", "invalid_format", "format");
                 return;
             }
             report_source source;
@@ -3288,10 +3289,14 @@ namespace gulliver
                 send_error(res, no.status, "invalid_request_error", no.message, no.code, no.param);
                 return;
             }
-            res.set_header("Content-Disposition", "attachment; filename=\"" + report_file_name(source) + (format == "json" ? ".json" : ".md") + "\"");
+            res.set_header("Content-Disposition", "attachment; filename=\"" + report_file_name(source) + "." + (format == "markdown" ? "md" : format) + "\"");
             res.set_header("X-Content-Type-Options", "nosniff");
             res.set_header("Cache-Control", "no-store");
             if (format == "json") res.set_content(report_json(source).dump_formatted(2), "application/json; charset=utf-8");
+            else if (format == "docx")
+                res.set_content(office_document(report_blocks(source)), "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+            else if (format == "xlsx")
+                res.set_content(office_workbook(report_sheets(source)), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
             else res.set_content(report_markdown(report_blocks(source)), "text/markdown; charset=utf-8");
         });
         srv.Post(R"(/gulliver/v1/campaigns/([^/]+)/stop)", [s](const httplib::Request& req, httplib::Response& res) {
