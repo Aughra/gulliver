@@ -7,8 +7,8 @@
 // jour et par l'installateur sur une installation existante.
 #define GULLIVER_VERSION_MAJOR 9
 #define GULLIVER_VERSION_MINOR 9
-#define GULLIVER_VERSION_PATCH 1
-#define GULLIVER_VERSION "9.9.1"
+#define GULLIVER_VERSION_PATCH 2
+#define GULLIVER_VERSION "9.9.2"
 
 // Gulliver : le portage macOS (Apple Silicon) du service de chat nommé « Albireo » chez
 // l'original (Cydral Technology).  L'auteur et le copyright ci-dessous restent ceux de

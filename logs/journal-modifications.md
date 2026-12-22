@@ -5,6 +5,13 @@
 - **Pourquoi** : étape 7 de la feuille de route ; l'humain a choisi `claude -p` comme cerveau pour cette fois.
 - **Étapes** : lecture de Temper 1.11.2 sans le modifier, recherche de secrets (aucun), plan relu trois fois ; feuille de route corrigée (paquets et référentiel repris mais pas identiques) ; service relancé en 9.9.0.
 
+## 2026-12-22 — Planifier, relire et corriger une évaluation avec un cerveau (9.9.2)
+
+- **Quoi** : `bench/brain` porte les six demandes de Temper au cerveau (choisir les outils, relire ce choix, réunir les preuves, contester, trancher une réponse, traduire) et le report des corrections du vérificateur. Le modèle est injecté : rien ne l'appelle encore. Les traces des corrections sont des données, plus des phrases anglaises. Un verdict illisible du juge compte « rien d'établi », là où l'outil d'origine le comptait réussi.
+- **Fichiers** : `bench/brain.{h,cpp}`, `bench/brain_prompts.h`, `tests/test_bench_brain.cpp`, `bench/tests/fixtures/brain_ref.json`, `CMakeLists.txt`, `tools/test_macos.sh`.
+- **Pourquoi** : étape 8b du plan de Temper.
+- **Étapes** : 112 demandes identiques à l'octet près, 76 enchaînements (réponse vide, coupée, appel en échec) et 259 jeux de corrections identiques à l'outil d'origine ; 907 contrôles réussis. Seule différence de texte : une espace en double retirée. Test complet pas encore relancé (prévu à 8d).
+
 ## 2026-12-22 — Lire le JSON d'un modèle, même abîmé (9.9.1)
 
 - **Quoi** : `extract_brain_json` retire une liste ou un objet de la réponse d'un modèle et répare ce qui se répare (réponse coupée, guillemets typographiques, virgule en trop). Les deux dernières mentions d'entreprise des paquets de sondes sont renommées.

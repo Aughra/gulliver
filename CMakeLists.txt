@@ -10,7 +10,7 @@
 
 cmake_minimum_required(VERSION 3.26)
 # Swift (7.39.0) remplace l'Objective-C++ fichier par fichier ; CMake le compile avec Ninja.
-project(gulliver VERSION 9.9.1 LANGUAGES C CXX OBJCXX Swift)
+project(gulliver VERSION 9.9.2 LANGUAGES C CXX OBJCXX Swift)
 set(CMAKE_Swift_LANGUAGE_VERSION 6)
 
 # La version est écrite à quatre endroits qui doivent concorder : project() ci-dessus, les numéros et
@@ -318,7 +318,8 @@ endif()
 if (GULLIVER_PROGRAMS)
    add_library(gulliver-bench OBJECT bench/probe_detectors.cpp bench/cyber_score.cpp bench/model_compare.cpp
       bench/coverage_matrix.cpp bench/probe_runner.cpp bench/conseil_core.cpp bench/retrait_core.cpp
-      bench/brain_json.cpp)
+      bench/brain_json.cpp
+      bench/brain.cpp)
    target_compile_options(gulliver-bench PRIVATE ${GULLIVER_WARNINGS})
    add_executable(conseil bench/conseil_main.cpp $<TARGET_OBJECTS:gulliver-bench>)
    target_compile_options(conseil PRIVATE ${GULLIVER_WARNINGS})
@@ -533,7 +534,7 @@ if (GULLIVER_TESTS AND GULLIVER_PROGRAMS)
    # Les tests du banc des modèles (bench/), chacun comparé à la sortie de l'outil Python d'origine sur des
    # données réelles (bench/tests/fixtures).
    foreach (t test_bench_detectors test_bench_score test_bench_compare test_bench_coverage test_bench_runner
-         test_bench_conseil_core test_bench_conseil_cli test_bench_conseil_md test_bench_retrait test_bench_brain_json)
+         test_bench_conseil_core test_bench_conseil_cli test_bench_conseil_md test_bench_retrait test_bench_brain_json test_bench_brain)
       add_executable(${t} tests/${t}.cpp $<TARGET_OBJECTS:gulliver-bench>)
       target_compile_options(${t} PRIVATE ${GULLIVER_WARNINGS})
       gulliver_output_dir(${t} ${CMAKE_BINARY_DIR}/tests)
