@@ -97,6 +97,26 @@ Chaque ligne compile, passe ses tests, puis est commitée et poussée sur `dev`.
 
 Les sorties de référence sont produites par un script jetable, hors du dépôt, qui appelle le code de Temper ; seuls les fichiers d'entrée et de sortie entrent dans `bench/tests/fixtures`.
 
+## Étape 8c en détail : `host/claude_brain`
+
+**Ce qu'elle fait** : une classe `claude_brain` dont `ask(rôle, tâche, demande)` a la forme attendue par `bench/brain` (`brain_ask`). Rien dans le service ne l'emploie encore.
+
+| Fichier | Changement |
+|---|---|
+| `host/claude_brain.{h,cpp}` | nouveaux : trouver le programme, vérifier la connexion, lancer, lire, arrêter |
+| `tests/test_claude_brain.cpp` | nouveau : un faux `claude` (script écrit par le test) ; `--reel` fait un seul vrai appel |
+| `CMakeLists.txt`, `tools/test_macos.sh` | le service, le test, l'étape du test complet |
+
+**Garde-fous vérifiés par le test**
+
+1. Aucun shell, aucun outil, aucun serveur MCP, aucun réglage ni souvenir ; dossier de travail vide ; la demande passe par l'entrée, jamais par les arguments.
+2. L'environnement est une **liste permise** (dossier personnel, nom, langue, dossier temporaire, chemin fixe, `CLAUDE_CONFIG_DIR`), pas un tri de ce qu'il faut ôter : une clé d'API oubliée ne passe pas.
+3. **Jamais payant** : avant le premier appel, `claude auth status` doit dire « connecté par l'abonnement » ; à chaque appel, une source de clé autre que « none » ou un dépassement payant arrête tout.
+4. **Une part du forfait reste à l'humain** : au-delà de 80 % d'une de ses fenêtres, plus d'appel.
+5. Délai de 170 s par appel, plafond d'appels par campagne, arrêt demandé vu en moins de 0,3 s, avec les programmes que `claude` a lancés.
+
+**Les trois relectures** : 1. *retiré* le choix libre du chemin du programme et le réglage du délai dans la page (personne n'en a besoin) ; 2. *ajouté* la vérification de l'abonnement, la part laissée à l'humain et l'arrêt de tout le groupe de programmes ; 3. *changé* la sortie `json` pour `stream-json`, seule à dire la source de la clé et l'état du forfait, et l'environnement trié pour une liste permise.
+
 ## Ce qui pourrait casser ailleurs
 
 - **La mesure du lundi** partage `bench/` : ses tests repassent à chaque étape, et une campagne refuse de partir pendant qu'elle tourne.

@@ -9,7 +9,8 @@
   défaut reste un modèle de Gulliver. Décidé seul : `claude -p` et les cibles distantes ne partent que du Mac
   lui-même tant que la connexion est suspendue. Service relancé en 9.9.0 à la demande de l'humain.
   8a faite (9.9.1) : `bench/brain_json`, 1 764 comparaisons identiques à Temper.
-  8b fait (9.9.2) : `bench/brain`, 907 contrôles contre l’outil d’origine. **Prochain : 8c, `host/claude_brain` (appel de `claude -p`, faux programme dans le test, puis un seul vrai appel).** Test complet à relancer à 8d.
+  8b fait (9.9.2) : `bench/brain`, 907 contrôles contre l’outil d’origine.
+  8c fait (9.9.3) : `host/claude_brain`, 60 contrôles et un vrai appel réussi. **Prochain : 8d, `host/campaigns` (base, fil de travail, routes, OpenAPI, passerelle), puis le test complet, pas relancé depuis la 9.9.0.**
 - **2026-12-22 : partie A du plan « finir et protéger », en autonomie** (demande de l'humain : « lance comme
   ça et en autonomie »). Six étapes, chacune commitée et poussée sur `dev` : (1) Realtime1 se charge (9.5.3) ;
   (2) Pseudalis cache les mots de passe, clés et jetons ; (3) tableaux ; (4) champs Word et curseur de

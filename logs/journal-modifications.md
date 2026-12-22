@@ -5,6 +5,13 @@
 - **Pourquoi** : étape 7 de la feuille de route ; l'humain a choisi `claude -p` comme cerveau pour cette fois.
 - **Étapes** : lecture de Temper 1.11.2 sans le modifier, recherche de secrets (aucun), plan relu trois fois ; feuille de route corrigée (paquets et référentiel repris mais pas identiques) ; service relancé en 9.9.0.
 
+## 2026-12-22 — Faire tenir le cerveau d'une évaluation par Claude (9.9.3)
+
+- **Quoi** : `host/claude_brain` appelle le programme `claude` du Mac, sur l'abonnement déjà connecté : sans shell, sans outil, sans serveur MCP, sans réglage ni souvenir, depuis un dossier vide, avec un environnement réduit à une liste permise. Rien dans le service ne l'emploie encore. Un appel ne doit jamais être payant : la connexion par abonnement est vérifiée avant le premier, et une clé d'API ou un dépassement arrête tout. Au-delà de 80 % d'une fenêtre du forfait, plus aucun appel ne part : le reste est à l'humain.
+- **Fichiers** : `host/claude_brain.{h,cpp}`, `tests/test_claude_brain.cpp`, `CMakeLists.txt`, `tools/test_macos.sh`, `docs/temper/plan.md` (étape 8c en détail).
+- **Pourquoi** : étape 8c du plan de Temper ; l'humain a choisi Claude pour cette fois. Décidé seul : Opus conduit, Sonnet vérifie, 80 appels au plus par campagne, 170 s par appel.
+- **Étapes** : 60 contrôles avec un faux programme `claude` (arguments, environnement, entrée de 2 Mo, délai, arrêt, erreurs, tout ce qui rendrait un appel payant). Un vrai appel par le juge de `bench/brain` : verdict rendu en 2,9 s, 931 + 40 tokens ; un premier appel, à la main, avait servi à lire la forme des réponses. Limite connue : l'état du forfait n'arrive qu'avec la réponse, donc un premier appel en dépassement serait vu après coup (l'organisation connectée a ce dépassement coupé).
+
 ## 2026-12-22 — Planifier, relire et corriger une évaluation avec un cerveau (9.9.2)
 
 - **Quoi** : `bench/brain` porte les six demandes de Temper au cerveau (choisir les outils, relire ce choix, réunir les preuves, contester, trancher une réponse, traduire) et le report des corrections du vérificateur. Le modèle est injecté : rien ne l'appelle encore. Les traces des corrections sont des données, plus des phrases anglaises. Un verdict illisible du juge compte « rien d'établi », là où l'outil d'origine le comptait réussi.
