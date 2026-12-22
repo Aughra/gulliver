@@ -62,3 +62,45 @@ rien à un petit tableau, alors qu'une ligne « nom et autre trait » dit bien q
   un tableau de produits dans les tests, avec le nombre exact de cases touchées.
 - **Passe 3, changer** : la ligne n'est relue que si une case à forme de nom reste sans réponse (un gros fichier
   bien compris ne coûte rien de plus), et elle passe avant le complément des colonnes, qui profite de ses trouvailles.
+
+## Étape 4 : champs des documents Word, et curseur de sensibilité
+
+**Constat, avant** (Word inventé, 25 champs) : le détecteur lit le code d'un champ comme une phrase. `HYPERLINK`,
+`BIBLIOGRAPHY` et `CITATION Mar12` deviennent des personnes, `STYLEREF` un lieu, `_Ref123456789` un identifiant :
+liens, renvois et bibliographie du document protégé ne marchent plus. Pire, un mot-clé pris pour un nom est appris
+et peut être masqué ailleurs dans le texte. Côté seuils, 0,5 et 0,9 sont écrits en dur dans le moteur.
+
+**Critère** : après masquage, chaque champ garde son mot-clé, ses options, ses signets et ses noms de champ de
+fusion ; adresses, bulles et textes cités restent masqués ; la restitution rend le document à l'identique ; corpus
+du juge sans écart au réglage normal ; le curseur change le résultat sans redémarrage et survit à un redémarrage.
+
+1. `engine/privacy/word_fields.h` (neuf) : `field_structure(code, coupures)` rend les morceaux de structure d'un
+   code de champ. Testé seul.
+2. `ooxml_anonymizer.h` : les unités de `instrText`, `delInstrText` et `fldSimple` portent la marque « champ » ; leur
+   structure est remplacée par des espaces, à longueur égale, avant l'apprentissage et la détection ; toute valeur
+   trouvée est ensuite rognée hors de la structure.
+3. Curseur : réglage `sensitivity` de 1 à 3 dans `settings.json` (2 = normal = 0,5 et 0,9) ; `engine::set_sensitivity`,
+   `psd_set_sensitivity`, chargeur, service (au démarrage et à chaque changement), route `/v1/settings` existante,
+   page, `openapi.json`. Les valeurs des autres crans se choisissent sur le corpus.
+4. Tests : moteur (champs, aller-retour, crans), hôte (réglage), page ; juge ; guide, manuel, notes, différences,
+   journal, version mineure.
+
+**Ce qui pourrait casser** : une donnée personnelle cachée dans un morceau déclaré « structure » resterait en clair ;
+la restitution d'un document protégé par une version d'avant ; un ancien moteur sans la fonction du curseur.
+
+### Les trois relectures
+
+- **Passe 1, retirer** : pas de nouvelle route ni de table en base, `settings.json` et `/v1/settings` suffisent ; pas
+  d'interprète complet des champs, seulement une liste des mots-clés connus ; un mot-clé inconnu reste lu comme du
+  texte, donc masqué par prudence.
+- **Passe 2, ajouter** : code coupé entre plusieurs morceaux et champs imbriqués (`IF { MERGEFIELD … }`), que les
+  coupures déjà relevées séparent ; `\l` d'un lien : signet s'il n'y a pas d'adresse, sinon partie de l'adresse, donc
+  lue ; les règles sûres (e-mail, IBAN, secrets, termes imposés) ne dépendent pas du curseur, et la page le dit.
+- **Passe 3, changer** : la structure est effacée **avant** la détection au lieu d'écarter les valeurs après, sinon
+  le mot-clé fausse la lecture du nom qui le suit ; la restitution ne regarde pas la structure, donc les documents
+  d'avant reviennent toujours.
+
+### Ce que la mesure a changé
+
+Le curseur devait avoir quatre crans. Le quatrième, essayé à 0,2 et 0,5 puis à 0,1 et 0,3, ne masquait rien de plus
+que le troisième : il est retiré, et le troisième prend 0,2 et 0,5.

@@ -185,6 +185,7 @@ namespace gulliver::pseudalis
             columns_ = kept;
             if (!kept.empty()) log_info("columns: " + std::to_string(kept.size()) + " imposed column(s)");
         }
+        apply_sensitivity();
         log_info("engine: " + library_->path() + " (" + engine_->variant() + ", " + engine_->build() + "), key " +
                  key_fingerprint_);
         return true;
@@ -1202,6 +1203,16 @@ namespace gulliver::pseudalis
         terms_ = parsed;
         log_info("terms: " + std::to_string(parsed.size()) + " imposed term(s) set");
         return true;
+    }
+
+    void service::apply_sensitivity()
+    {
+        // Le réglage se lit sous le verrou : de deux changements proches, le dernier écrit l'emporte.
+        std::lock_guard<std::mutex> lock(terms_m_);
+        const int level = settings_->get().sensitivity;
+        std::string e;
+        if (engine_ && engine_->set_sensitivity(level, e)) log_info("sensitivity: level " + std::to_string(level));
+        else log_warning("sensitivity: level " + std::to_string(level) + " not applied: " + e);
     }
 
     json service::columns()

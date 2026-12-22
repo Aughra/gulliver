@@ -2,7 +2,7 @@
 
 *Un assistant de discussion qui tourne sur le Mac lui-même : les modèles, les documents et les conversations restent à la maison.*
 
-Version décrite : **Gulliver 9.7.0**. Ce manuel dit comment se servir de Gulliver ; la façon dont il est construit est dans le [mémo du portage](memo-portage-macos-arm64.md), et son histoire dans le [blog](../blog/README.md).
+Version décrite : **Gulliver 9.8.0**. Ce manuel dit comment se servir de Gulliver ; la façon dont il est construit est dans le [mémo du portage](memo-portage-macos-arm64.md), et son histoire dans le [blog](../blog/README.md).
 
 ---
 
@@ -58,9 +58,10 @@ GULLIVER_HOME=$PWD/build/gulliver-home build/macos-gulliver/bin/gulliver-service
 Pseudalis (Pseudalis jusqu'à la 7.47.1) protège ou restaure des documents, des textes et le dossier surveillé (lecteur), et sert au relais pseudonymisé (voir la partie 4). Gulliver l'ouvre au démarrage quand le dossier `pseudalis/` existe dans son dossier de données (`build/gulliver-home/pseudalis` sur le Mac) ; sans lui, il démarre sans Pseudalis, ne crée rien, et son journal dit pourquoi (« pseudalis: not open: no folder … »). Pour l'ouvrir la première fois : créer ce dossier, puis redémarrer Gulliver. Sa page est à l'adresse `/pseudalis/` du service (par exemple `https://localhost:18443/pseudalis/`). Le sélecteur « Gulliver | Pseudalis », sous le logo, y mène dans le même onglet, et celui de la page de Pseudalis ramène à la discussion. Son moteur, `lib/libgulliver-pseudalis.dylib` à côté du programme, est bâti par la même construction que Gulliver.
 
 - **Qui y a droit** : tout le monde depuis le Mac lui-même ; depuis le réseau de la maison, la session de l'administrateur seulement ; jamais par Internet. Le coffre garde les originaux de tous les documents, sans séparation par profil.
-- **Ce qu'elle protège** : noms, adresses, dates, numéros, e-mails… et, depuis la 9.6.0, les mots de passe, codes, clés et jetons, dans les documents comme dans le relais. Depuis la 9.7.0, un tableau de personnes est aussi protégé quand ses intitulés sont collés (`FirstName`) ou absents. Les limites sont dans le [guide de Pseudalis](pseudalis/guide.md) ; relire un document sensible avant de l'envoyer.
+- **Ce qu'elle protège** : noms, adresses, dates, numéros, e-mails… et, depuis la 9.6.0, les mots de passe, codes, clés et jetons, dans les documents comme dans le relais. Depuis la 9.7.0, un tableau de personnes est aussi protégé quand ses intitulés sont collés (`FirstName`) ou absents. Depuis la 9.8.0, les champs d'un document Word (sommaire, renvois, liens, publipostage) continuent de marcher après la protection. Les limites sont dans le [guide de Pseudalis](pseudalis/guide.md) ; relire un document sensible avant de l'envoyer.
 - **Un seul programme à la fois** tient le dossier de Pseudalis (verrou). Quand un autre le tient, Gulliver démarre sans Pseudalis, et son journal le dit (« pseudalis: not open: … already open in another program ») ; arrêter l'autre programme puis redémarrer Gulliver la lui rend.
 - **Le relais pseudonymisé** (partie 4) passe par elle directement, dans le service : sans Pseudalis ouvert, aucune question ne part par le relais pseudonymisé, et la fiche du relais (onglet Service) le dit.
+- **La sensibilité** (réglages de Pseudalis, depuis la 9.8.0) a trois niveaux : basse, normale (conseillée), haute. Haute, elle laisse échapper moins de noms, mais masque plus de mots ordinaires à tort. Les adresses mail, les IBAN, les mots de passe et les termes imposés sont masqués à tous les niveaux. Elle s'applique tout de suite, sans redémarrage.
 - **Les réglages de Pseudalis** qui changent son lecteur ou l'ordre des dates redémarrent le service de Gulliver, modèles compris.
 
 ### Arrêter et redémarrer

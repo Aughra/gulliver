@@ -135,6 +135,15 @@ window.PSEUDALIS_TEXTS = {
     set_lan_hint: 'En http, sans mot de passe : tout appareil du Wi-Fi peut s’en servir, lire les originaux gardés et ' +
       'changer les réglages. L’adresse est http://adresse-du-Mac:port. Ne pas l’activer sur un Wi-Fi partagé ou public. ' +
       'Le service redémarre quand ce réglage change.',
+    set_sensitivity: 'Sensibilité',
+    set_sensitivity_1: 'Basse : seulement ce qui est très sûr',
+    set_sensitivity_2: 'Normale (conseillée)',
+    set_sensitivity_3: 'Haute : masque au moindre doute',
+    set_sensitivity_hint: 'La sensibilité joue sur les noms, les lieux et les organisations, que des modèles ' +
+      'reconnaissent. Plus elle est haute, moins il en échappe, mais plus des mots ordinaires sont masqués à tort. ' +
+      'Les adresses mail, les IBAN, les mots de passe et les termes imposés sont masqués à tous les niveaux. ' +
+      'Même au plus haut, un nom peut échapper : relire reste utile. ' +
+      'Le changement vaut pour les fichiers et les textes suivants.',
     set_max: 'Fichier le plus grand (Mo)',
     set_removed: 'Conservation après retrait du lecteur (jours)',
     btn_save: 'Enregistrer',

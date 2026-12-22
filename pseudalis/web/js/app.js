@@ -770,6 +770,7 @@
     if (!s) return;
     document.getElementById('set-drive').value = s.drive_letter || '';
     document.getElementById('set-dates').value = s.date_order === 'mdy' ? 'mdy' : 'dmy';
+    document.getElementById('set-sensitivity').value = String(s.sensitivity || 2);
     document.getElementById('set-max').value = s.max_file_mb;
     document.getElementById('set-removed').value = s.removed_days;
     document.getElementById('set-history').value = s.history_mb;
@@ -781,7 +782,7 @@
 
   // Les réglages que la carte affiche, par leur nom dans l'interface, avec la clé de leur libellé.
   const settingLabels = {
-    drive_letter: 'set_drive', date_order: 'set_dates', max_file_mb: 'set_max',
+    drive_letter: 'set_drive', date_order: 'set_dates', sensitivity: 'set_sensitivity', max_file_mb: 'set_max',
     removed_days: 'set_removed', history_mb: 'set_history', gulliver: 'set_gulliver',
     tags: 'set_tags', lan: 'set_lan', lan_port: 'set_lan_port'
   };
@@ -796,6 +797,7 @@
     const r = await sendJson('v1/settings', {
       drive_letter: document.getElementById('set-drive').value.trim().toUpperCase(),
       date_order: document.getElementById('set-dates').value,
+      sensitivity: wholeNumber('set-sensitivity'),
       max_file_mb: wholeNumber('set-max'),
       removed_days: wholeNumber('set-removed'),
       history_mb: wholeNumber('set-history'),

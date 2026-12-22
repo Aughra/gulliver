@@ -20,6 +20,7 @@ Chaque entrée donne l'endroit exact dans l'original, ce qui se passe, comment l
 | P2 | Remarque | `pseudalis/host/gulliver_client.h:24` | Le commentaire disait les contrôles d'appartenance « sans vérification » sur macOS, alors que le fork les a rendus réels (entrée 21) ; corrigé. | Propre au fork |
 | P3 | Remarque, sécurité | `dlib/privacy` (`pii_types.h`, `pii_detector.h`) | Les mots de passe, codes PIN, clés d'API et jetons sortent en clair d'un document protégé (corrigé dans le fork). | Aussi sous Windows (déduit du code) |
 | P4 | Remarque, sécurité | `dlib/privacy` (`pii_detector.h`, `document_anonymizer.h`) | Dans un CSV aux intitulés collés (`FirstName`) ou sans intitulé, des noms et des villes sortent en clair (corrigé dans le fork). | Aussi sous Windows (déduit du code) |
+| P5 | Bug | `dlib/privacy/ooxml_anonymizer.h:949, 1197` | Le code des champs de Word est lu comme une phrase : mots-clés et signets masqués, liens et renvois cassés (corrigé dans le fork). | Aussi sous Windows (déduit du code) |
 
 Ce que le fork change dans Pseudalis par choix (plus de jeton d'administration, français par défaut, application réorganisée) n'est pas un défaut de l'original : c'est dans les [notes de version](../../pseudalis/web/changelog.md) et le [tableau des différences](differences-mac-windows.md).
 
@@ -109,4 +110,29 @@ Ce que le fork change dans Pseudalis par choix (plus de jeton d'administration, 
   Avant, rien n'était prévu quand `header` était faux. Après, dans `delimited()`, `read_rows()` relit la ligne entière d'un seul tenant, puis `complete_people()` protège les cases en forme de nom encore lisibles, si la moitié des lignes au moins portent un nom et un autre trait personnel (sexe, date, e-mail, téléphone…).
 - **Vérifié** : tableaux inventés masqués puis restaurés à l'identique, métiers, produits et livraisons laissés lisibles (`test_pseudalis_engine.cpp`), sur Mac ; corpus de 28 fichiers sans aucune différence. Non testé sous Windows.
 - **Limites** : dans une liste de personnes, un mot rare avec une majuscule peut être pris pour un lieu ; une liste sans autre trait que des noms et des villes peut en laisser en clair.
+- **Mac ou Windows** : aussi sous Windows (code commun ; déduit du code, non vérifié).
+
+### P5. Le code des champs de Word est masqué comme du texte
+
+- **Où** : `dlib/dlib/privacy/ooxml_anonymizer.h`, lignes 949 (`w:fldSimple`) et 1197 (`w:instrText`, `w:delInstrText`), numéros relevés dans la dernière copie de dlib gardée par le fork.
+- **Ce qui se passe** : le code d'un champ (` HYPERLINK "…" \o "…" `, ` PAGEREF _Toc123 \h `) passe au détecteur comme une phrase. `HYPERLINK` ou `BIBLIOGRAPHY` peuvent être pris pour une personne, `STYLEREF` pour un lieu, `_Ref123456789` pour un identifiant. Le champ ne marche plus dans le document protégé, et un mot-clé pris pour un nom est appris, donc parfois masqué ailleurs.
+- **Comment le reproduire** : protéger un document Word qui contient un sommaire, un renvoi, une citation et un lien, puis mettre à jour les champs (F9).
+- **Corrigé dans le fork** (Gulliver 9.8.0). Avant, dans les attributs :
+
+  ```cpp
+  else if ((an == "instr" && local == "fldSimple") ||
+  ```
+
+  Après, le champ est marqué, et sa structure est remplacée par des espaces, à longueur égale, avant la lecture (`word_fields.h`, fichier neuf) :
+
+  ```cpp
+  else if (an == "instr" && local == "fldSimple")
+      attribute_unit(st, a, pii_type::none, true);
+  // puis, pour chaque unité marquée :
+  return privacy_impl::without_structure(u.text, privacy_impl::field_structure(u.text, u.cuts));
+  ```
+
+  Toute valeur trouvée est ensuite coupée autour de la structure (`outside_structure()`).
+- **Vérifié** : mots-clés, options et signets gardés, adresse et nom masqués, document rendu à l'identique (`test_pseudalis_engine.cpp`), sur Mac ; corpus de 28 fichiers sans aucune différence. Non testé sous Windows, ni ouvert dans Word.
+- **Limites** : un signet ou un champ de fusion qui porte un nom reste en clair ; un mot-clé inconnu est lu comme du texte.
 - **Mac ou Windows** : aussi sous Windows (code commun ; déduit du code, non vérifié).

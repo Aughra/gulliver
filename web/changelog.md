@@ -2,6 +2,22 @@
 
 Gulliver, le service de chat local pour macOS sur puce Apple, dérivé d'Albireo Community Edition (Cydral Technology) et maintenu par papy cyber. Les numéros suivent la gestion sémantique des versions : majeur pour une rupture, mineur pour une fonction nouvelle, correctif pour une correction. Les versions sont présentées de la plus récente à la plus ancienne. (Les sections antérieures à la 6.0.0 nomment le service « Albireo », son nom avant le renommage.)
 
+## 9.8.0
+
+### Accès et documents
+
+- **Les champs des documents Word sont conservés par Pseudalis.** Sommaires, renvois, liens et champs de fusion
+  gardent leur structure ; seules les valeurs personnelles qu'ils contiennent sont masquées.
+- Limite : le nom d'un signet ou d'un champ de fusion reste en clair.
+
+### Réglages
+
+- **Sensibilité de Pseudalis**, à trois niveaux : basse, normale (par défaut, identique aux versions précédentes)
+  et haute. Le changement s'applique sans redémarrage.
+- Les adresses mail, les IBAN, les mots de passe et les termes imposés sont masqués à tous les niveaux.
+
+---
+
 ## 9.7.0
 
 ### Sécurité

@@ -232,6 +232,14 @@ namespace gulliver::pseudalis
             garde les colonnes avec lesquelles il a commencé.
         */
         void set_columns(const std::vector<imposed_column>& columns);
+        /*
+            Le curseur de sensibilité, de 1 (ne masquer que ce dont les modèles sont très sûrs) à 3
+            (masquer au moindre doute), 2 par défaut : l'assurance demandée aux modèles pour un nom, un
+            lieu ou une organisation.  Les valeurs à règle sûre (adresses mail, IBAN, secrets, termes
+            imposés...) n'en dépendent pas.  Un appel en cours garde l'ancien niveau pour les détecteurs
+            qu'il a déjà créés.
+        */
+        void set_sensitivity(int level);
 
         std::string key_fingerprint() const;
         // {"tagger", "span_model", "size"}

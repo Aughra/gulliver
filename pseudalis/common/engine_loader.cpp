@@ -104,6 +104,7 @@ namespace gulliver::pseudalis
         key_fingerprint = psd_key_fingerprint;
         set_terms = psd_set_terms;
         set_columns = psd_set_columns;
+        set_sensitivity = psd_set_sensitivity;
         alloc = psd_alloc;
         free_buffer = psd_free;
         path_ = path.empty() ? "(built in)" : path;
@@ -132,6 +133,7 @@ namespace gulliver::pseudalis
         get(key_fingerprint, "psd_key_fingerprint");
         get(set_terms, "psd_set_terms");
         get(set_columns, "psd_set_columns");
+        get(set_sensitivity, "psd_set_sensitivity");
         get(alloc, "psd_alloc");
         get(free_buffer, "psd_free");
         if (!all || api_version() != PSEUDALIS_ENGINE_API_VERSION)
@@ -245,6 +247,20 @@ namespace gulliver::pseudalis
         psd_buffer err = { nullptr, 0 };
         const int ok = lib_->set_columns(e_, text.data(), text.size(), &err);
         if (ok != 1) error = err.data ? std::string(err.data, err.size) : std::string("the columns were refused");
+        lib_->free_buffer(&err);
+        return ok == 1;
+    }
+
+    bool engine_client::set_sensitivity(int level, std::string& error) const
+    {
+        if (!e_ || !lib_->set_sensitivity)
+        {
+            error = "no engine";
+            return false;
+        }
+        psd_buffer err = { nullptr, 0 };
+        const int ok = lib_->set_sensitivity(e_, level, &err);
+        if (ok != 1) error = err.data ? std::string(err.data, err.size) : std::string("the level was refused");
         lib_->free_buffer(&err);
         return ok == 1;
     }

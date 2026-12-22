@@ -134,12 +134,19 @@
             <option value="dmy" data-t="set_dates_dmy"></option>
             <option value="mdy" data-t="set_dates_mdy"></option>
           </select></label>
+        <label><span data-t="set_sensitivity"></span>
+          <select id="set-sensitivity">
+            <option value="1" data-t="set_sensitivity_1"></option>
+            <option value="2" data-t="set_sensitivity_2"></option>
+            <option value="3" data-t="set_sensitivity_3"></option>
+          </select></label>
         <label><span data-t="set_max"></span><input type="number" id="set-max" min="1" max="2048" step="1"></label>
         <label><span data-t="set_removed"></span>
           <input type="number" id="set-removed" min="0" max="3650" step="1"></label>
         <label><span data-t="set_history"></span>
           <input type="number" id="set-history" min="1" max="1048576" step="1"></label>
       </div>
+      <p class="hint" data-t="set_sensitivity_hint"></p>
       <p class="hint" data-t="set_removed_hint"></p>
       <label class="option"><input type="checkbox" id="set-gulliver"> <span data-t="set_gulliver"></span></label>
       <!-- L'accès depuis le réseau de la maison (fork pour macOS). -->

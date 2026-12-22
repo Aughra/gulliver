@@ -394,6 +394,18 @@ PSD_API int PSD_CALL psd_set_terms(psd_engine* engine, const char* terms, size_t
     return 0;
 }
 
+PSD_API int PSD_CALL psd_set_sensitivity(psd_engine* engine, int level, psd_buffer* error)
+{
+    clear(error);
+    if (!engine || !engine->e || level < 1 || level > 3)
+    {
+        put(error, !engine || !engine->e ? "no engine" : "the sensitivity goes from 1 to 3");
+        return 0;
+    }
+    engine->e->set_sensitivity(level);
+    return 1;
+}
+
 PSD_API int PSD_CALL psd_set_columns(psd_engine* engine, const char* columns, size_t size, psd_buffer* error)
 {
     clear(error);

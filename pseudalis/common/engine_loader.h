@@ -51,6 +51,7 @@ namespace gulliver::pseudalis
         int (PSD_CALL* key_fingerprint)(psd_engine*, psd_buffer*) = nullptr;
         int (PSD_CALL* set_terms)(psd_engine*, const char*, size_t, psd_buffer*) = nullptr;
         int (PSD_CALL* set_columns)(psd_engine*, const char*, size_t, psd_buffer*) = nullptr;
+        int (PSD_CALL* set_sensitivity)(psd_engine*, int, psd_buffer*) = nullptr;
         char* (PSD_CALL* alloc)(size_t) = nullptr;
         void (PSD_CALL* free_buffer)(psd_buffer*) = nullptr;
 
@@ -96,6 +97,8 @@ namespace gulliver::pseudalis
         bool set_terms(const json& terms, std::string& error) const;
         // Remplace les colonnes imposées du moteur ([{"column", "type"}]).
         bool set_columns(const json& columns, std::string& error) const;
+        // Règle le curseur de sensibilité du moteur, de 1 à 3.
+        bool set_sensitivity(int level, std::string& error) const;
         std::string variant() const;
         // La version et le build du moteur (psd_build()).
         std::string build() const;

@@ -520,6 +520,7 @@ namespace gulliver::pseudalis
                 long long low, high;
             };
             const range ranges[] = { { "port", 1024, 65535 }, { "lan_port", 1024, 65535 }, { "max_file_mb", 1, 2048 },
+                                     { "sensitivity", 1, 3 },
                                      { "removed_days", 0, host_settings::max_removed_days },
                                      { "history_mb", 1, host_settings::max_history_mb } };
             for (const range& r : ranges)
@@ -607,6 +608,7 @@ namespace gulliver::pseudalis
                                  after.date_order != before.date_order || after.proxy != before.proxy ||
                                  after.lan != before.lan || after.lan_port != before.lan_port;
             s->gulliver().set_enabled(after.gulliver != "off");
+            if (after.sensitivity != before.sensitivity) s->apply_sensitivity();
             // Moins de jours ou moins d'espace : les originaux au-delà partent maintenant, en arrière-plan.
             if (after.removed_days != before.removed_days || after.history_mb != before.history_mb)
                 s->request_cleanup();

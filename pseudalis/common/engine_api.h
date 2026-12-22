@@ -77,7 +77,7 @@
 #define PSD_API __attribute__((visibility("default")))
 #define PSD_CALL
 
-#define PSEUDALIS_ENGINE_API_VERSION 5
+#define PSEUDALIS_ENGINE_API_VERSION 6
 
 #ifdef __cplusplus
 extern "C" {
@@ -142,6 +142,12 @@ PSD_API int PSD_CALL psd_set_terms(psd_engine* engine, const char* terms, size_t
     que le service n'accepte pas, les colonnes du moteur restant alors inchangées.
 */
 PSD_API int PSD_CALL psd_set_columns(psd_engine* engine, const char* columns, size_t size, psd_buffer* error);
+/*
+    Règle le curseur de sensibilité du moteur, de 1 (basse) à 3 (haute), 2 au départ : les
+    appels qui démarrent ensuite demandent aux modèles l'assurance de ce niveau.  0, avec la raison
+    dans error, pour un niveau hors de cette plage, celui du moteur restant alors inchangé.
+*/
+PSD_API int PSD_CALL psd_set_sensitivity(psd_engine* engine, int level, psd_buffer* error);
 
 PSD_API char* PSD_CALL psd_alloc(size_t size);
 PSD_API void PSD_CALL psd_free(psd_buffer* buffer);

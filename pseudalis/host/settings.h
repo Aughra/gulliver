@@ -23,6 +23,11 @@ namespace gulliver::pseudalis
         std::string language = "auto";          // from_json garde auto, en et fr ; auto suit la langue du service
         std::string drive_letter = "A";         // la lettre du lecteur, vide sans lecteur
         std::string date_order = "dmy";         // dmy ou mdy : les dates numériques que lit le détecteur
+        /*
+            Le curseur de sensibilité, de 1 à 3 : l'assurance demandée aux modèles avant de masquer un
+            nom, un lieu ou une organisation (engine::set_sensitivity()).
+        */
+        int sensitivity = 2;
         std::string gulliver = "auto";          // auto : les images sont décrites quand Gulliver répond ; off
         int max_file_mb = 150;                  // le plus gros fichier traité, en Mo
         /*

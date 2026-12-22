@@ -31,6 +31,7 @@ namespace gulliver::pseudalis
         j["language"] = language;
         j["drive_letter"] = drive_letter;
         j["date_order"] = date_order;
+        j["sensitivity"] = sensitivity;
         j["gulliver"] = gulliver;
         j["max_file_mb"] = max_file_mb;
         j["removed_days"] = removed_days;
@@ -57,6 +58,8 @@ namespace gulliver::pseudalis
             letter = std::string(1, static_cast<char>(std::toupper(static_cast<unsigned char>(letter[0]))));
         s.drive_letter = letter;
         s.date_order = j["date_order"].str(d.date_order) == "mdy" ? "mdy" : "dmy";
+        const long long level = j["sensitivity"].as_int(d.sensitivity);
+        s.sensitivity = level >= 1 && level <= 3 ? static_cast<int>(level) : d.sensitivity;
         s.gulliver = j["gulliver"].str(d.gulliver) == "off" ? "off" : "auto";
         const long long mb = j["max_file_mb"].as_int(d.max_file_mb);
         s.max_file_mb = mb >= 1 && mb <= 2048 ? static_cast<int>(mb) : d.max_file_mb;

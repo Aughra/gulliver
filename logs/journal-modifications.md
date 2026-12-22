@@ -1,3 +1,10 @@
+## 2026-12-22 — Garder les champs de Word et régler la sensibilité de Pseudalis (9.8.0)
+
+- **Quoi** : structure des champs de Word conservée ; réglage `sensitivity` de 1 à 3, appliqué sans redémarrage ; interface du moteur 6.
+- **Fichiers** : `pseudalis/engine/privacy/word_fields.h` (neuf), `ooxml_anonymizer.h`, moteur, chargeur, service, page et tests de Pseudalis, documents, version.
+- **Pourquoi** : liens, renvois et sommaires cassés après protection ; seuils fixes (étape 4 de la partie A).
+- **Étapes** : plan relu trois fois ; quatre niveaux essayés, le quatrième retiré car il ne masquait rien de plus ; moteurs des étapes 3 et 4 comparés au réglage normal (28 fichiers, 182 demandes, 0 différence) ; empreintes de dlib identiques ; tests.
+
 ## 2026-12-22 — Protéger les tableaux de personnes sans intitulé clair (9.7.0)
 
 - **Quoi** : intitulés collés reconnus (`FirstName`) ; sans en-tête, ligne relue d'un seul tenant, puis liste de personnes complétée (noms, villes).

@@ -23,6 +23,7 @@
 #include "pseudonymizer.h"
 #include "document_report.h"
 #include "date_formats.h"
+#include "word_fields.h"
 
 namespace psd
 {
@@ -468,8 +469,16 @@ namespace psd
             int table = -1, row = -1, col = -1;
             bool main_stream = true;
             int shared_index = -1;
+            bool field = false;                 // le code d'un champ de Word : sa structure n'est pas lue
             std::vector<std::size_t> cuts;      // container boundaries no value may cross
         };
+
+        // Le texte d'une unité pour le détecteur : la structure d'un champ de Word y est effacée, à longueur égale.
+        static std::string readable(const unit& u)
+        {
+            if (!u.field) return u.text;
+            return privacy_impl::without_structure(u.text, privacy_impl::field_structure(u.text, u.cuts));
+        }
 
         struct cell_info
         {
@@ -552,7 +561,7 @@ namespace psd
                 detector_->begin_document();
                 for (const part_state& st : parts)
                     for (const unit& u : st.units)
-                        if (!u.text.empty()) detector_->learn(u.text, u.ctx);
+                        if (!u.text.empty()) detector_->learn(readable(u), u.ctx);
                 rename_sheets(parts);
             }
 
@@ -920,12 +929,13 @@ namespace psd
             return static_cast<int>(st.nodes.size() - 1);
         }
 
-        void attribute_unit(part_state& st, const xml_attribute& a, pii_type forced)
+        void attribute_unit(part_state& st, const xml_attribute& a, pii_type forced, bool field = false)
         {
             const int node = add_attribute_node(st, a);
             if (st.nodes[static_cast<std::size_t>(node)].text.empty()) return;
             unit u;
             u.ctx.forced = forced;
+            u.field = field;
             add_piece(u, node, st.nodes[static_cast<std::size_t>(node)].text);
             st.units.push_back(u);
         }
@@ -988,8 +998,9 @@ namespace psd
                     attribute_unit(st, a, identity_type(xml_unescape(v)));
                 else if ((an == "descr" || an == "title") && (local == "docPr" || local == "cNvPr"))
                     attribute_unit(st, a, pii_type::none);
-                else if ((an == "instr" && local == "fldSimple") ||
-                         (an == "val" && (local == "docVar" || local == "tag")) ||
+                else if (an == "instr" && local == "fldSimple")
+                    attribute_unit(st, a, pii_type::none, true);
+                else if ((an == "val" && (local == "docVar" || local == "tag")) ||
                          (an == "tooltip" && local == "hyperlink") || (an == "display" && local == "hyperlink"))
                     attribute_unit(st, a, pii_type::none);
                 else if (an == "connection" && local == "dbPr")
@@ -1062,6 +1073,7 @@ namespace psd
                     unit u;
                     u.table = p.table; u.row = p.row; u.col = p.col;
                     u.main_stream = stream == 0;
+                    u.field = stream == 2;
                     st.units.push_back(u);
                     idx = static_cast<int>(st.units.size() - 1);
                 }
@@ -1920,10 +1932,27 @@ namespace psd
             }
             else
             {
-                for (const pii_entity& e : to_write(u.text, detector_->detect(u.text, u.ctx)))
+                const privacy_impl::field_ranges structure =
+                    u.field ? privacy_impl::field_structure(u.text, u.cuts) : privacy_impl::field_ranges();
+                std::vector<pii_entity> found;
+                for (const pii_entity& e : to_write(u.text, detector_->detect(readable(u), u.ctx)))
                 {
                     if (p_.keeps_in_clear(e.type)) continue;
-                    report_.count(e.type);
+                    // La structure d'un champ reste en place : la valeur est coupée autour d'elle.
+                    bool kept = false;
+                    for (const auto& r : privacy_impl::outside_structure(e.begin, e.end, structure))
+                    {
+                        if (u.text.find_first_not_of(' ', r.first) >= r.second) continue;
+                        pii_entity part = e;
+                        part.begin = r.first;
+                        part.end = r.second;
+                        found.push_back(part);
+                        kept = true;
+                    }
+                    if (kept) report_.count(e.type);
+                }
+                for (const pii_entity& e : found)
+                {
                     /* A value is cut where a hyperlink, field, revision or content control
                        begins or ends, so that each part keeps its text in its own container. */
                     std::size_t b = e.begin;

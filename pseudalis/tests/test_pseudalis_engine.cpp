@@ -15,6 +15,7 @@
 #include "../engine/crypto/sha256.h"
 #include "../engine/documents/document_image.h"
 #include "../engine/zip/zip_archive.h"
+#include "../engine/privacy/word_fields.h"
 
 
 #include "../common/engine_api.h"
@@ -270,6 +271,91 @@ int main()
         CHECK(rxml.find("[Image@") == std::string::npos && rxml.find("in her garden") == std::string::npos &&
               rxml.find("Marie Curie") != std::string::npos && rxml.find("Jeanne Marchand") != std::string::npos);
         CHECK(res["report"]["pictures_removed"].as_int() == 1);
+    }
+    // Les codes de champ de Word : la structure est mise à part, les valeurs restent lues.
+    {
+        const auto read = [](const std::string& code) {
+            return psd::privacy_impl::without_structure(code, psd::privacy_impl::field_structure(code, {}));
+        };
+        const auto words = [&](const std::string& code) {
+            std::string out;
+            for (const char c : read(code))
+                if (c != ' ' || (!out.empty() && out.back() != ' ')) out.push_back(c);
+            while (!out.empty() && out.back() == ' ') out.pop_back();
+            return out;
+        };
+        CHECK(read(" PAGEREF _Toc123 \\h ").size() == 20);
+        CHECK(words(" PAGEREF _Toc123 \\h ").empty() && words(" TOC \\o \"1-3\" \\h \\z \\u ").empty());
+        CHECK(words(" HYPERLINK \"mailto:a@b.fr\" \\o \"Jean Dupont\" ") == "\"mailto:a@b.fr\" \"Jean Dupont\"");
+        CHECK(words(" HYPERLINK \\l \"Marie\" ").empty() && words(" mergefield Nom \\* Upper ").empty());
+        CHECK(words(" AUTHOR \"Jean Dupont\" \\* MERGEFORMAT ") == "\"Jean Dupont\"");
+        CHECK(words(" DATE \\@ \"d MMMM yyyy\" ").empty() && words(" INCONNU Jean Dupont ") == "INCONNU Jean Dupont");
+        CHECK(words("").empty() && words("\\").size() == 1 && !words("AUTHOR \"Jean").empty());
+        const psd::privacy_impl::field_ranges left = psd::privacy_impl::outside_structure(2, 10, { { 0, 3 }, { 5, 6 } });
+        CHECK(left.size() == 2 && left[0].first == 3 && left[0].second == 5 && left[1].first == 6 && left[1].second == 10);
+    }
+    // Un document Word dont les champs gardent leur structure, leurs valeurs masquées puis rendues.
+    {
+        const std::string ns = "http://schemas.openxmlformats.org/";
+        const auto field = [](const std::string& code, const std::string& shown) {
+            return "<w:p><w:r><w:fldChar w:fldCharType=\"begin\"/></w:r><w:r><w:instrText xml:space=\"preserve\">" + code +
+                   "</w:instrText></w:r><w:r><w:fldChar w:fldCharType=\"separate\"/></w:r><w:r><w:t>" + shown +
+                   "</w:t></w:r><w:r><w:fldChar w:fldCharType=\"end\"/></w:r></w:p>";
+        };
+        psd::zip_archive_writer w;
+        w.add("[Content_Types].xml", "<?xml version=\"1.0\"?><Types xmlns=\"" + ns + "package/2006/content-types\">"
+              "<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>"
+              "<Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument."
+              "wordprocessingml.document.main+xml\"/></Types>");
+        w.add("_rels/.rels", "<?xml version=\"1.0\"?><Relationships xmlns=\"" + ns + "package/2006/relationships\">"
+              "<Relationship Id=\"rId1\" Type=\"" + ns + "officeDocument/2006/relationships/officeDocument\" "
+              "Target=\"word/document.xml\"/></Relationships>");
+        const std::string body = "<?xml version=\"1.0\"?><w:document xmlns:w=\"" + ns + "wordprocessingml/2006/main\"><w:body>"
+              "<w:p><w:r><w:t>Madame Jeanne Marchand habite à Quimper.</w:t></w:r></w:p>" +
+              field(" PAGEREF _Toc_Marchand \\h ", "3") + field(" MERGEFIELD Prenom_Marchand \\* Upper ", "JEANNE") +
+              field(" HYPERLINK \"mailto:jeanne.marchand@exemple.fr\" \\o \"Jeanne Marchand\" ", "écrire") +
+              "<w:p><w:fldSimple w:instr=\" AUTHOR &quot;Jeanne Marchand&quot; \\* MERGEFORMAT \"><w:r><w:t>Jeanne "
+              "Marchand</w:t></w:r></w:fldSimple></w:p></w:body></w:document>";
+        w.add("word/document.xml", body);
+        CHECK(process(e, "anonymize", "champs.docx", w.finish(), res, out));
+        const psd::zip_archive_reader z(out);
+        const std::string xml = z.contains("word/document.xml") ? z.read("word/document.xml") : std::string();
+        CHECK(xml.find(" PAGEREF _Toc_Marchand \\h ") != std::string::npos &&
+              xml.find(" MERGEFIELD Prenom_Marchand \\* Upper ") != std::string::npos);
+        CHECK(xml.find(" HYPERLINK \"") != std::string::npos && xml.find("\" \\o \"") != std::string::npos &&
+              xml.find(" AUTHOR &quot;") != std::string::npos && xml.find(" \\* MERGEFORMAT ") != std::string::npos);
+        CHECK(xml.find("jeanne.marchand@") == std::string::npos && xml.find("Jeanne") == std::string::npos);
+        std::string back;
+        CHECK(process(e, "restore", "champs.docx", out, res, back));
+        const psd::zip_archive_reader r(back);
+        CHECK(r.contains("word/document.xml") && r.read("word/document.xml") == body);
+    }
+    // Le curseur de sensibilité : plus haut, il masque au moins autant ; les règles sûres n'en dépendent pas.
+    {
+        const std::string hard = "bonjour, c'est karim, j'ai vu nadia hier.\nPrésents : Azadeh, Wiremu, Yann, Ngozi.\n"
+                                 "Écrire à a.b@exemple.fr\n";
+        long long counts[4] = { 0, 0, 0, 0 };
+        for (int level = 1; level <= 3; ++level)
+        {
+            CHECK(psd_set_sensitivity(e, level, &err) == 1);
+            psd_free(&err);
+            CHECK(process(e, "detect", "note.txt", hard, res, out));
+            bool mail = false;
+            for (const json& s : res["spans"].elements())
+                if (s["type"].str() == "EMAIL") mail = true;
+            CHECK(mail);
+            counts[level] = static_cast<long long>(res["spans"].size());
+        }
+        CHECK(counts[1] < counts[2] && counts[2] < counts[3]);
+        for (const int bad : { 0, 4 })
+        {
+            CHECK(psd_set_sensitivity(e, bad, &err) == 0 && err.data);
+            psd_free(&err);
+        }
+        CHECK(psd_set_sensitivity(e, 2, &err) == 1);
+        psd_free(&err);
+        CHECK(process(e, "detect", "note.txt", hard, res, out) &&
+              static_cast<long long>(res["spans"].size()) == counts[2]);
     }
     // Un texte écrit ailleurs à partir de valeurs protégées : ses étiquettes reviennent, le marqueur
     // d'une image s'en va.

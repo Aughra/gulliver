@@ -266,6 +266,8 @@ namespace gulliver::pseudalis
         !*/
         json columns();
         bool set_columns(const json& list, user_error& error);
+        // Donne au moteur le curseur de sensibilité des réglages, pour les fichiers et textes suivants.
+        void apply_sensitivity();
 
 
     private:

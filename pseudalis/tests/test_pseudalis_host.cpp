@@ -159,6 +159,15 @@ int main()
         earlier["max_file_mb"] = 150;
         CHECK(host_settings::from_json(earlier).removed_days == 45 &&
               host_settings::from_json(earlier).history_mb == host_settings::max_history_mb);
+        // Le curseur de sensibilité : 2 par défaut, comme pour un fichier d'avant lui ou une valeur hors de sa plage.
+        CHECK(host_settings().sensitivity == 2 && host_settings::from_json(earlier).sensitivity == 2);
+        j["sensitivity"] = 3;
+        CHECK(host_settings::from_json(host_settings::from_json(j).to_json()).sensitivity == 3);
+        for (const int bad : { 0, 4, -1 })
+        {
+            j["sensitivity"] = bad;
+            CHECK(host_settings::from_json(j).sensitivity == 2);
+        }
         earlier["removed_days"] = 60;
         CHECK(host_settings::from_json(earlier).removed_days == 60);
         j["history_mb"] = 100;

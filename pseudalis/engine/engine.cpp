@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cctype>
 #include <cstring>
 #include <map>
@@ -1039,6 +1040,8 @@ namespace gulliver::pseudalis
         mutable std::mutex terms_m;
         std::vector<pii_imposed_term> terms;
         std::vector<pii_imposed_column> columns;
+        // Le curseur de sensibilité, de 1 à 3, que set_sensitivity() change pendant que des fichiers sont traités.
+        std::atomic<int> sensitivity{ 2 };
 
         std::vector<pii_imposed_column> imposed_columns() const
         {
@@ -1062,7 +1065,12 @@ namespace gulliver::pseudalis
 
         void attach(pii_detector& d) const
         {
-            attach_pii_recognizers(d, m.tagger, m.span, 0.5, 0.9);
+            // L'assurance que le modèle de passages, puis le marqueur de séquences, doivent atteindre,
+            // du curseur le plus bas au plus haut ; les règles sûres n'en dépendent pas.  Pas de niveau
+            // au-delà : plus bas que 0,2 et 0,5, les modèles ne rendent rien de plus (mesuré).
+            static constexpr double least[3][2] = { { 0.8, 0.97 }, { 0.5, 0.9 }, { 0.2, 0.5 } };
+            const double* const t = least[sensitivity.load() - 1];
+            attach_pii_recognizers(d, m.tagger, m.span, t[0], t[1]);
         }
 
         /*
@@ -1896,6 +1904,11 @@ namespace gulliver::pseudalis
         }
         std::lock_guard<std::mutex> lock(p_->terms_m);
         p_->columns.swap(converted);
+    }
+
+    void engine::set_sensitivity(int level)
+    {
+        p_->sensitivity = std::clamp(level, 1, 3);
     }
 
     json engine::detect(const std::string& text) const

@@ -41,7 +41,7 @@ Par l'accès réseau de Gulliver (port 8444, onglet Service de Gulliver) : `http
 | Restaurer des fichiers | Rend l'original conservé d'un fichier protégé, ou d'une copie de celui-ci |
 | Protéger un texte | Protège un texte collé, ou montre les valeurs trouvées, en couleurs |
 | Originaux conservés | La liste des originaux gardés, à télécharger ou à oublier |
-| Réglages | Balises par défaut, lettre du lecteur, ordre des dates, taille maximale d'un fichier, durée et espace des originaux, description des images par Gulliver |
+| Réglages | Balises par défaut, lettre du lecteur, ordre des dates, sensibilité, taille maximale d'un fichier, durée et espace des originaux, description des images par Gulliver |
 | Termes imposés | Des termes toujours protégés, quel que soit le détecteur |
 | Colonnes imposées | Dans un fichier CSV à en-tête, les colonnes nommées (et leur type : personne, e-mail, IP…) dont chaque valeur prend un pseudonyme sans détection (3.2.0) |
 
@@ -64,6 +64,24 @@ Un CSV dont les intitulés sont collés (`FirstName`, `dateofbirth`) est lu comm
 Sans ligne d'intitulés, une case seule dit peu : « Rennes » pourrait être n'importe quoi. Pseudalis relit donc la ligne entière, comme on comprend un mot grâce à sa phrase. Quand au moins la moitié des lignes portent un nom et un autre trait d'une personne (sexe, date, e-mail, téléphone…), le tableau est tenu pour une liste de personnes, et ses cases restées sans réponse qui ont la forme d'un nom sont protégées. Les métiers et les mots courants restent lisibles, et un tableau de produits n'est pas concerné.
 
 Limites connues : dans une telle liste, un mot rare avec une majuscule (un service, un produit) peut être pris pour un lieu ; un tableau sans intitulé qui ne contient que des noms et des villes, sans autre trait, peut en laisser en clair. Nommer les colonnes, ou les imposer, reste le plus sûr.
+
+## Champs des documents Word
+
+Un champ de Word est une petite consigne cachée dans le texte : « mets ici le numéro de la page », « ouvre ce lien ». Depuis Gulliver 9.8.0, Pseudalis garde la consigne (mot-clé, options, signets, noms des champs de fusion) et ne masque que ce qu'elle contient de personnel : adresse d'un lien, bulle, nom d'auteur, texte cité. Le sommaire, les renvois et les liens internes marchent donc encore dans le document protégé.
+
+Limites connues : le nom d'un signet ou d'un champ de fusion reste en clair, même s'il contient un nom (`Prenom_Marchand`) ; un mot-clé inconnu est lu comme du texte ordinaire, donc parfois masqué.
+
+## Sensibilité
+
+Le réglage « Sensibilité » (`sensitivity` de `/v1/settings`, 1 à 3) règle l'assurance que les modèles doivent atteindre avant de masquer un nom, un lieu ou une organisation, comme un détecteur de fumée plus ou moins fin.
+
+| Niveau | Seuils (passages, marqueur) | Texte difficile inventé | Documents publics |
+|---|---|---|---|
+| 1, basse | 0,8 et 0,97 | 16 passages masqués | 126 |
+| 2, normale | 0,5 et 0,9 | 19 | 158 |
+| 3, haute | 0,2 et 0,5 | 24 | 172 |
+
+Dans les documents publics, qui contiennent peu de personnes, le surplus est surtout fait de mots masqués à tort. Plus bas que le niveau 3, les modèles ne rendent rien de plus. Les règles sûres (e-mail, IBAN, secrets, termes et colonnes imposés) valent à tous les niveaux, et le changement s'applique sans redémarrage. Même au niveau 3, un nom peut échapper, surtout écrit sans majuscule.
 
 ## Le lecteur
 
