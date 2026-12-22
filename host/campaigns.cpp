@@ -679,6 +679,42 @@ namespace gulliver
         return true;
     }
 
+    bool campaign_runner::report(const std::string& id, const std::string& model, report_source& out, campaign_refusal& refusal)
+    {
+        campaign_record c;
+        if (!db_.find_campaign(id, c))
+        {
+            refusal = refuse(404, "not_found", "Cette campagne n'existe pas.");
+            return false;
+        }
+        const std::vector<campaign_result> results = db_.campaign_results(id);
+        const auto found = std::find_if(results.begin(), results.end(), [&](const campaign_result& r) { return r.model == model; });
+        if (found == results.end())
+        {
+            refusal = refuse(404, "not_found", "Cette campagne n'a pas évalué ce modèle.", "model");
+            return false;
+        }
+        // Pendant l'analyse, la note existe déjà mais la relecture peut encore la changer.
+        if (found->state == "pending" || found->state == "running" || !std::as_const(found->data)["grade"].is_object())
+        {
+            refusal = refuse(409, "no_report", "Ce modèle n'a pas encore de note : il n'y a pas de rapport à rendre.", "model");
+            return false;
+        }
+        probe_set set;
+        std::string error, text;
+        if (!load_probes(set, error)) log_error("campaigns: " + error);     // sans énoncés, le rapport le dit
+        const std::string names = join_path(host_.data_folder, "noms_fr.json");
+        if (!read_file(names, text, 1u << 20) || !json::parse(text, out.names, &error))
+            log_error("campaigns: cannot read " + names);
+        out.campaign = header_of(c);
+        out.result = found->data;
+        out.result["model"] = found->model;
+        out.result["state"] = found->state;
+        out.packs = json::array();
+        for (const json& p : set.packs) out.packs.push_back(p);
+        return true;
+    }
+
     bool campaign_runner::stop(const std::string& id)
     {
         std::lock_guard<std::mutex> lock(m_);

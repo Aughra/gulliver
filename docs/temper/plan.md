@@ -174,6 +174,33 @@ Les sorties de référence sont produites par un script jetable, hors du dépôt
 2. **Ajouté** : les intitulés français des sondes (sans cerveau, aucune traduction n'existe), l'essai du HTML hostile, l'arrêt du suivi quand l'onglet se ferme.
 3. **Changé** : le détail s'ouvre à la place de la liste, et non dans une seconde boîte, illisible sur un téléphone ; les réponses complètes restent repliées.
 
+## Étape 9a en détail : le rapport d'un modèle, en Markdown et en JSON
+
+**Ce qu'il fait** : `GET /gulliver/v1/campaigns/{id}/report?model=…&format=markdown|json` rend, en français, le rapport d'un modèle d'une campagne. Un rapport par modèle, comme chez Temper, dont une campagne n'a qu'un modèle.
+
+| Ordre | Fichier | Changement |
+|---|---|---|
+| 1 | `bench/data/noms_fr.json` (nouveau) | noms français des sondes, catégories et gravités ; un test les compare à `web/js/probes.js` |
+| 2 | `host/campaign_report.{h,cpp}` (nouveau) | le rapport en blocs (titre, texte, liste, tableau, citation brute), puis l'écriture en Markdown ; le JSON à part. Word (9b) prendra les mêmes blocs |
+| 3 | `host/campaigns.{h,cpp}`, `host/server.cpp` | la route, avec sondes et noms lus dans `bench/data` |
+| 4 | `tests/test_campaign_report.cpp` (nouveau), `tools/test_macos.sh` | rapport d'une campagne fabriquée, textes hostiles compris |
+| 5 | `web/js/campaigns.js` | deux liens par modèle fini |
+| 6 | `web/openapi.json`, `cloudflare/test/`, manuel, différences, sécurité | la route décrite et refusée par la passerelle |
+
+**Règles**
+
+- **Texte hostile** : une réponse de modèle est citée dans une clôture plus longue que toute suite d'accents graves qu'elle contient ; un constat ou un texte de cerveau a ses crochets, chevrons, barres et accents graves neutralisés. Un fichier ouvert dans un lecteur Markdown ne va donc chercher aucune image.
+- **Les chiffres viennent de la note**, jamais du cerveau.
+- **Ce qui manque ne s'invente pas** : sans cerveau, pas de synthèse ; une sonde retirée des paquets n'a plus son énoncé, et le rapport le dit.
+
+**Critères** : sur la campagne `6fe13504`, tous les tableaux de chiffres du rapport égalent ceux de `markdown('fr')` de Temper, nourri des mêmes données ; une image piégée ne sort jamais active ; modèle ou campagne inconnus : 404 ; format inconnu : 400 ; modèle pas encore évalué : 409.
+
+**Les trois relectures**
+
+1. **Retiré** : le rapport commun à plusieurs modèles, l'export en anglais, le champ « évaluateur » et le périmètre libre, que Gulliver ne demande pas.
+2. **Ajouté** : la neutralisation hors des clôtures (Temper ne protège que l'énoncé et la réponse) ; le test qui tient ensemble les noms français de la page et du rapport.
+3. **Changé** : des blocs plutôt qu'une chaîne Markdown écrite d'un trait, pour que Word ne refasse pas le rapport une seconde fois ; la route dans la campagne plutôt qu'un calcul dans la page.
+
 ## Ce qui pourrait casser ailleurs
 
 - **La mesure du lundi** partage `bench/` : ses tests repassent à chaque étape, et une campagne refuse de partir pendant qu'elle tourne.

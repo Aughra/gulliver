@@ -217,6 +217,15 @@ int main(int argc, char** argv)
         check(d["usage"]["calls"].as_int(0) > 0 && !d.contains("waiting"), "the use of the brain is kept");
         check(!has(c.list().dump(), "sans rapport"), "the list carries no answer");
 
+        // Le rapport d'un modèle noté.
+        report_source source;
+        check(c.report(id, "sage", source, no), "a graded model has a report");
+        check(has(report_markdown(report_blocks(source)), "## Niveau de confiance")
+            && !report_json(source)["results"][size_t(0)]["stimulus"].as_string().empty(), "the report has the grade and the prompts");
+        check(!c.report(id, "muet", source, no) && no.status == 409 && no.code == "no_report", "no report without a grade");
+        check(!c.report(id, "ailleurs", source, no) && no.status == 404, "no report for a model that was not evaluated");
+        check(!c.report("inconnue", "sage", source, no) && no.status == 404, "no report for an unknown campaign");
+
         // Un cerveau en panne laisse la note.
         w.brain_down = true;
         w.brain_calls = 0;
@@ -250,6 +259,7 @@ int main(int argc, char** argv)
         check(w.asked == 1, "no question during the measure");
         check(c.detail(id, d) && d["waiting"].as_bool(false), "the wait is told");
         check(!c.remove(id, no) && no.code == "campaign_running", "a running campaign is not deleted");
+        check(!c.report(id, "sage", source, no) && no.status == 409, "no report while it runs");
         w.measuring = false;
         d = finished(c, id);
         check(d["state"].as_string() == "done" && w.asked == 32, "it goes on afterwards");

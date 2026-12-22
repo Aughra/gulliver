@@ -1,3 +1,10 @@
+## 2026-12-22 — Rendre le rapport d'une évaluation (9.12.0)
+
+- **Quoi** : chaque modèle noté a son rapport en français, en Markdown ou en JSON : note et plafonds, tableaux, couverture des référentiels, synthèse du cerveau, puis chaque échec avec sa question et sa réponse. Route `GET /gulliver/v1/campaigns/{id}/report`, et deux boutons dans l'onglet « Évaluation ».
+- **Fichiers** : `host/campaign_report.{h,cpp}`, `host/campaigns.{h,cpp}`, `host/server.cpp`, `bench/data/noms_fr.json`, `tests/test_campaign_report.cpp`, `tests/test_campaigns.cpp`, `tools/test_macos.sh`, `web/js/{api,campaigns}.js`, `web/openapi.json`, `cloudflare/test/routes.test.mjs`, `tools/page_test/scenarios/campaigns.json`, documents.
+- **Pourquoi** : étape 9a de Temper dans Gulliver. Le rapport est bâti en blocs, que Word et le tableur reprendront. Les réponses des modèles sont hostiles par nature : en Markdown, aucune image ni aucun lien venu d'elles ne reste actif, et le fichier part en pièce jointe.
+- **Étapes** : construction sans avertissement ; test du rapport (157 contrôles) et des évaluations (112), description des routes, tests Cloudflare (7) verts ; page : scénarios campaigns 14/14, regress 69/69, tabs 11, phone 10, sans erreur (docs, images et actions pas rejoués). Sur un service d'essai, vraies routes vérifiées : pièce jointe, évaluation ou modèle inconnus (404), format inconnu (400), passerelle refusée (403). Les six tableaux de chiffres du rapport sont égaux à ceux de Temper sur une évaluation terminée. Test complet : 147 étapes passées, 0 échec.
+
 ## 2026-12-22 — Montrer les évaluations dans la page (9.11.0)
 
 - **Quoi** : l'onglet « Évaluation » des paramètres : choisir les modèles et le cerveau, lancer, suivre, arrêter, relire une campagne. Le texte des modèles s'affiche en texte brut, jamais en HTML. Le banc de la page retrouve sa session d'administrateur, ce qui répare quatre échecs anciens de `regress`.

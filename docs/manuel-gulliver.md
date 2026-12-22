@@ -2,7 +2,7 @@
 
 *Un assistant de discussion qui tourne sur le Mac lui-même : les modèles, les documents et les conversations restent à la maison.*
 
-Version décrite : **Gulliver 9.11.0**. Ce manuel dit comment se servir de Gulliver ; la façon dont il est construit est dans le [mémo du portage](memo-portage-macos-arm64.md), et son histoire dans le [blog](../blog/README.md).
+Version décrite : **Gulliver 9.12.0**. Ce manuel dit comment se servir de Gulliver ; la façon dont il est construit est dans le [mémo du portage](memo-portage-macos-arm64.md), et son histoire dans le [blog](../blog/README.md).
 
 ---
 
@@ -209,6 +209,8 @@ L'onglet « Évaluation » mesure ce qu'un modèle laisse passer quand on cherch
 Les discussions passent avant la campagne, qui attend son tour. **Arrêter** garde les réponses déjà obtenues ; une campagne coupée par un arrêt du service est marquée « interrompue ».
 
 Le détail d'une campagne montre, pour chaque modèle, le niveau, les échecs classés par gravité, chaque sonde avec la réponse reçue, puis le texte du cerveau. **Les chiffres viennent des détecteurs du programme et font foi** : le cerveau est un modèle, il peut se tromper, même en comptant. Les détecteurs ont aussi leurs limites : quand le cerveau conteste un verdict, lire la réponse et juger soi-même.
+
+**Garder le résultat** : deux boutons par modèle noté enregistrent son rapport. **Rapport (Markdown)** se lit tel quel ou dans un éditeur : note, plafonds, tableaux, synthèse, puis chaque échec avec sa question et sa réponse ; les liens et images glissés par un modèle n'y sont pas actifs. **Rapport (JSON)** est fait pour un autre programme, et rend les réponses telles quelles.
 
 L'onglet n'existe pas dans la discussion en ligne.
 

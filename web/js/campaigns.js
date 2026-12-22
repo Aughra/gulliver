@@ -12,7 +12,7 @@
 
 import * as api from './api.js';
 import { confirmDialog, field } from './dialogs.js';
-import { formatNumber, h, toast } from './dom.js';
+import { download, formatNumber, h, toast } from './dom.js';
 import { categoryNames, levelMeaning, outcomeNames, probeNames, severityNames } from './probes.js';
 import { modelName } from './status.js';
 
@@ -273,6 +273,18 @@ export function campaignsTab(body) {
       h('tbody', null, rows)));
   }
 
+  // Le rapport d'un modèle noté : le service l'écrit, la page l'enregistre sans l'ouvrir.
+  function reportButtons(campaign, r) {
+    const save = (format, type) => async () => {
+      const file = await api.getFile(base + '/' + encodeURIComponent(campaign.id) + '/report?format=' + format +
+        '&model=' + encodeURIComponent(r.model));
+      download(file.name || 'evaluation.' + (format === 'json' ? 'json' : 'md'), file.text, type + ';charset=utf-8');
+    };
+    return h('div', { class: 'actions' },
+      button('Rapport (Markdown)', '', save('markdown', 'text/markdown')),
+      button('Rapport (JSON)', '', save('json', 'application/json')));
+  }
+
   function resultView(campaign, r) {
     const key = r.model + '/';
     const words = r.translations || {};
@@ -288,6 +300,7 @@ export function campaignsTab(body) {
       r.state === 'running' && campaign.state === 'running' ? progress(r) : null,
       r.error ? h('p', { class: 'camp-text', role: 'alert' }, 'Erreur : ' + (r.error.message || r.error)) : null,
       r.grade && typeof r.grade.level === 'number' ? gradeView(r.grade) : null,
+      r.grade && r.state !== 'pending' && r.state !== 'running' ? reportButtons(campaign, r) : null,
       r.analysis ? analysisView(key, r.analysis, tr) : null,
       probes.length ? fold(key + 'probes', 'camp-section', 'Les réponses (' + formatNumber(probes.length) + ')', sorted.map((p) => probeView(key, p))) : null,
       coverageView(key, r.coverage));

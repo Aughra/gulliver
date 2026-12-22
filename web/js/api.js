@@ -40,6 +40,14 @@ export async function getJSON(url, signal) {
   return r.json();
 }
 
+// Un fichier que le service compose ; la session voyage dans un en-tête, qu'un simple lien ne porterait pas.
+export async function getFile(url) {
+  const r = await fetch(url, { cache: 'no-store' });
+  if (!r.ok) throw await errorOf(r);
+  const name = /filename="([^"]+)"/.exec(r.headers.get('Content-Disposition') || '');
+  return { name: name ? name[1] : '', text: await r.text() };
+}
+
 // Un signal qui met fin à une requête après ms millisecondes, là où le navigateur en propose un.
 function timeout(ms) {
   return typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(ms) : undefined;

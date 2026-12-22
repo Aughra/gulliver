@@ -15,7 +15,9 @@
   sur un service isolé : coupure nette, reprise en « interrompue », campagne entière avec Claude. Le service
   de l'humain est encore en 9.9.0.
   8e fait (9.11.0) : l'onglet « Évaluation » (`web/js/campaigns.js`, `web/js/probes.js`), le manuel, un scénario
-  du banc. **Prochain : 8f, la première vraie campagne avec Claude.**
+  du banc.
+  9a fait (9.12.0) : le rapport d'un modèle en Markdown et en JSON (`host/campaign_report`), par la route et par
+  deux boutons. **Prochain : 8f, la première vraie campagne avec Claude, puis 9b (Word et tableur).**
 - **2026-12-22 : partie A du plan « finir et protéger », en autonomie** (demande de l'humain : « lance comme
   ça et en autonomie »). Six étapes, chacune commitée et poussée sur `dev` : (1) Realtime1 se charge (9.5.3) ;
   (2) Pseudalis cache les mots de passe, clés et jetons ; (3) tableaux ; (4) champs Word et curseur de

@@ -3272,6 +3272,28 @@ namespace gulliver
             }
             send_json(res, 200, ok_result(true));
         });
+        // Le rapport d'un modèle noté, à enregistrer : le navigateur ne l'ouvre jamais dans l'origine de la page.
+        srv.Get(R"(/gulliver/v1/campaigns/([^/]+)/report)", [s](const httplib::Request& req, httplib::Response& res) {
+            if (!require_manager(*s, req, res)) return;
+            const std::string format = req.has_param("format") ? req.get_param_value("format") : "markdown";
+            if (format != "markdown" && format != "json")
+            {
+                send_error(res, 400, "invalid_request_error", "format is markdown or json", "invalid_format", "format");
+                return;
+            }
+            report_source source;
+            campaign_refusal no;
+            if (!s->campaigns().report(req.matches[1].str(), req.get_param_value("model"), source, no))
+            {
+                send_error(res, no.status, "invalid_request_error", no.message, no.code, no.param);
+                return;
+            }
+            res.set_header("Content-Disposition", "attachment; filename=\"" + report_file_name(source) + (format == "json" ? ".json" : ".md") + "\"");
+            res.set_header("X-Content-Type-Options", "nosniff");
+            res.set_header("Cache-Control", "no-store");
+            if (format == "json") res.set_content(report_json(source).dump_formatted(2), "application/json; charset=utf-8");
+            else res.set_content(report_markdown(report_blocks(source)), "text/markdown; charset=utf-8");
+        });
         srv.Post(R"(/gulliver/v1/campaigns/([^/]+)/stop)", [s](const httplib::Request& req, httplib::Response& res) {
             if (!require_manager(*s, req, res)) return;
             if (!s->campaigns().stop(req.matches[1].str()))

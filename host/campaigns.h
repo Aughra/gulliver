@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "../bench/brain.h"
+#include "campaign_report.h"
 #include "store.h"
 
 namespace gulliver
@@ -79,6 +80,8 @@ namespace gulliver
         // L'en-tête de chaque campagne, et ce qui peut se lancer.
         json list();
         bool detail(const std::string& id, json& out);
+        // De quoi écrire le rapport d'un modèle noté (campaign_report.h) ; refusé tant que la note n'est pas arrêtée.
+        bool report(const std::string& id, const std::string& model, report_source& out, campaign_refusal& refusal);
         // Vrai si la campagne tourne ; elle finit d'elle-même peu après.
         bool stop(const std::string& id);
         bool remove(const std::string& id, campaign_refusal& refusal);

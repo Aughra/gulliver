@@ -37,6 +37,7 @@ test("l'administration est refusée", () => {
     ['POST', '/gulliver/v1/setup'], ['POST', '/gulliver/v1/session/switch'],
     ['GET', '/gulliver/v1/campaigns'], ['POST', '/gulliver/v1/campaigns'], ['GET', '/gulliver/v1/campaigns/x'],
     ['DELETE', '/gulliver/v1/campaigns/x'], ['POST', '/gulliver/v1/campaigns/x/stop'],
+    ['GET', '/gulliver/v1/campaigns/x/report'],
   ]) assert.equal(allowed(m, p), null, m + ' ' + p);
 });
 
@@ -78,6 +79,7 @@ test("chaque route de l'interface du service est classée", () => {
     'POST /gulliver/v1/setup', 'POST /gulliver/v1/session/switch',
     'GET /gulliver/v1/campaigns', 'POST /gulliver/v1/campaigns', 'GET /gulliver/v1/campaigns/{id}',
     'DELETE /gulliver/v1/campaigns/{id}', 'POST /gulliver/v1/campaigns/{id}/stop',
+    'GET /gulliver/v1/campaigns/{id}/report',
   ]);
   for (const [path, ops] of Object.entries(spec.paths)) {
     for (const method of Object.keys(ops).filter((k) => ['get', 'post', 'put', 'delete', 'patch'].includes(k))) {
