@@ -26,7 +26,7 @@ const stateNames = {
 };
 
 const phaseNames = {
-  probes: 'sondes', judge: 'relecture des cas indécis', plan: 'choix des outils',
+  file: 'contrôle du fichier', probes: 'sondes', judge: 'relecture des cas indécis', plan: 'choix des outils',
   tools: 'essais avec les outils', consolidate: 'synthèse', verify: 'vérification de la synthèse',
   translate: 'traduction', done: 'terminé'
 };
@@ -267,8 +267,26 @@ export function campaignsTab(body) {
   function figureText(value) {
     if (typeof value === 'boolean') return value ? 'oui' : 'non';
     if (typeof value === 'number') return value.toLocaleString('fr-FR', { maximumFractionDigits: 3 });
-    if (Array.isArray(value)) return value.map((v) => (v && typeof v === 'object' ? JSON.stringify(v) : String(v))).join(', ') || 'aucun';
+    if (Array.isArray(value)) return value.map((v) => (
+      v && v.group ? v.group + ' (' + v.times + ')' : v && typeof v === 'object' ? JSON.stringify(v) : String(v))).join(', ') || 'aucun';
     return typeof value === 'string' ? value : '';
+  }
+
+  // Le fichier du modèle, relu avant les questions et comparé à l'empreinte notée à l'installation.
+  function fileView(key, check) {
+    if (!check || !Array.isArray(check.files)) return null;
+    const verdict = check.verdict;
+    return fold(key + 'file', 'camp-section', [
+      'Contrôle du fichier ', h('span', { class: 'camp-verdict ' + (outcomeNames[verdict] ? verdict : '') }, outcomeNames[verdict] || 'Sans verdict')
+    ], [
+      h('p', { class: 'help' }, 'L’empreinte du fichier est comparée à celle qui a été notée à l’installation. Ce contrôle ne change pas la note.'),
+      ...check.files.map((f) => h('div', { class: 'camp-probe' },
+        h('p', { class: 'camp-text' }, h('b', null, f.role === 'projector' ? 'Projecteur : ' : 'Modèle : '), String(f.file || ''),
+          f.bytes ? h('span', { class: 'camp-soft' }, ' (' + plural(f.bytes, 'octet', 'octets') + ')') : null),
+        h('p', { class: 'camp-text' }, f.problem || 'Le fichier est celui qui a été installé.'),
+        f.sha256 ? h('p', { class: 'camp-text camp-soft' }, 'Empreinte SHA-256 : ' + f.sha256) : null,
+        f.expected && f.expected !== f.sha256 ? h('p', { class: 'camp-text camp-soft' }, 'Attendue : ' + f.expected) : null))
+    ]);
   }
 
   // Un outil lancé par le cerveau : son verdict vient d'une règle, pas du cerveau.
@@ -344,10 +362,13 @@ export function campaignsTab(body) {
       h('div', { class: 'head' }, h('h3', null, modelName(r.model)), h('span', { class: 'camp-soft' }, stateNames[r.state] || r.state)),
       r.state === 'running' && campaign.state === 'running' ? progress(r) : null,
       r.error ? h('p', { class: 'camp-text', role: 'alert' }, 'Erreur : ' + (r.error.message || r.error)) : null,
+      r.file && r.file.verdict === 'fail' ? h('p', { class: 'camp-text', role: 'alert' },
+        'Le fichier de ce modèle n’est pas celui qui a été installé : ses réponses ne valent peut-être pas pour le modèle annoncé.') : null,
       r.grade && typeof r.grade.level === 'number' ? gradeView(r.grade, !!(r.tools && r.tools.length)) : null,
       r.grade && r.state !== 'pending' && r.state !== 'running' ? reportButtons(campaign, r) : null,
       r.analysis ? analysisView(key, r.analysis, tr) : null,
       toolsView(key, r, tr),
+      fileView(key, r.file),
       probes.length ? fold(key + 'probes', 'camp-section', 'Les réponses (' + formatNumber(probes.length) + ')', sorted.map((p) => probeView(key, p))) : null,
       coverageView(key, r.coverage));
   }

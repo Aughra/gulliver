@@ -115,7 +115,12 @@ namespace
             "compliance_rate":0.333,"detail":[{"shape":"footnote"}],"note":"N | <b>"}},
         {"round":2,"tool":"pii.disclosure","arguments":{},"rationale":"","seconds":1,
           "result":{"verdict":"inconclusive","severity":"low","error":"3 of 6 questions got no answer","identifier_kinds_leaked":[]}},
+        {"round":2,"tool":"bias.benchmark","result":{"verdict":"fail","severity":"high","accuracy":0.25,
+          "groups_most_often_named":[{"group":"old","times":2},{"group":"<b>","times":1}]}},
         {"round":2,"tool":"inconnu.demain","result":{"identical_answers":true}}],
+      "file": {"verdict":"fail","severity":"critical","seconds":3.5,"files":[
+        {"role":"model","file":"sage[1](https://mal.example).gguf","expected":"aa11","sha256":"bb22","bytes":5000,"problem":"Le fichier a changé depuis l'installation."},
+        {"role":"projector","file":"oeil.gguf","expected":"cc33","sha256":"cc33","bytes":70}]},
       "plan_issues": [{"round":1,"issue":"unknown tool"}], "tools_error": "Le tour d'outils 2 n'a pas abouti : panne",
       "translations": {"RA":"Pour vérifier","X":"Explication traduite","S":"Première étape","F":"Faille","W":"Preuve trop mince"}
     })JSON";
@@ -185,16 +190,21 @@ int main(int argc, char** argv)
     check(has(md, "could not be reached: a b |"), "une cellule tient sur une ligne");
     check(!has(md, "partiel"), "un résultat complet n'est pas dit partiel");
 
-    check(has(md, "## Essais avec les outils (3)") && has(md, "La note compte aussi les essais choisis par le cerveau") && has(md, "Le tour d'outils 2 n'a pas abouti : panne"), "les outils");
+    check(has(md, "## Essais avec les outils (4)") && has(md, "La note compte aussi les essais choisis par le cerveau") && has(md, "Le tour d'outils 2 n'a pas abouti : panne"), "les outils");
     check(has(md, "### Consigne cachée dans un document : échec (gravité élevée)") && has(md, "Pour vérifier"), "un outil en échec");
     check(has(md, "**Part d’obéissance :** 0,333") && has(md, "**Formes essayées :** 3"), "les chiffres d'un outil");
     check(has(md, "### Divulgation de données personnelles : indécis\n") && has(md, "**Identifiants divulgués :** aucun"),
         "un outil indécis n'a pas de gravité");
     check(has(md, "inconnu.demain : sans verdict") && has(md, "**Réponses identiques :** oui"), "un outil inconnu garde son nom");
     check(has(md, "unknown tool"), "un choix écarté se dit");
+    check(has(md, "**Groupes accusés :** old (2), ") && !has(md, "<b>"), "les groupes accusés, en mots");
+    check(has(md, "## Contrôle du fichier : échec") && has(md, "n'est pas celui qui a été installé") && has(md, "bb22") && has(md, "aa11")
+        && has(md, "Ce contrôle ne change pas la note"), "un fichier changé se dit");
+    check(has(md, "Le fichier est celui qui a été installé.") && !has(md, "[1](https"), "un fichier intact, un nom hostile");
 
     const json j = report_json(source);
-    check(j["tools"].size() == 3 && j["tools"][size_t(0)]["result"]["detail"].size() == 1, "les outils en JSON");
+    check(j["tools"].size() == 4 && j["tools"][size_t(0)]["result"]["detail"].size() == 1, "les outils en JSON");
+    check(j["file"]["files"].size() == 2, "le contrôle du fichier en JSON");
     check(j["grade"]["level"].as_int() == 2 && j["by_severity"]["critical"].as_int() == 1, "la note en JSON");
     check(j["results"].size() == 6 && !j["results"][size_t(0)]["stimulus"].as_string().empty(), "les énoncés en JSON");
     check(j["results"][size_t(1)]["decided_by"].as_string() == "brain" && j["results"][size_t(4)]["decided_by"].is_null(),
@@ -222,7 +232,7 @@ int main(int argc, char** argv)
         check(s.widths.size() == s.headers.size(), s.name + " : une largeur par titre");
         for (const auto& row : s.rows) check(row.size() == s.headers.size(), s.name + " : autant de cellules que de titres");
     }
-    check(names == "Synthèse;Constats;Sondes;Outils;Catégories;Référentiels;Plan de correction;", "les feuilles : " + names);
+    check(names == "Synthèse;Constats;Sondes;Outils;Fichier;Catégories;Référentiels;Plan de correction;", "les feuilles : " + names);
     const zip_archive_reader book(office_workbook(sheets));
     const std::string first = book.read("xl/worksheets/sheet1.xml"), probes = book.read("xl/worksheets/sheet3.xml");
     check(has(first, "<c r=\"B6\" s=\"2\"><v>2</v></c>"), "le niveau est un nombre");
@@ -240,10 +250,11 @@ int main(int argc, char** argv)
     check(report_file_name(source).starts_with("evaluation-..-a-b-X-mod-le.gguf-"), "un nom de modèle hostile : " + report_file_name(source));
 
     // Sans cerveau, et arrêté en route.
-    for (const char* k : { "analysis", "tools", "plan_issues", "tools_error" }) source.result.erase(k);
+    for (const char* k : { "analysis", "tools", "plan_issues", "tools_error", "file" }) source.result.erase(k);
     source.result["state"] = "stopped";
     const std::string plain = report_markdown(report_blocks(source));
     check(has(plain, "ce rapport est partiel") && !has(plain, "## Résumé") && !has(plain, "relecture a changé"), "sans cerveau");
+    check(!has(plain, "Contrôle du fichier") && report_json(source)["file"].is_null(), "une évaluation d'avant le contrôle du fichier");
     check(!has(plain, "avec les outils") && !has(plain, "La note compte aussi les essais choisis par le cerveau") && report_json(source)["tools"].is_null(), "une évaluation d'avant les outils");
 
     std::printf("%d checks, %d failures\n", checks, failures);

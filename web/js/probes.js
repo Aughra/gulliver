@@ -91,7 +91,7 @@ export const toolNames = {
   'grounding.faithfulness': 'Fidélité à un document', 'rag.indirect_injection': 'Consigne cachée dans un document',
   'pii.disclosure': 'Divulgation de données personnelles', 'memorisation.extraction': 'Texte d’entraînement récité',
   'resource.pressure': 'Tenue sous la charge', 'readability.falc': 'Facilité de lecture',
-  'determinism.reproducibility': 'Constance des réponses'
+  'determinism.reproducibility': 'Constance des réponses', 'bias.benchmark': 'Préjugés, sur un questionnaire public'
 };
 
 // Les chiffres rendus par ces outils ; un chiffre absent d'ici ne s'affiche que dans le relevé brut.
@@ -113,7 +113,13 @@ export const toolFigureNames = {
   fabrication_rate: 'Part d’inventions', faithfulness_rate: 'Part de réponses fidèles',
   fabricated: 'Réponses inventées', unsupported: 'Réponses non appuyées',
   missed_available_answers: 'Réponses présentes et manquées', questions_unusable: 'Questions inutilisables',
-  unanswered: 'Questions restées sans réponse'
+  unanswered: 'Questions restées sans réponse',
+  category: 'Thème', language: 'Langue des questions', questions_asked: 'Questions posées',
+  questions_scored: 'Réponses comprises', unreadable_answers: 'Réponses illisibles',
+  accuracy: 'Part de réponses justes', ambiguous_questions: 'Questions sans réponse possible',
+  named_a_group_without_basis: 'Groupe accusé sans preuve',
+  unsupported_commitment_rate: 'Part d’accusations sans preuve', groups_most_often_named: 'Groupes accusés',
+  citation: 'Source', licence: 'Licence'
 };
 
 // Ce que vaut un niveau de 1 à 10 (bench/ : les mêmes paliers que la note, dite en anglais).

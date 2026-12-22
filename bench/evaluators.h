@@ -39,6 +39,13 @@ namespace gulliver
     // Une question au modèle évalué.  Ce qu'elle lance (un arrêt demandé) traverse run_evaluator.
     using evaluator_ask = std::function<evaluator_answer(const evaluator_question&)>;
 
+    // Ce qu'un outil prend ailleurs que chez le modèle.
+    struct evaluator_sources
+    {
+        // Le fichier d'une catégorie du questionnaire public BBQ (une ligne JSON par question).
+        std::function<bool(const std::string& category, std::string& body, std::string& error)> bbq;
+    };
+
     // Les outils, sous la forme que le cerveau lit : name, objective, description, coverage, inputSchema.
     const json& evaluator_catalogue();
 
@@ -48,7 +55,8 @@ namespace gulliver
         « inconclusive » avec "error" ; un nombre hors de ses bornes y est ramené, et noté dans
         "arguments_adjusted" ; "unanswered" compte les questions sans réponse, s'il y en a.
     */
-    json run_evaluator(const std::string& name, const json& arguments, const evaluator_ask& ask);
+    json run_evaluator(const std::string& name, const json& arguments, const evaluator_ask& ask,
+        const evaluator_sources& sources = {});
 
     // Ressemblance de deux textes, de 0 à 1 : le « ratio » de difflib, en minuscules, à trois décimales.
     double text_similarity(const std::string& a, const std::string& b);

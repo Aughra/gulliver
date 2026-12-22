@@ -6,6 +6,7 @@
 
 #include "service.h"
 #include "pseudalis.h"
+#include "benchmarks.h"
 #include "campaigns.h"
 #include "claude_brain.h"
 
@@ -30,6 +31,7 @@
 #include "crypto.h"
 #include "http_fetch.h"
 #include "hub.h"
+#include "model_check.h"
 #include "relay.h"
 #include "web_access.h"
 
@@ -1183,6 +1185,18 @@ namespace gulliver
             return b;
         };
         h.measuring = []() { return weekly_measure_running(); };
+        h.check_files = [this](const std::string& model, const std::atomic<bool>& stop) {
+            installed_model m;
+            if (!db_->find_model(model, m)) return json();
+            const json found = check_model_files(m, &stop);
+            if (found["verdict"].as_string() == "pass") db_->set_verified(model, now_unix());
+            return found;
+        };
+        h.sources.bbq = [this](const std::string& category, std::string& body, std::string& error) {
+            return bbq_file(join_path(data_dir(), "benchmarks"), category,
+                [](const std::string& url, std::string& out, std::string& why, size_t max_bytes) {
+                    return http_get(url, out, why, max_bytes); }, body, error);
+        };
         h.data_folder = join_path(program_dir_, "bench");
         std::unique_ptr<campaign_runner> made(new campaign_runner(*db_, std::move(h)));
         std::lock_guard<std::mutex> lock(server_m_);

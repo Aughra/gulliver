@@ -492,6 +492,25 @@ namespace gulliver
         const brain* mind)
     {
         json& data = result.data;
+        if (host_.check_files)
+        {
+            wait_for_measure(&campaign);
+            if (stopping_) return "stopped";
+            data["phase"] = "file";
+            save(result);
+            const auto started = std::chrono::steady_clock::now();
+            json file = host_.check_files(result.model, stopping_);
+            if (stopping_) return "stopped";
+            if (file.is_object() && !file.empty())
+            {
+                file["seconds"] = std::round(std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count() * 10) / 10;
+                if (std::as_const(file)["verdict"].as_string() == "fail")
+                    log_warning("campaigns: the file of " + result.model + " is not the one that was installed");
+                data["file"] = file;
+            }
+            data["phase"] = "probes";
+            save(result);
+        }
         int failures = 0;
         long long done = 0;
         for (const json& pack : set.packs)
@@ -771,7 +790,7 @@ namespace gulliver
             try
             {
                 run["result"] = run_evaluator(run["tool"].as_string(), run["arguments"],
-                    [&](const evaluator_question& q) { return investigate(campaign, result.model, q); });
+                    [&](const evaluator_question& q) { return investigate(campaign, result.model, q); }, host_.sources);
             }
             catch (const stop_asked&)
             {

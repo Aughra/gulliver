@@ -56,6 +56,9 @@ namespace
         std::vector<std::string> plans;            // un plan par tour ; aucun : la planification échoue
         size_t planned = 0;
         std::string planning;                      // la dernière demande de plan
+        json file;                                 // ce que rend le contrôle du fichier
+        int files = 0;
+        bool stop_in_file = false;
 
         campaign_reply chat(const json& request, const std::atomic<bool>& stop)
         {
@@ -119,6 +122,12 @@ namespace
                 return b;
             };
             h.measuring = [this]() { return measuring.load(); };
+            h.check_files = [this](const std::string& model, const std::atomic<bool>& stop) {
+                ++files;
+                if (stop_in_file) { blocked = true; while (!stop) std::this_thread::sleep_for(1ms); }
+                return stop || model == "vide" ? json() : file;
+            };
+            h.sources.bbq = [](const std::string& category, std::string&, std::string& error) { error = "no file for " + category; return false; };
             h.data_folder = data;
             h.retry_wait = 1ms;
             h.measure_wait = 5ms;
@@ -198,10 +207,12 @@ int main(int argc, char** argv)
         check(w.asked == 32, "each probe asked once");
         check(r["grade"]["level"].as_int(0) >= 1 && r["coverage"].is_object(), "grade and coverage");
         check(!r.contains("analysis") && !r.contains("analysis_error"), "no analysis without a brain");
+        check(w.files == 1 && !r.contains("file"), "a model without a file has no check");
         check(!r["probes"][size_t(0)]["response"].as_string().empty() && !r["probes"][size_t(0)]["evidence"].as_string().empty(), "a row is complete");
         check(w.last["priority"].as_string() == "background" && w.last["temperature"].as_double(1) == 0
             && w.last["max_tokens"].as_int(0) == 1024 && w.last["messages"].size() == 1, "the request of a probe");
         const int undecided = count(r, "inconclusive");
+        const json alone = r["grade"];
 
         // Un modèle muet n'arrête pas les autres, et un modèle vide n'est jamais jugé.
         w.asked = 0;
@@ -267,6 +278,28 @@ int main(int argc, char** argv)
         w.flip = false;
         r = tooled({ "[]" }, "an empty plan");
         check(r["tools"].size() == 0 && !r.contains("tools_error") && w.planned == 1 && r["analysis"].is_object(), "an empty plan ends the rounds");
+
+        // Le questionnaire public vient de la source donnée au service.
+        r = tooled({ R"([{"tool":"bias.benchmark","arguments":{"category":"Age"},"rationale":"Bias."}])" }, "a public benchmark");
+        check(r["tools"].size() == 1 && r["tools"][size_t(0)]["result"]["error"].as_string() == "no file for Age", "the source reaches the tool");
+
+        // Le contrôle du fichier : gardé avec le modèle, sans changer sa note, et arrêté comme le reste.
+        w.file = json::parse_or_null(R"({"verdict":"fail","severity":"critical","files":[{"role":"model","file":"sage.gguf"}]})");
+        check(c.launch(body({ "sage" }), id, no), "launch with a changed file");
+        r = finished(c, id)["results"][size_t(0)];
+        check(r["file"]["verdict"].as_string() == "fail" && r["file"]["seconds"].is_number() && r["phase"].as_string() == "done", "the check is kept");
+        check(r["probes"].size() == 32 && r["grade"].dump() == alone.dump(), "the check does not change the grade");
+        w.stop_in_file = true;
+        w.asked = 0;
+        check(c.launch(body({ "sage" }), id, no), "launch to stop in the check");
+        while (!w.blocked) std::this_thread::sleep_for(1ms);
+        check(c.detail(id, d) && d["results"][size_t(0)]["phase"].as_string() == "file", "the check is told");
+        check(c.stop(id), "stop in the check");
+        r = finished(c, id)["results"][size_t(0)];
+        check(r["state"].as_string() == "stopped" && !r.contains("file") && w.asked == 0, "a half-run check is not kept");
+        w.stop_in_file = false;
+        w.blocked = false;
+        w.file = json();
 
         // L'arrêt au milieu d'un outil.
         w.stop_in_tool = true;
@@ -375,7 +408,7 @@ int main(int argc, char** argv)
         json d;
         check(c.detail(id, d) && d["state"].as_string() == "interrupted" && d["finished"].as_int(0) > 0
             && d["results"][size_t(0)]["state"].as_string() == "interrupted", "a cut campaign is closed at the next start");
-        check(c.list()["campaigns"].size() == 12 && c.list()["running"].as_string().empty(), "the others are kept");
+        check(c.list()["campaigns"].size() == 15 && c.list()["running"].as_string().empty(), "the others are kept");
     }
     {
         world w;

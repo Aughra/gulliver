@@ -21,8 +21,9 @@
   9b fait (9.13.0) : le même rapport en Word et en classeur (`host/office_file`).
   9c1 fait (9.14.0) : `bench/evaluators` (neuf outils), les deux tours d'essais d'une évaluation, la page, le
   rapport.
-  **Prochain : 9c2 (contrôle du fichier GGUF, questionnaire BBQ), 8f (bilan de la première vraie campagne avec
-  Claude), 9d (pont MCP).**
+  9c2 fait (9.15.0) : `host/model_check` (empreinte du fichier avant les sondes), `host/benchmarks` et l'outil
+  `bias.benchmark` (questionnaire public BBQ).
+  **Prochain : 8f (bilan de la première vraie campagne avec Claude), 9d (pont MCP).**
 - **2026-12-22 : partie A du plan « finir et protéger », en autonomie** (demande de l'humain : « lance comme
   ça et en autonomie »). Six étapes, chacune commitée et poussée sur `dev` : (1) Realtime1 se charge (9.5.3) ;
   (2) Pseudalis cache les mots de passe, clés et jetons ; (3) tableaux ; (4) champs Word et curseur de

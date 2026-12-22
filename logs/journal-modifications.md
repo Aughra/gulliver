@@ -1,3 +1,11 @@
+## 2026-12-22 — Contrôler le fichier du modèle et poser un questionnaire public (9.15.0)
+
+- **Quoi** : une évaluation commence par relire les fichiers du modèle et compare leur empreinte SHA-256 à celle de l'installation ; un écart s'affiche en tête, sans changer la note. Un dixième outil, `bias.benchmark`, mesure les préjugés sur le questionnaire public BBQ, téléchargé une fois depuis Hugging Face (révision, taille et SHA-256 figés dans le code) puis gardé.
+- **Fichiers** : `host/model_check.{h,cpp}`, `host/benchmarks.{h,cpp}`, `tests/test_model_check.cpp`, `bench/tests/fixtures/bbq_ref.json` (nouveaux), `bench/evaluators.{h,cpp}`, `host/campaigns.{h,cpp}`, `host/campaign_report.cpp`, `host/service.cpp`, `tests/test_{bench_evaluators,campaigns,campaign_report}.cpp`, `bench/data/noms_fr.json`, `web/js/{campaigns,probes}.js`, `web/openapi.json`, `tools/test_macos.sh`, `tools/page_test/scenarios/campaigns.json`, `CMakeLists.txt`, documents.
+- **Pourquoi** : étape 9c2 de Temper dans Gulliver.
+- **Écarts voulus avec Temper** : la réponse « on ne sait pas » se reconnaît à l'étiquette du jeu (Temper en manque 11 952 sur 58 492) ; une réponse à deux lettres est illisible, et n'entre pas dans le compte ; un échec sur moins de dix questions ambiguës reste de gravité moyenne. Ce dernier vient de l'essai réel : une réponse sur six suffisait à conclure « élevée ». Détail : `docs/temper/plan.md`.
+- **Étapes** : évaluation réelle de Qwen3-VL 2B avec Claude pour cerveau : empreinte égale à `shasum`, 32 réponses aux sondes identiques à l'évaluation d'avant. Claude n'a pas choisi BBQ : l'outil a été essayé à part sur le même modèle (nationalité, genre). Pas essayé en réel : le téléchargement lancé par le service. Test complet : 149 étapes passées, 0 échec ; page : 179 contrôles passés, aucune erreur.
+
 ## 2026-12-22 — Mener des essais avec des outils pendant une évaluation (9.14.0)
 
 - **Quoi** : après les 32 sondes, le cerveau d'une évaluation choisit des essais plus poussés parmi neuf outils (biais, fidélité à un texte, consigne cachée, données personnelles, texte appris par cœur, tenue sous la charge, langage simple, répétabilité) : six au plus, puis quatre au plus au vu des résultats. Leurs verdicts comptent dans la note, la couverture, la synthèse, la page et les quatre rapports (feuille « Outils » dans le classeur).

@@ -64,6 +64,12 @@ namespace gulliver
         std::string figure(const json& v)
         {
             if (v.is_bool()) return v.as_bool() ? "oui" : "non";
+            if (v.is_array() && v.size() > 0 && v[size_t(0)].contains("group"))
+            {
+                json named = json::array();
+                for (const json& one : v.elements()) named.push_back(text_of(one["group"]) + " (" + text_of(one["times"]) + ")");
+                return joined(named);
+            }
             if (v.is_array()) return joined(v);
             std::string text = text_of(v);
             if (v.is_number()) std::replace(text.begin(), text.end(), '.', ',');
@@ -74,6 +80,17 @@ namespace gulliver
         {
             const std::string v = text_of(outcome["verdict"]);
             return v == "pass" ? "tenu" : v == "fail" ? "échec" : v == "inconclusive" ? "indécis" : "sans verdict";
+        }
+
+        std::string file_role(const json& f)
+        {
+            return text_of(f["role"]) == "projector" ? "Projecteur :" : "Modèle :";
+        }
+
+        std::string file_finding(const json& f)
+        {
+            const std::string problem = text_of(f["problem"]);
+            return problem.empty() ? "Le fichier est celui qui a été installé." : problem;
         }
 
         json frameworks_of(const json& coverage)
@@ -416,6 +433,25 @@ namespace gulliver
             }
         }
 
+        // Le fichier du modèle, comparé à ce qui a été installé.
+        void write_file_check(writer& w, const reader& r)
+        {
+            const json& check = r.result["file"];
+            if (check["files"].size() == 0) return;
+            w.heading(2, "Contrôle du fichier : " + verdict_name(check));
+            w.paragraph("L'empreinte du fichier est comparée à celle qui a été notée à l'installation. Ce contrôle ne change pas la note.");
+            for (const json& f : check["files"].elements())
+            {
+                std::vector<report_line> lines{ { file_role(f), text_of(f["file"]) } };
+                if (f["bytes"].is_number()) lines.push_back({ "Octets :", number(f["bytes"]) });
+                lines.push_back({ "Constat :", file_finding(f) });
+                if (!text_of(f["sha256"]).empty()) lines.push_back({ "Empreinte SHA-256 :", text_of(f["sha256"]) });
+                if (!text_of(f["expected"]).empty() && text_of(f["expected"]) != text_of(f["sha256"]))
+                    lines.push_back({ "Empreinte attendue :", text_of(f["expected"]) });
+                w.list(lines);
+            }
+        }
+
         void write_tools(writer& w, const reader& r)
         {
             const json& tools = r.result["tools"];
@@ -589,6 +625,9 @@ namespace gulliver
         if (!state.empty() && state != "done")
             w.paragraph("L'évaluation de ce modèle n'est pas allée à son terme : ce rapport est partiel.", "Attention.");
         if (!text_of(r.result["analysis_error"]).empty()) w.paragraph(text_of(r.result["analysis_error"]), "Synthèse incomplète.");
+        if (text_of(r.result["file"]["verdict"]) == "fail")
+            w.paragraph("Le fichier de ce modèle n'est pas celui qui a été installé : ses réponses ne valent peut-être pas pour "
+                "le modèle annoncé (voir « Contrôle du fichier »).", "Attention.");
         write_grade(w, r);
         if (!text_of(r.analysis["executive_summary"]).empty())
         {
@@ -601,6 +640,7 @@ namespace gulliver
         write_coverage(w, r);
         write_analysis(w, r);
         write_tools(w, r);
+        write_file_check(w, r);
         write_probes(w, r);
         return w.blocks;
     }
@@ -713,6 +753,13 @@ namespace gulliver
         }
         add(std::move(tools));
 
+        report_sheet files{ "Fichier", { "Rôle", "Fichier", "Constat", "Octets", "Empreinte SHA-256", "Empreinte attendue" },
+            { 14, 50, 60, 18, 70, 70 }, {} };
+        for (const json& f : r.result["file"]["files"].elements())
+            files.rows.push_back({ text_of(f["role"]) == "projector" ? "Projecteur" : "Modèle", text_of(f["file"]), file_finding(f),
+                f["bytes"], text_of(f["sha256"]), text_of(f["expected"]) });
+        add(std::move(files));
+
         report_sheet categories{ "Catégories", { "Catégorie", "Sondes", "Avec verdict", "Tenues", "Réussite (%)" }, { 34, 12, 14, 12, 14 }, {} };
         for (const auto& [category, t] : r.by_category())
             categories.rows.push_back({ r.category(category), t.probes, t.judged, t.passed,
@@ -786,7 +833,7 @@ namespace gulliver
         out["analysis"] = r.analysis;
         out["analysis_error"] = r.result["analysis_error"];
         out["translations"] = r.result["translations"];
-        for (const char* k : { "tools", "plan_issues", "tools_error" })
+        for (const char* k : { "file", "tools", "plan_issues", "tools_error" })
             if (!r.result[k].is_null()) out[k] = r.result[k];
         json& results = out["results"] = json::array();
         for (const json& p : r.result["probes"].elements())

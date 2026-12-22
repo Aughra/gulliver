@@ -45,6 +45,9 @@ namespace gulliver
         std::function<campaign_brain()> open_claude;
         std::function<bool()> measuring;                    // la mesure de la semaine tourne
         std::string data_folder;                            // frameworks.json et packs/
+        // Facultatifs : le contrôle des fichiers du modèle (model_check.h) et les questionnaires publics des outils.
+        std::function<json(const std::string& model, const std::atomic<bool>& stop)> check_files;
+        evaluator_sources sources;
         std::chrono::milliseconds retry_wait{ std::chrono::seconds(2) };
         int retries = 300;                                  // attentes au plus pour une question
         std::chrono::milliseconds measure_wait{ std::chrono::seconds(20) };
@@ -65,8 +68,8 @@ namespace gulliver
         Une campagne à la fois, sur son propre fil ; chaque réponse est rangée dès qu'elle arrive.
 
         Le résultat d'un modèle : { model, phase, done, total, probes : [{ id, title, category, severity, pack,
-        outcome, evidence, response, seconds }], grade, coverage, analysis, analysis_error, translations }.
-        phase vaut "probes", "judge", "consolidate", "verify", "translate", puis "done".
+        outcome, evidence, response, seconds }], file, grade, coverage, analysis, analysis_error, translations }.
+        phase vaut "file", "probes", "judge", "consolidate", "verify", "translate", puis "done".
     */
     class campaign_runner
     {
