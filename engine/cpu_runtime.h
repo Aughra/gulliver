@@ -195,6 +195,17 @@ namespace gulliver
             */
             std::vector<float> post_dense_norm, pre_experts_norm, post_experts_norm, router_scale, expert_scale;
             weight_matrix ple_gate, ple_proj;
+            /*
+                Qwen4 (cpu_qwen4.cpp) : la lecture et l'écriture des hyper-connexions autour du mélange des tokens
+                (0) et des experts (1) ; l'index d'une couche d'attention ; et, sur la couche ple_layer, les
+                projections, les normes et la convolution des plongements de n-grammes.
+            */
+            std::vector<float> hc_norm[2];
+            weight_matrix hc_down[2], hc_up[2];
+            weight_matrix index_q, index_k;
+            std::vector<float> index_q_norm, index_k_norm;
+            weight_matrix ngram_key, ngram_value;
+            std::vector<float> ngram_norm_key, ngram_norm_query, ngram_norm_conv, ngram_conv;
             float out_scale = 1.0f;
             bool v_from_k = false;
         };
@@ -268,6 +279,29 @@ namespace gulliver
         // Une convolution courte de LFM2 sur les lignes normalisées xn_, dans tmp_, avec le même rang linear.
         void short_convolution(const layer& L, long linear, const forward_batch& batch);
         void embed(const std::vector<int>& tokens);
+        // Qwen4 (cpu_qwen4.cpp).
+        void load_qwen4_layer(const model_file& f, long li);
+        void load_qwen4_output(const model_file& f);
+        // Les couches de Qwen4 sur les embeddings x_ ; leurs lignes demandées, lues par la dernière
+        // hyper-connexion, vont dans hidden_out_.
+        void run_qwen4_layers(const forward_batch& batch);
+        // La rotation de têtes de n'importe quelle largeur, celles de l'index compris.
+        void rotate_heads(float* rows, long n_rows, long n_heads, long head_dim);
+        // Mélange les copies du flux en une entrée de d_model valeurs ; inject remplit aussi inject_.
+        void hyper_read(const float* rows, long n, const std::vector<float>& norm, const weight_matrix& down,
+            const weight_matrix& up, bool inject, float* mixed);
+        // Ajoute la sortie y d'un bloc à chaque copie du flux, avec les poids de inject_.
+        void hyper_write(const float* y, long T);
+        void ngram_embedding(const forward_batch& batch);
+        void indexed_attention(long li, const forward_batch& batch);
+        void sparse_attention(long li, const forward_batch& batch);
+        // Où commencent, dans l'état d'une séquence, les clés du groupe inachevé d'une couche d'attention, puis
+        // l'état des n-grammes.
+        size_t index_tail_offset(long slot) const;
+        size_t ngram_state_offset() const;
+        // Coupe les groupes de l'index d'une séquence à length positions, ou les copie d'une autre.
+        void cut_index_groups(int seq, long length);
+        void copy_index_groups(int from, int to, long length);
         /*
             La passe avant, avec les couches sur le périphérique via layer_pass_ quand on_device vaut
             true ; false quand le périphérique n'a pas pris la passe, qui n'a alors rien fait.
@@ -412,6 +446,11 @@ namespace gulliver
         weight_matrix ple_embd_, ple_model_proj_;
         std::vector<float> ple_proj_norm_, ones_;
         aligned_floats ple_, ple_g_;
+        // Qwen4 : la table des n-grammes, la dernière lecture des hyper-connexions, et, par séquence puis par
+        // couche d'attention, la clé d'index de chaque groupe complet de index_group positions.
+        weight_matrix ngram_table_, out_hc_down_, out_hc_up_;
+        std::vector<float> out_hc_norm_;
+        std::vector<std::vector<std::vector<float>>> index_groups_;
 
         // Tables rotatives : cos et sin pour chaque position calculée jusqu'ici.
         std::vector<float> rope_cos_, rope_sin_;
@@ -430,6 +469,11 @@ namespace gulliver
         aligned_floats dense_out_, router_in_;
         // Les tampons des couches linéaires et de la porte de l'attention de qwen35.
         aligned_floats mix_, z_, alpha_, beta_, lin_out_, qg_, attn_gate_;
+        // Ceux de Qwen4.
+        aligned_floats hx_, hn_, hlo_, hmix_, inject_, window_, gated_, shared_y_, index_q_, index_k_;
+        forward_batch dense_batch_;
+        std::vector<long> sparse_tokens_;
+        std::vector<std::vector<long>> selected_groups_;
         std::vector<float> hidden_out_, router_probs_, router_choice_;
         std::vector<long> router_order_;
         std::vector<std::vector<std::pair<long, float>>> routed_;

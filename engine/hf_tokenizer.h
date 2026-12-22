@@ -107,7 +107,7 @@ namespace gulliver
             if (pre == "qwen2" || pre == "stablelm2" || pre == "hunyuan" || pre == "solar-open" ||
                 pre == "grok-2" || pre == "laguna")
                 return pre_family::qwen2;
-            if (pre == "qwen35")
+            if (pre == "qwen35" || pre == "qwen4")
                 return pre_family::qwen35;
             if (pre == "llama3" || pre == "llama-v3" || pre == "llama-bpe" || pre == "falcon3" ||
                 pre == "falcon-h1" || pre == "midm-2.0" || pre == "lfm2" || pre == "dbrx" ||
@@ -136,7 +136,7 @@ namespace gulliver
             input to the canonical composition (NFC): the Qwen family.  */
         inline bool pre_normalizes_nfc(const std::string& pre)
         {
-            return pre == "qwen2" || pre == "qwen35";
+            return pre == "qwen2" || pre == "qwen35" || pre == "qwen4";
         }
 
         /*  The canonical composition of text: a decomposed character, such as a letter

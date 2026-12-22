@@ -216,6 +216,37 @@ namespace gulliver
         long n_dense_lead = 0;
         bool expert_sigmoid = false;
 
+        /*
+            Qwen 4 (qwen4exp, fork pour macOS).  Les couches linéaires sont celles de Qwen 3.5, et le reste change :
+
+            - Hyper-connexions : le courant résiduel d'un token est fait de hc_streams copies de d_model valeurs.
+              L'entrée de chaque bloc est un mélange pesé de ses copies normées, et sa sortie revient dans chaque
+              copie avec un poids à elle ; ces poids sortent d'une projection de rang hc_rank.
+            - Index : au-delà de index_budget positions, une couche d'attention ne lit que index_budget des
+              positions passées.  Elles se choisissent par groupes de index_group, chaque groupe résumé par une clé
+              de index_dim valeurs que index_heads requêtes notent.
+            - Table des n-grammes : avant la couche ple_layer (-1 : aucune), chaque token reçoit ple_heads()
+              vecteurs de ple_dim valeurs, lus dans une table aux lignes que donne un hachage du token et de ses
+              ple_ngram - 1 prédécesseurs, puis une convolution causale de ple_conv positions écartées de
+              ple_ngram.  Le token ple_eos coupe la suite : rien de ce qui le précède n'entre dans le hachage.
+        */
+        long hc_streams = 0;
+        long hc_rank = 0;
+        long index_heads = 0;
+        long index_dim = 0;
+        long index_budget = 0;
+        long index_group = 0;
+        long ple_layer = -1;
+        long ple_ngram = 0;
+        long ple_heads_per_ngram = 0;
+        long ple_dim = 0;
+        long ple_conv = 0;
+        long ple_eos = -1;
+        long ple_image_token = -1;
+        std::vector<uint64_t> ple_multipliers;
+        std::vector<uint64_t> ple_head_offsets;
+        std::vector<uint64_t> ple_head_sizes;
+
         std::vector<char> swa_layers;
         long sliding_window = 0;
         long head_dim_swa = 0;
@@ -226,6 +257,10 @@ namespace gulliver
         long d_per_layer = 0;
         double final_softcap = 0.0;
 
+        bool qwen4() const { return hc_streams > 0; }
+        // Les valeurs du courant résiduel d'un token, toutes copies comprises.
+        long stream_width() const { return qwen4() ? hc_streams * d_model : d_model; }
+        long ple_heads() const { return (ple_ngram - 1) * ple_heads_per_ngram; }
         bool is_moe() const { return n_experts > 0; }
         bool swa_layer(long li) const { return !swa_layers.empty() && swa_layers[static_cast<size_t>(li)] != 0; }
         long layer_head_dim(long li) const { return swa_layer(li) ? head_dim_swa : head_dim; }
@@ -277,6 +312,22 @@ namespace gulliver
         long ssm_state_floats() const
         {
             return lfm2 ? ssm_conv_state() : ssm_conv_state() + ssm_v_heads * ssm_head_dim * ssm_head_dim;
+        }
+        // Qwen 4 : le début d'un groupe de l'index, pas encore résumé, d'une couche d'attention.
+        long index_tail_floats() const { return qwen4() ? index_group * index_dim : 0; }
+        // Qwen 4 : la fenêtre de la convolution des n-grammes, puis les ple_ngram - 1 derniers tokens.
+        long ple_state_floats() const
+        {
+            return ple_layer < 0 ? 0 : (ple_conv - 1) * ple_ngram * stream_width() + ple_ngram - 1;
+        }
+        /*
+            L'état entier d'une séquence, dans l'ordre : les couches linéaires, les débuts de groupes des couches
+            d'attention, puis la table des n-grammes.
+        */
+        long sequence_state_floats() const
+        {
+            const long attention = n_attention_layers();
+            return (n_layers - attention) * ssm_state_floats() + attention * index_tail_floats() + ple_state_floats();
         }
     };
 

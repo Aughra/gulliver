@@ -4,9 +4,13 @@
 
 ## État actuel
 
-- **2026-12-22 : partie C, étape 10, Qwen4 35B A3B, en cours, en autonomie.** Plan et avancement :
-  `logs/plan-qwen4.md`. 10a (fichiers coupés) et 10b (IQ4_XS sur le processeur) faites (9.17.0). Prochain :
-  10c, la configuration, puis 10d, le calcul sur le processeur. Modèle : `build/essais-qwen4/`.
+- **2026-12-22 : PAUSE demandée par l'humain, à la 9.18.0.** Le service est arrêté à sa demande (il reviendra à la prochaine ouverture de session, en 9.18.0) ; pour le relancer : `launchctl kickstart gui/$(id -u)/fr.fork.gulliver.service`.
+  **Pour reprendre : `logs/plan-qwen4.md`, rubrique « Mémo de reprise ».**
+- **Partie C, étape 10, Qwen4 35B A3B, en pause.** Faites : 10a, 10b (9.17.0), 10c, 10d (9.18.0). Le modèle répond
+  sur le processeur, avec la même justesse que llama.cpp ; ni GPU, ni images, ni essai par le service. Restent la fin de 10e
+  et 10f, puis 10g (GPU) et 10h (service, blog).
+  Ensuite : Olala ; 11, l'atelier (garder le meilleur élève) ; 12, LoRA puis QLoRA ; 13, amincissement ;
+  partie D, morceaux 14 à 16 du JavaScript.
 - **2026-12-22 : partie B, Temper, commencée.** Étape 7 faite : `docs/temper/plan.md` (tri fichier par fichier,
   ordre 8a à 9d, garde-fous). Cerveau de la première campagne : `claude -p`, « pour cette fois » (humain) ; le
   défaut reste un modèle de Gulliver. Décidé seul : `claude -p` et les cibles distantes ne partent que du Mac

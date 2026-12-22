@@ -72,7 +72,7 @@ namespace gulliver
 
     bool model_on_gpu(const std::string& arch, const std::string& quantization, bool moe)
     {
-        if (moe && arch == "gemma4") return false;
+        if ((moe && arch == "gemma4") || arch == "qwen4exp") return false;
         const bool wide = moe || starts_with(arch, "qwen35") || starts_with(arch, "lfm2");
         const std::string q = lower(quantization);
         if (wide)

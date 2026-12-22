@@ -1,3 +1,11 @@
+## 2026-12-22 — Calculer Qwen 4 sur le processeur (9.18.0)
+
+- **Quoi** : le moteur charge et calcule l'architecture `qwen4exp` : quatre copies du flux, table des suites de mots, attention à index au-delà de 2 048 positions. Texte seulement, sur le processeur ; le GPU refuse avec sa raison.
+- **Fichiers** : `engine/cpu_qwen4.cpp` (nouveau), `engine/cpu_runtime.{h,cpp}`, `engine/cpu_runtime_metal.cpp`, `engine/model_config.{h,cpp}`, `engine/hf_tokenizer.h`, `common/architectures.h`, `host/hub.cpp`, `host/model_assess.cpp`, `tools/modeles_semaine.cpp`, `CMakeLists.txt`, documents.
+- **Pourquoi** : étapes 10c, 10d et l'essentiel de 10e de Qwen4 35B A3B. Le calcul est adapté du `cpu_qwen4.cpp` de l'original (Albireo 1.1.9, commit `0e8edc1d`).
+- **Étapes** : perplexité de `texte.txt`, 4 morceaux de 512 tokens : 7,9223, contre 7,8450 (llama.cpp, processeur) et 7,8832 (llama.cpp, GPU) ; un morceau de 4 096 tokens : 5,3164 contre 5,3061. L'écart de la première couche vient de l'arrondi des activations sur 8 bits chez llama.cpp : en le forçant dans Gulliver, on retrouve ses valeurs. Découpage du texte : 30 textes sur 31 identiques à llama.cpp ; le dernier est écrit avec des accents décomposés, que Gulliver recompose. Test complet : toutes les étapes réussies, 0 échec.
+- **Pas fait** : justesse avec la mémoire sur 8 bits, réponse gloutonne comparée, copie et points de reprise d'une conversation, GPU, service. Pause demandée par l'humain ; suite dans `logs/plan-qwen4.md`.
+
 ## 2026-12-22 — Lire les modèles en plusieurs fichiers et le format IQ4_XS (9.17.0)
 
 - **Quoi** : `model_file` ouvre toutes les parties d'un GGUF coupé, posées à la suite dans une seule plage d'adresses. Un tenseur peut rester sur le disque (`leave_on_disk`) : ni lu d'avance, ni compté en mémoire. Le format IQ4_XS (blocs de 256 valeurs, 136 octets) se lit sur le processeur, avec un noyau NEON identique au bit près au code de référence.

@@ -74,6 +74,38 @@ Gulliver charge `Qwen4-35B-A3B-UD-Q4_K_M` (deux fichiers, 35,2 Go), répond just
   à garder en mémoire).
 - 10b faite (9.17.0) : IQ4_XS sur le processeur, référence et NEON identiques au bit près. À juger contre
   llama.cpp en 10e.
+- 10c et 10d faites (9.18.0) : `read_qwen4_config` et `engine/cpu_qwen4.cpp`. Le modèle se charge par le moteur et
+  répond de façon cohérente ; le GPU refuse avec sa raison.
+- 10e presque finie : perplexité 7,9223 contre 7,8450 (llama.cpp, 4 × 512), 5,3164 contre 5,3061 (1 × 4 096).
+- 10f commencée : découpage du texte, 30 textes sur 31 identiques à llama.cpp (le dernier : accents décomposés, que
+  Gulliver recompose, llama.cpp non).
+
+## Mémo de reprise (pause demandée par l'humain, 2026-12-22)
+
+À faire dans cet ordre :
+
+1. **Finir 10e.** Perplexité avec la mémoire sur 8 bits (mesure interrompue, à relancer) :
+   `build/macos-gulliver/tests/perplexity_runtime build/essais-qwen4/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf build/bench-moteurs/texte.txt 512 4 q8`,
+   à comparer à 7,9223. Puis une réponse gloutonne face à `llama-completion`.
+2. **Finir 10f.**
+   - Réglages d'écriture conseillés : `advised_sampling` (`engine/engine.cpp`) n'a pas de cas `qwen4exp` ; le fichier
+     demande température 1.0, top_p 0.95, top_k 20.
+   - Affichage : `quantization` dit « IQ4_NL » et `parameters` 56,4 milliards, à cause de la grande table ; ne pas la
+     compter.
+   - Gabarit de discussion : comparer au gabarit du fichier.
+   - Tests : `test_runtime` sur le vrai modèle (étapes, coupure, lots) ; copie et points de reprise d'un état
+     récurrent, qu'aucun test ne couvre ; un petit `qwen4exp` fabriqué serait le mieux (`tests/tiny_gguf.h` n'écrit que
+     `qwen3`) ; un cas `qwen4exp` dans `tests/test_model_assess.cpp`.
+3. **10g, le GPU.** `gpu_format` et `step_format` (`engine/cpu_runtime_metal.cpp`) ne lisent ni IQ4_XS, ni IQ4_NL, ni
+   BF16. Ne donner au GPU que la première partie du fichier, sans la table de 11,5 Go.
+4. **10h, le service**, puis l'épisode de blog (première réponse de Qwen 4 dans Gulliver) ; images ensuite.
+
+À savoir :
+
+- llama.cpp de Homebrew ne connaît pas le découpage `qwen4` : ajouter
+  `--override-kv tokenizer.ggml.pre=str:qwen35 -fit off`. `llama-tokenize` n'a pas cette option : lui donner un GGUF du
+  vocabulaire seul, au nom corrigé.
+- Les deux parties du modèle (35 Go) sont dans `build/essais-qwen4/` : ne pas les effacer, ne pas les retélécharger.
 
 ## Décidé seul
 

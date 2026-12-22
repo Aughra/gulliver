@@ -49,6 +49,106 @@ namespace gulliver
         const int64_t max_context = int64_t(1) << 26;
         const int64_t max_vocab = int64_t(1) << 24;
         const int64_t max_experts = 4096;
+
+        /*
+            Les réglages de Qwen 4 (qwen4exp), d'après ceux que lit l'original (Albireo 1.1.9) et llama.cpp.  Ce que
+            le moteur ne calcule pas est refusé ici, avec sa raison.
+        */
+        void read_qwen4_config(const model_file& f, model_config& c)
+        {
+            const gulliver::gguf_reader& g = f.reader();
+            const std::string a = c.arch;
+            auto refuse = [&](const std::string& what) {
+                throw std::runtime_error("this " + a + " model " + what + ", which this engine does not compute");
+            };
+            // Une liste d'entiers d'au moins count valeurs (les couches MTP, non exécutées, y ont aussi la leur).
+            auto integers = [&](const std::string& key, size_t count) -> const std::vector<int64_t>& {
+                const std::string k = a + "." + key;
+                if (!g.has(k) || !g.at(k).is_array() || g.at(k).arr_int.size() < count)
+                    throw std::runtime_error("the model metadata lacks or holds an invalid " + k);
+                return g.at(k).arr_int;
+            };
+
+            c.hc_streams = bounded_int(g, a + ".hyper_connection.count", 0, 1, 64);
+            c.hc_rank = bounded_int(g, a + ".hyper_connection.low_rank", 0, 1, max_width);
+            if (static_cast<int64_t>(c.hc_streams) * c.d_model > max_width)
+                throw std::runtime_error("the residual stream of this model is too wide");
+
+            // La suite des couches, qui doit être celle de full_attention_interval.
+            const size_t layers = static_cast<size_t>(c.n_layers);
+            const std::vector<int64_t>& recurrent = integers("attention.recurrent_layers", layers);
+            const std::vector<int64_t>& ratios = integers("attention.compress_ratios", layers);
+            for (long li = 0; li < c.n_layers; ++li)
+            {
+                const bool linear = recurrent[static_cast<size_t>(li)] != 0;
+                const int64_t ratio = ratios[static_cast<size_t>(li)];
+                if (linear != c.linear_layer(li)) refuse("orders its layers irregularly");
+                if (linear ? ratio != 0 : ratio < 1 || ratio > 1024 || (c.index_group != 0 && ratio != c.index_group))
+                    refuse("compresses the keys of its indexers in groups of several sizes");
+                if (!linear) c.index_group = static_cast<long>(ratio);
+            }
+            if (c.index_group == 0) refuse("holds no attention layer");
+
+            c.index_heads = bounded_int(g, a + ".attention.indexer.head_count", 0, 1, max_heads);
+            c.index_dim = bounded_int(g, a + ".attention.indexer.key_length", 0, 2, max_head_dim);
+            c.index_budget = bounded_int(g, a + ".attention.indexer.top_k", 0, 1, max_context);
+            if (c.index_budget % c.index_group != 0)
+                throw std::runtime_error("the budget of the indexers is not a multiple of their groups");
+            if (!c.qk_norm) refuse("does not normalize its queries and keys");
+            if (c.rope_dims > c.index_dim) throw std::runtime_error("unsupported rotary dimension count");
+            if (g.has(a + ".rope.scaling.type") || g.has(a + ".rope.scaling.factor") || !c.rope_freq_factors.empty()
+                || !c.rope_factors_long.empty())
+                refuse("scales its rotary positions");
+
+            // La table des n-grammes.
+            const std::string ple = a + ".ple.layers";
+            if (g.has(ple) && g.at(ple).is_array() && !g.at(ple).arr_int.empty())
+            {
+                const std::vector<int64_t>& l = g.at(ple).arr_int;
+                if (l.size() != 1) refuse("adds per-layer embeddings to several layers");
+                if (l[0] < 0 || l[0] >= c.n_layers)
+                    throw std::runtime_error("the model metadata holds an invalid " + ple);
+                c.ple_ngram = bounded_int(g, a + ".ple.ngram_size", 0, 2, 8);
+                c.ple_heads_per_ngram = bounded_int(g, a + ".ple.heads_per_ngram", 0, 1, max_heads);
+                c.ple_conv = bounded_int(g, a + ".ple.conv_kernel", 0, 1, 64);
+                c.ple_dim = bounded_int(g, a + ".embedding_length_per_layer_input", 0, 1, max_head_dim);
+                c.ple_eos = bounded_int(g, a + ".ple.eos_token_id", 0, 0, c.vocab - 1);
+                c.ple_image_token = bounded_int(g, a + ".ple.image_token_id", -1, -1, c.vocab - 1);
+                c.ple_layer = static_cast<long>(l[0]);
+                const size_t heads = static_cast<size_t>(c.ple_heads());
+                const std::vector<int64_t>& multipliers = integers("ple.layer_multipliers",
+                    static_cast<size_t>(c.ple_ngram));
+                const std::vector<int64_t>& offsets = integers("ple.head_offsets", heads);
+                const std::vector<int64_t>& sizes = integers("ple.head_vocab_sizes", heads);
+                // Un multiplicateur fois un token reste sous 2^63 : le hachage ne déborde jamais.
+                for (long k = 0; k < c.ple_ngram; ++k)
+                {
+                    const int64_t m = multipliers[static_cast<size_t>(k)];
+                    if (m <= 0 || static_cast<uint64_t>(m) > (uint64_t(1) << 63) / static_cast<uint64_t>(c.vocab))
+                        throw std::runtime_error("the model metadata holds an invalid ple.layer_multipliers");
+                    c.ple_multipliers.push_back(static_cast<uint64_t>(m));
+                }
+                for (size_t h = 0; h < heads; ++h)
+                {
+                    if (sizes[h] <= 0 || sizes[h] > (int64_t(1) << 40) || offsets[h] < 0
+                        || offsets[h] > (int64_t(1) << 40))
+                        throw std::runtime_error("the model metadata holds invalid sizes of its n-gram heads");
+                    c.ple_head_offsets.push_back(static_cast<uint64_t>(offsets[h]));
+                    c.ple_head_sizes.push_back(static_cast<uint64_t>(sizes[h]));
+                }
+            }
+
+            // Ce qu'une séquence garde, compté sur 64 bits : au plus 256 Mo par couche et 2 Go en tout.
+            const int64_t layer_state = static_cast<int64_t>(c.ssm_conv_kernel - 1) * (2 * static_cast<int64_t>(
+                c.ssm_k_heads) + c.ssm_v_heads) * c.ssm_head_dim
+                + static_cast<int64_t>(c.ssm_v_heads) * c.ssm_head_dim * c.ssm_head_dim;
+            const int64_t ple_state = c.ple_layer < 0 ? 0
+                : static_cast<int64_t>(c.ple_conv) * c.ple_ngram * c.hc_streams * c.d_model;
+            const int64_t tail = static_cast<int64_t>(c.index_group) * c.index_dim;
+            if (layer_state > (int64_t(1) << 26) || ple_state > (int64_t(1) << 26)
+                || (layer_state + tail) * c.n_layers + ple_state > (int64_t(1) << 29))
+                throw std::runtime_error("the states of the layers of this model are too large");
+        }
     }
 
     model_config read_model_config(const model_file& f)
@@ -65,7 +165,8 @@ namespace gulliver
             || a == "qwen35moe";
         const bool phi = a == "phi3";
         // Qwen 3.5 (fork pour macOS) : couches linéaires Gated DeltaNet et attention à porte de sortie.
-        const bool qwen35 = a == "qwen35" || a == "qwen35moe";
+        const bool qwen4 = a == "qwen4exp";
+        const bool qwen35 = a == "qwen35" || a == "qwen35moe" || qwen4;
         // Gemma 4 (fork pour macOS) : fenêtre glissante, clés et valeurs partagées, plongements par couche.
         const bool gemma4 = a == "gemma4";
         // Gemma 3 (fork pour macOS) : le chemin de Gemma 4, avec ses propres réglages.
@@ -254,7 +355,7 @@ namespace gulliver
             entrelacées que Qwen3-VL (LLAMA_ROPE_TYPE_IMROPE dans llama.cpp) et sans entrées DeepStack ; un
             fichier qui ne déclare pas de sections reste un modèle de texte.
         */
-        const bool qwen35_sections = (a == "qwen35" || a == "qwen35moe") && g.has(a + ".rope.dimension_sections");
+        const bool qwen35_sections = qwen35 && g.has(a + ".rope.dimension_sections");
         if (a == "qwen3vl" || a == "qwen3vlmoe" || qwen35_sections)
         {
             // Sections temps, ligne et colonne des paires rotatives, plus une quatrième inutilisée,
@@ -308,6 +409,13 @@ namespace gulliver
             c.fused_qkv = false;
             c.qk_norm = f.has(first + "attn_q_norm.weight");
             c.attn_output_gate = true;
+        }
+        if (qwen4)
+        {
+            read_qwen4_config(f, c);
+            // Pour du texte, les trois composantes d'une position sont égales ; les images viendront ensuite.
+            c.rope_sections.clear();
+            c.n_deepstack = 0;
         }
 
         if (gemma3)
@@ -428,9 +536,11 @@ namespace gulliver
         {
             if (c.n_experts_used <= 0 || c.n_experts_used > c.n_experts)
                 throw std::runtime_error("invalid number of experts used per token");
-            if (a == "qwen35moe")
+            if (qwen4 && g.get_int(a + ".expert_gating_func", 1) != 1)
+                throw std::runtime_error("this Qwen 4 model routes its experts otherwise than by a softmax");
+            if (a == "qwen35moe" || qwen4)
             {
-                // L'expert partagé de Qwen 3.5 / 3.6 MoE, avec sa porte sigmoïde.
+                // L'expert partagé de Qwen 3.5 / 3.6 MoE et de Qwen 4, avec sa porte sigmoïde.
                 c.d_ffn_shared = bounded_int(g, a + ".expert_shared_feed_forward_length", 0, 0, max_ffn);
                 if (c.d_ffn_shared > 0 && !f.has("blk.0.ffn_gate_inp_shexp.weight"))
                     throw std::runtime_error("the shared expert of this model has no gate");
@@ -462,7 +572,7 @@ namespace gulliver
                 throw std::runtime_error("this mixture of experts stores its experts in a legacy layout; "
                     "convert it again with a recent tool");
         }
-        else if ((moe_arch && a != "granitemoe") || a == "lfm2moe")
+        else if ((moe_arch && a != "granitemoe") || a == "lfm2moe" || qwen4)
         {
             throw std::runtime_error("the model declares a mixture of experts without experts");
         }
@@ -501,6 +611,12 @@ namespace gulliver
             o << ", " << c.n_layers - c.n_attention_layers() << " gated deltanet layers (heads " << c.ssm_k_heads
               << "/" << c.ssm_v_heads << " of " << c.ssm_head_dim << ", conv " << c.ssm_conv_kernel
               << ") and " << c.n_attention_layers() << " gated attention layers";
+        if (c.qwen4())
+        {
+            o << ", " << c.hc_streams << " residual streams of rank " << c.hc_rank << ", indexed attention beyond "
+              << c.index_budget << " positions";
+            if (c.ple_layer >= 0) o << ", n-gram table before layer " << c.ple_layer;
+        }
         o << ", vocabulary " << c.vocab << ", trained context " << c.ctx_train
           << ", rope " << (c.rope == rope_style::neox ? "neox" : "norm") << " base " << c.rope_base;
         if (c.yarn) o << " yarn x" << 1.0 / c.rope_freq_scale;

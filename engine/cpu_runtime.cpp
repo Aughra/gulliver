@@ -128,7 +128,9 @@ namespace gulliver
         {
             const std::string p = "blk." + std::to_string(i) + ".";
             layer& L = layers_[static_cast<size_t>(i)];
-            L.attn_norm = f.floats(p + "attn_norm.weight", static_cast<size_t>(d));
+            // Qwen4 n'a ni norme d'avant l'attention ni norme d'avant les experts : ses hyper-connexions en tiennent lieu.
+            if (cfg_.qwen4()) load_qwen4_layer(f, i);
+            else L.attn_norm = f.floats(p + "attn_norm.weight", static_cast<size_t>(d));
             // qwen35 nomme post_attention_norm la norme d'avant le bloc feed-forward.
             const std::string ffn_norm = cfg_.full_attention_interval > 0 ? "post_attention_norm.weight"
                 : "ffn_norm.weight";
@@ -179,7 +181,7 @@ namespace gulliver
                 L.dt_bias = f.floats(p + "ssm_dt.bias", static_cast<size_t>(Hv));
                 L.ssm_a = f.floats(p + "ssm_a", static_cast<size_t>(Hv));
                 L.ssm_norm = f.floats(p + "ssm_norm.weight", static_cast<size_t>(cfg_.ssm_head_dim));
-                L.ffn_norm = f.floats(p + ffn_norm, static_cast<size_t>(d));
+                if (!cfg_.qwen4()) L.ffn_norm = f.floats(p + ffn_norm, static_cast<size_t>(d));
                 load_ffn(L, p, i);
                 continue;
             }
@@ -233,7 +235,7 @@ namespace gulliver
             if (owns && L.q_norm.empty() != L.k_norm.empty())
                 throw std::runtime_error("layer " + std::to_string(i) + " holds one of attn_q_norm and attn_k_norm "
                     "without the other");
-            L.ffn_norm = f.floats(p + ffn_norm, static_cast<size_t>(d));
+            if (!cfg_.qwen4()) L.ffn_norm = f.floats(p + ffn_norm, static_cast<size_t>(d));
             load_ffn(L, p, i);
             if (cfg_.gemma4)
             {
@@ -263,7 +265,7 @@ namespace gulliver
         if (cfg_.recurrent())
         {
             const size_t page = 16384;
-            const size_t used = static_cast<size_t>(n_linear) * static_cast<size_t>(cfg_.ssm_state_floats()) * sizeof(float);
+            const size_t used = static_cast<size_t>(cfg_.sequence_state_floats()) * sizeof(float);
             state_slot_bytes_ = (used + page - 1) / page * page;
             const size_t bytes = state_slot_bytes_ * max_state_slots;
             void* p = mmap(nullptr, bytes, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
@@ -273,7 +275,8 @@ namespace gulliver
             states_.bytes = bytes;
         }
         // LFM2 range sa norme finale sous token_embd_norm, comme le relève llama.cpp (LLM_TENSOR_OUTPUT_NORM_LFM2).
-        output_norm_ = f.floats(cfg_.lfm2 ? "token_embd_norm.weight" : "output_norm.weight", static_cast<size_t>(d));
+        if (cfg_.qwen4()) load_qwen4_output(f);
+        else output_norm_ = f.floats(cfg_.lfm2 ? "token_embd_norm.weight" : "output_norm.weight", static_cast<size_t>(d));
         token_embd_ = f.matrix("token_embd.weight", cfg_.vocab, d);
         output_ = cfg_.tied_embeddings ? token_embd_ : f.matrix("output.weight", cfg_.vocab, d);
 
@@ -398,6 +401,7 @@ namespace gulliver
             drop_checkpoints(s, -1);
             if (logs_.size() < sequences_.size()) logs_.resize(sequences_.size());
             logs_[static_cast<size_t>(s)] = token_log();
+            if (cfg_.qwen4()) cut_index_groups(s, 0);
         }
         return s;
     }
@@ -519,6 +523,7 @@ namespace gulliver
                 for (const checkpoint& c : checkpoints_[static_cast<size_t>(src)])
                     if (c.position == length) from = &c;
             if (length != 0 && length != s.length && !from) return false;
+            if (cfg_.qwen4()) copy_index_groups(src, dst, length);
             drop_checkpoints(dst, -1);
             if (length == 0) std::memset(state_of(dst), 0, state_slot_bytes_);
             else if (length == s.length) std::memcpy(state_of(dst), state_of(src), state_slot_bytes_);
@@ -1752,7 +1757,8 @@ namespace gulliver
                 const float* z = z_.data() + t * VD + h * S;
                 const float scale = 1.0f / std::sqrt(qk_dot_f32(o, o, S) / static_cast<float>(S) + eps);
                 for (long i = 0; i < S; ++i)
-                    o[i] = o[i] * scale * L.ssm_norm[static_cast<size_t>(i)] * (z[i] / (1.0f + std::exp(-z[i])));
+                    o[i] = o[i] * scale * L.ssm_norm[static_cast<size_t>(i)] 
+                        * (cfg_.qwen4() ? 1.0f : z[i]) / (1.0f + std::exp(-z[i]));
             }
         product(L.w_ssm_out, lin_out_.data(), T, VD, tmp_.data(), d);
     }
@@ -1822,6 +1828,8 @@ namespace gulliver
         const float eps = static_cast<float>(cfg_.rms_eps);
         const float rs = static_cast<float>(cfg_.residual_scale);
         if (scratch_.empty()) scratch_.resize(1);
+        if (cfg_.qwen4() && (!batch.positions.empty() || !batch.embedding_rows.empty() || !batch.bidirectional.empty()))
+            throw std::runtime_error("cpu_runtime: this model reads tokens of text only");
 
         // Positions des tokens, qui prolongent leurs séquences.
         positions_.assign(static_cast<size_t>(T), 0);
@@ -1901,8 +1909,7 @@ namespace gulliver
         token_checkpoint_.assign(static_cast<size_t>(T), nullptr);
         if (cfg_.recurrent())
         {
-            const size_t floats = static_cast<size_t>(cfg_.n_layers - cfg_.n_attention_layers())
-                * static_cast<size_t>(cfg_.ssm_state_floats());
+            const size_t floats = static_cast<size_t>(cfg_.sequence_state_floats());
             for (const auto& s : batch.segments)
                 for (long j = 0; j < s.count; ++j)
                     if ((positions_[static_cast<size_t>(s.start + j)] + 1) % checkpoint_interval == 0)
@@ -1932,7 +1939,9 @@ namespace gulliver
         const bool narrowing = cfg_.n_kv_shared > 0 && !on_device && !given && reach_.empty() && cfg_.n_deepstack == 0;
         forward_batch narrowed;
         const forward_batch* active = &batch;
-        for (long li = 0; li < cfg_.n_layers; ++li)
+        // Qwen4 a sa propre boucle (cpu_qwen4.cpp).
+        if (cfg_.qwen4()) run_qwen4_layers(batch);
+        for (long li = cfg_.qwen4() ? cfg_.n_layers : 0; li < cfg_.n_layers; ++li)
         {
             const layer& L = layers_[static_cast<size_t>(li)];
             const long slot = kv_slot_[static_cast<size_t>(li)];
@@ -2091,7 +2100,8 @@ namespace gulliver
         // Normalisation finale et logits des seules lignes demandées, à leur place après narrow_rows().
         const long R = static_cast<long>(batch.logit_rows.size());
         hidden_out_.resize(static_cast<size_t>(R * d));
-        for (long r = 0; r < R; ++r)
+        // Celles de Qwen4 viennent déjà de sa dernière hyper-connexion.
+        for (long r = cfg_.qwen4() ? R : 0; r < R; ++r)
         {
             const long t = active == &narrowed ? narrowed.logit_rows[static_cast<size_t>(r)]
                                                : batch.logit_rows[static_cast<size_t>(r)];

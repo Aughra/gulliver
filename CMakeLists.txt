@@ -10,7 +10,7 @@
 
 cmake_minimum_required(VERSION 3.26)
 # Swift (7.39.0) remplace l'Objective-C++ fichier par fichier ; CMake le compile avec Ninja.
-project(gulliver VERSION 9.17.0 LANGUAGES C CXX OBJCXX Swift)
+project(gulliver VERSION 9.18.0 LANGUAGES C CXX OBJCXX Swift)
 set(CMAKE_Swift_LANGUAGE_VERSION 6)
 
 # La version est écrite à quatre endroits qui doivent concorder : project() ci-dessus, les numéros et
@@ -124,6 +124,7 @@ find_package(ZLIB REQUIRED)
 set(GULLIVER_ENGINE_SOURCES
    engine/chat_format.cpp
    engine/cpu_runtime.cpp
+   engine/cpu_qwen4.cpp
    engine/cpu_runtime_metal.cpp
    engine/engine.cpp
    engine/engine_api.cpp
@@ -463,7 +464,7 @@ if (GULLIVER_TESTS AND GULLIVER_PROGRAMS)
          add_executable(${t} tests/${t}.cpp)
          target_link_libraries(${t} PRIVATE gulliver_common)
       else()
-         add_executable(${t} tests/${t}.cpp engine/cpu_runtime.cpp engine/cpu_runtime_metal.cpp engine/metal_device.cpp
+         add_executable(${t} tests/${t}.cpp engine/cpu_runtime.cpp engine/cpu_qwen4.cpp engine/cpu_runtime_metal.cpp engine/metal_device.cpp
             engine/model_config.cpp engine/model_file.cpp $<TARGET_OBJECTS:gulliver-kernels> common/system_info.cpp)
          target_link_libraries(${t} PRIVATE Threads::Threads)
          gulliver_engine_uses_swift(${t})
@@ -471,7 +472,7 @@ if (GULLIVER_TESTS AND GULLIVER_PROGRAMS)
       gulliver_output_dir(${t} ${CMAKE_BINARY_DIR}/tests)
    endforeach()
    # apprenti_runtime : ce qu'un petit modèle qui écrit d'avance les tokens d'un grand ferait gagner (2026-12-03).
-   add_executable(apprenti_runtime tests/apprenti_runtime.cpp engine/chat_format.cpp engine/cpu_runtime.cpp
+   add_executable(apprenti_runtime tests/apprenti_runtime.cpp engine/chat_format.cpp engine/cpu_runtime.cpp engine/cpu_qwen4.cpp
       engine/cpu_runtime_metal.cpp engine/metal_device.cpp engine/model_config.cpp engine/model_file.cpp
       $<TARGET_OBJECTS:gulliver-kernels> common/system_info.cpp)
    target_link_libraries(apprenti_runtime PRIVATE gulliver_common Threads::Threads)
@@ -480,7 +481,7 @@ if (GULLIVER_TESTS AND GULLIVER_PROGRAMS)
    gulliver_output_dir(apprenti_runtime ${CMAKE_BINARY_DIR}/tests)
    # L'atelier, étape 1 : le grand modèle écrit les leçons de son apprenti (2026-12-04).  Dans bin/, sous la
    # protection du surveillant (calcul de plusieurs heures).
-   add_executable(atelier_maitre atelier/maitre.cpp engine/chat_format.cpp engine/cpu_runtime.cpp
+   add_executable(atelier_maitre atelier/maitre.cpp engine/chat_format.cpp engine/cpu_runtime.cpp engine/cpu_qwen4.cpp
       engine/cpu_runtime_metal.cpp engine/metal_device.cpp engine/model_config.cpp engine/model_file.cpp
       $<TARGET_OBJECTS:gulliver-kernels> common/system_info.cpp)
    target_link_libraries(atelier_maitre PRIVATE gulliver_common Threads::Threads)
@@ -488,7 +489,7 @@ if (GULLIVER_TESTS AND GULLIVER_PROGRAMS)
    target_compile_options(atelier_maitre PRIVATE ${GULLIVER_WARNINGS})
    gulliver_output_dir(atelier_maitre ${CMAKE_BINARY_DIR}/bin)
    # L'atelier, étape 2 : l'élève affiné sur les leçons du maître (2026-12-04), dans bin/ comme le maître.
-   add_executable(atelier_eleve atelier/eleve.cpp engine/cpu_runtime.cpp engine/cpu_runtime_metal.cpp
+   add_executable(atelier_eleve atelier/eleve.cpp engine/cpu_runtime.cpp engine/cpu_qwen4.cpp engine/cpu_runtime_metal.cpp
       engine/metal_device.cpp engine/model_config.cpp engine/model_file.cpp $<TARGET_OBJECTS:gulliver-kernels>
       common/system_info.cpp)
    target_link_libraries(atelier_eleve PRIVATE gulliver_common Threads::Threads "-framework Accelerate")
