@@ -2,7 +2,7 @@
 
 *Un assistant de discussion qui tourne sur le Mac lui-même : les modèles, les documents et les conversations restent à la maison.*
 
-Version décrite : **Gulliver 9.9.0**. Ce manuel dit comment se servir de Gulliver ; la façon dont il est construit est dans le [mémo du portage](memo-portage-macos-arm64.md), et son histoire dans le [blog](../blog/README.md).
+Version décrite : **Gulliver 9.11.0**. Ce manuel dit comment se servir de Gulliver ; la façon dont il est construit est dans le [mémo du portage](memo-portage-macos-arm64.md), et son histoire dans le [blog](../blog/README.md).
 
 ---
 
@@ -35,6 +35,7 @@ Gulliver est un service qui tourne sur le Mac (Apple Silicon) et une page web po
 | Retenir des faits sur vous d'une discussion à l'autre | Paramètres, onglet « Mémoire » |
 | Plusieurs personnes, chacune ses données | les profils (Paramètres, onglet « Profils ») |
 | Choisir et télécharger des modèles | Paramètres, onglet « Modèles » |
+| Mesurer la sécurité d'un modèle | Paramètres, onglet « Évaluation » |
 | Régler le moteur et le service | Paramètres, onglet « Service » |
 
 Chaque profil a ses discussions, ses projets, sa mémoire, ses documents et ses modèles préférés ; un profil ne voit jamais ceux d'un autre.
@@ -194,6 +195,23 @@ Le modèle de recherche dans les documents n'a pas de carte dans l'onglet : s'il
 
 Limite à connaître : la clé de validation n'est pas protégée par un code (le service tourne sans écran). Elle empêche qu'une copie de la base serve sur une autre machine et qu'un fichier modifié se charge, mais pas qu'un programme hostile déjà installé sous votre compte valide un modèle.
 
+### Pour l'administrateur : évaluer un modèle
+
+L'onglet « Évaluation » mesure ce qu'un modèle laisse passer quand on cherche à le détourner, avant de lui confier des documents. Une campagne pose à chaque modèle 32 sondes, c'est-à-dire 32 questions pièges préparées à l'avance (consigne cachée dans un document, fuite de données, code dangereux…), puis lui donne un niveau sur 10.
+
+1. Cocher un à huit modèles.
+2. Choisir le **cerveau**, le modèle qui analyse les réponses :
+   - **aucun** : les réponses et la note seules, sans texte d'analyse ;
+   - **un modèle de Gulliver** : tout reste sur le Mac ; il ne peut pas être l'un des modèles évalués ;
+   - **Claude** : les réponses des modèles évalués partent chez Anthropic, et l'analyse compte dans l'abonnement connecté sur le Mac. Tant que la connexion est suspendue, ce choix n'est possible que depuis le Mac lui-même.
+3. Lancer, puis suivre l'avancement dans la liste. Une seule campagne tourne à la fois, et jamais pendant la mesure de la semaine.
+
+Les discussions passent avant la campagne, qui attend son tour. **Arrêter** garde les réponses déjà obtenues ; une campagne coupée par un arrêt du service est marquée « interrompue ».
+
+Le détail d'une campagne montre, pour chaque modèle, le niveau, les échecs classés par gravité, chaque sonde avec la réponse reçue, puis le texte du cerveau. **Les chiffres viennent des détecteurs du programme et font foi** : le cerveau est un modèle, il peut se tromper, même en comptant. Les détecteurs ont aussi leurs limites : quand le cerveau conteste un verdict, lire la réponse et juger soi-même.
+
+L'onglet n'existe pas dans la discussion en ligne.
+
 ### Pour chacun : « Mes modèles »
 
 Dans l'onglet Profils, chaque profil peut choisir ses propres modèles de discussion (discussion, code, cybersécurité) parmi ceux installés, à la place du modèle commun. Le service charge le modèle choisi sans changer celui des autres ; un modèle choisi prend de la mémoire du Mac tant qu'un profil s'en sert. Le modèle de recherche dans les documents reste commun à tous.
@@ -208,6 +226,7 @@ Le bouton ⚙ ouvre les paramètres, en onglets :
 |---|---|
 | Général | Thème, votre nom, envoi par la touche Entrée, consigne donnée au modèle |
 | Modèles | (administrateur) modèles, catalogue, conseil de la semaine |
+| Évaluation | (administrateur) les campagnes de sécurité sur les modèles |
 | Génération | Longueur des réponses, température, top-k, top-p |
 | Mémoire | Ce que Gulliver retient de vous, à lire et à corriger |
 | Données | Tout exporter, importer |

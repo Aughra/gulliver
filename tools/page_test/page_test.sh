@@ -36,6 +36,8 @@ cp -c "$BUILD/bin/gulliver-service" "$BIN/" 2>/dev/null || { mkdir -p "$BIN" && 
 # copier à côté du service.
 rsync -a --delete "$BUILD/bin/engines/" "$BIN/engines/"
 [ -d "$BUILD/bin/licenses" ] && rsync -a --delete "$BUILD/bin/licenses/" "$BIN/licenses/"
+# Les sondes et les référentiels des campagnes d'évaluation (9.10.0).
+rsync -a --delete "$BUILD/bin/bench/" "$BIN/bench/"
 rsync -a --delete "$ROOT/web/" "$BIN/web/"
 
 # Vrai quand le service d'essai a installé le modèle id.
@@ -161,7 +163,7 @@ export PAGE_TEST_PROFILE PAGE_TEST_SESSION
 # Les scénarios.
 cd "$WORK" || exit 1
 names=("$@")
-[ ${#names[@]} -eq 0 ] && names=(regress docs images actions tabs phone)
+[ ${#names[@]} -eq 0 ] && names=(regress docs images actions tabs phone campaigns)
 status=0
 for n in "${names[@]}"; do
   if [ "$n" = images ] && ! installed qwen3-vl-4b-test; then

@@ -4,7 +4,7 @@
   { "name": "menu without the administration", "expect": true,
     "eval": "document.querySelector('button[title=Menu]').click(); await new Promise(r=>setTimeout(r,500)); const txt=document.body.innerText; const ok=txt.includes('Génération') && !txt.includes('Modèles') && !/\\nService\\n/.test(txt); window.__menu=txt.slice(0,200); return ok" },
   { "name": "settings without the two tabs", "expect": true,
-    "eval": "const item=[...document.querySelectorAll('button,.item,[role=menuitem]')].find(b=>(b.innerText||'').trim()==='Général'); item.click(); await new Promise(r=>setTimeout(r,600)); const tabs=[...document.querySelectorAll('.dialog .tabs button')].map(b=>b.dataset.tab); window.__tabs=tabs; return tabs.length===5 && !tabs.includes('modelsTab') && !tabs.includes('serviceTab')" },
+    "eval": "const item=[...document.querySelectorAll('button,.item,[role=menuitem]')].find(b=>(b.innerText||'').trim()==='Général'); item.click(); await new Promise(r=>setTimeout(r,600)); const tabs=[...document.querySelectorAll('.dialog .tabs button')].map(b=>b.dataset.tab); window.__tabs=tabs; return tabs.length===5 && !tabs.includes('modelsTab') && !tabs.includes('campaignsTab') && !tabs.includes('serviceTab')" },
   { "name": "tabs shown", "eval": "return window.__tabs" },
   { "name": "close settings", "expect": true, "eval": "[...document.querySelectorAll('.dialog button')].find(b=>b.classList.contains('primary')).click(); await new Promise(r=>setTimeout(r,300)); return true" },
   { "name": "ask through the gateway", "expect": true,

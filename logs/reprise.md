@@ -13,7 +13,9 @@
   8c fait (9.9.3) : `host/claude_brain`, 60 contrôles et un vrai appel réussi. 
   8d fait (9.10.0) : `host/campaigns`, les campagnes sur le service (base, fil de travail, 5 routes). Essai réel
   sur un service isolé : coupure nette, reprise en « interrompue », campagne entière avec Claude. Le service
-  de l'humain est encore en 9.9.0. **Prochain : 8e, la page (`web/js/campaigns.js`) et le manuel.**
+  de l'humain est encore en 9.9.0.
+  8e fait (9.11.0) : l'onglet « Évaluation » (`web/js/campaigns.js`, `web/js/probes.js`), le manuel, un scénario
+  du banc. **Prochain : 8f, la première vraie campagne avec Claude.**
 - **2026-12-22 : partie A du plan « finir et protéger », en autonomie** (demande de l'humain : « lance comme
   ça et en autonomie »). Six étapes, chacune commitée et poussée sur `dev` : (1) Realtime1 se charge (9.5.3) ;
   (2) Pseudalis cache les mots de passe, clés et jetons ; (3) tableaux ; (4) champs Word et curseur de
@@ -1719,10 +1721,8 @@ Reprise terminée (blog : épisode 48). Réglages du relais réservés au Mac se
 
 ## Problèmes ouverts
 
-- **Banc de la page, scénario `regress`** (relevé le 2026-12-22) : quatre échecs, autant avec la page de la 9.8.1 qu'avec
-  celle de la 9.9.0 : deux sur les comptes, deux sur la liste des discussions (pas toujours les mêmes). `page_session`
-  reçoit 403 `password_not_set` : l'administrateur du service d'essai n'a pas de mot de passe, et les scénarios tournent
-  sans session à eux, cause probable des échecs. À réparer dans le banc ; raison de cet état du dossier d'essai non cherchée.
+- ~~Banc de la page, scénario `regress`, quatre échecs~~ : **clos le 2026-12-22 (9.11.0)**. `page_session` ouvre désormais la
+  session de l'administrateur comme la page tant que la connexion est suspendue ; 69 contrôles sur 69.
 - ~~Le gain de l'étape 10 pas 1 reste à établir~~ : **clos le 2026-12-07 à 13 h 50**. Refait sur machine calme (charge 1,9), quatre tours alternés : A 1003/996/975/956 (982,5), B 1046/1035/1034/1032 (1036,75), **B gagnant aux quatre tours** — **+5,5 %**, davantage que les +3,3 % de la séance perturbée et que les 2,8 % du relevé. Écarter une mesure polluée avait **sous-estimé** le gain. Chiffre porté dans les notes pour l'auteur, le tableau des différences et la feuille de route.
 - **Banc de la page** (relevé le 2026-12-01) : `page_test.sh` sort avec le code 1 alors que tous ses scénarios passent, parce que `regress` et `images` relèvent des erreurs de console attendues (401 d'un mauvais mot de passe essayé exprès, 422 d'une extraction refusée). Déjà le cas avant la 7.38.0 (vérifié avec l'ancien `layout.js`). À corriger dans le banc : ignorer les erreurs que le scénario provoque lui-même.
 - **Sécurité, choix assumé** (2026-11-11) : sur le Mac, le service n'a ni jeton d'administration ni contrôle `Host` / `Origin` (un site piégé ouvert dans un navigateur du Mac pourrait le piloter) ; l'accès réseau (port 8444, http) est **sans mot de passe** à la demande de l'humain, et le trafic passe en clair ; **depuis la 5.0.0 (2026-11-15), le mot de passe n'existe plus du tout** (« enlève les mots de passe partout »). À remettre si l'usage change ; le risque est écrit dans les notes de version.

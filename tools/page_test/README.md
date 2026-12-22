@@ -20,12 +20,13 @@ PAGE_TEST_KEEP=1 bash tools/page_test/page_test.sh   # le service reste ouvert �
 
 | Scénario | Vérifications | Ce qui est essayé |
 |---|---|---|
-| `regress` | 68 | Deux questions, paramètres et leurs sept onglets, notes de version, licences des programmes et des modèles, projet, brouillon gardé après rechargement, recherche dans les discussions et dans les projets, discussion privée, bloc de code, agent et calculatrice, noms des fichiers de l'agent, mémoire des discussions après 45 s d'inactivité |
+| `regress` | 69 | Deux questions, paramètres et leurs onglets, notes de version, licences des programmes et des modèles, projet, brouillon gardé après rechargement, recherche dans les discussions et dans les projets, discussion privée, bloc de code, agent et calculatrice, noms des fichiers de l'agent, mémoire des discussions après 45 s d'inactivité |
 | `docs` | 23 | Fichier texte joint à une question, document d'un projet, réponses tirées de l'un et de l'autre |
 | `images` | 17 | Avec le 4B : image jointe (réponse « rouge »), vignette, visionneuse, image d'un projet décrite par le modèle d'arrière-plan |
-| `actions` | 34 | Copier, régénérer, exporter une réponse, modifier une question, la reposer, la supprimer, arrêter une réponse, renommer, épingler, exporter en Markdown et en JSON, supprimer une discussion |
+| `actions` | 35 | Copier, régénérer, exporter une réponse, modifier une question, la reposer, la supprimer, arrêter une réponse, renommer, épingler, exporter en Markdown et en JSON, supprimer une discussion |
 | `tabs` | 11 | Deux onglets : la réponse, le renommage et la suppression faits dans l'un apparaissent dans l'autre |
 | `phone` | 10 | Largeur d'un téléphone (390 points) : panneau latéral fermé au départ, zone de saisie visible, pas de défilement horizontal, une question, panneau qui s'ouvre puis se ferme au choix d'une discussion, paramètres à la largeur de l'écran |
+| `campaigns` | 13 | Onglet « Évaluation » : choix des modèles et du cerveau, avertissement avant Claude, lancement, suivi, arrêt qui garde les réponses, relecture, suppression, détail d’une campagne dont les textes contiennent du HTML piégé (affiché tel quel, jamais exécuté) |
 
 Les réponses attendues (« Paris », « Rome », « ORNITHORYNQUE »…) sont celles du 2B en choix habituel ; un autre modèle peut demander d'adapter un scénario.
 

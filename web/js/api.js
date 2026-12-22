@@ -77,6 +77,12 @@ export async function putJSON(url, body, signal) {
   return r.json();
 }
 
+export async function deleteJSON(url, signal) {
+  const r = await fetch(url, { method: 'DELETE', signal });
+  if (!r.ok) throw await errorOf(r);
+  return r.json();
+}
+
 export async function postJSON(url, body, signal) {
   const r = await fetch(url, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal

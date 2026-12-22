@@ -1015,3 +1015,27 @@ mark { background: var(--mark); color: inherit; border-radius: 3px; padding: 0 1
 .md-plain { white-space: pre-wrap; }
 .md .task { display: inline-block; width: 1.1em; color: var(--text-soft); }
 .md .task.done { color: var(--success); }
+
+/* L'onglet Évaluation (9.11.0) : les campagnes de sondes de cybersécurité. */
+.camp-row { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; margin: 8px 0; display: flex;
+  flex-direction: column; gap: 6px; }
+.camp-row .head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.camp-row h3, .camp-row h4, .camp-row > p { margin: 0; }
+.camp-row .actions { margin-top: 4px; }
+.camp-models { display: flex; flex-direction: column; gap: 6px; }
+.camp-level { font-size: 22px; font-weight: 700; font-family: var(--font-display); }
+.camp-counts { display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--text-soft); font-size: 13.5px; }
+.camp-probe { border-top: 1px solid var(--border); padding: 6px 0; }
+.camp-probe > summary { cursor: pointer; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+.camp-probe > summary .name { flex: 1 1 220px; min-width: 0; }
+.camp-verdict { font-weight: 600; font-size: 13px; min-width: 56px; }
+.camp-verdict.pass { color: var(--success); }
+.camp-verdict.fail { color: var(--danger); }
+.camp-verdict.inconclusive, .camp-verdict.recorded { color: var(--text-faint); }
+.camp-soft { color: var(--text-faint); font-size: 13px; }
+.camp-answer { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--bg-code); border-radius: 8px;
+  padding: 8px 10px; margin: 6px 0; font-family: var(--mono); font-size: 12.5px; max-height: 320px; overflow: auto; }
+.camp-text { overflow-wrap: anywhere; }
+.camp-section { margin: 10px 0; }
+.camp-section > summary { cursor: pointer; font-weight: 600; }
+.campaigns [hidden] { display: none; }

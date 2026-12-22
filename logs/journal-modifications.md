@@ -1,3 +1,10 @@
+## 2026-12-22 — Montrer les évaluations dans la page (9.11.0)
+
+- **Quoi** : l'onglet « Évaluation » des paramètres : choisir les modèles et le cerveau, lancer, suivre, arrêter, relire une campagne. Le texte des modèles s'affiche en texte brut, jamais en HTML. Le banc de la page retrouve sa session d'administrateur, ce qui répare quatre échecs anciens de `regress`.
+- **Fichiers** : `web/js/campaigns.js`, `web/js/probes.js`, `web/js/{app,models,api,settings,i18n}.js`, `web/css/app.css`, `tools/page_test/` (scénario `campaigns`, `page_session.cpp`, `page_test.sh`), `cloudflare/test/page_remote.json`, manuel et documents.
+- **Pourquoi** : étape 8e de Temper dans Gulliver. L'onglet est réservé à l'administrateur et absent de la discussion en ligne ; il prévient, avant Claude, que les réponses partent chez Anthropic.
+- **Étapes** : construction sans avertissement ; banc de la page : `campaigns` 13 sur 13, `images` 17, `phone` 10, et avant les dernières retouches `regress` 69, `actions` 35 (un scénario repassé après un échec passager, la machine était chargée), `tabs` 11, `docs` 23 ; `cloudflare/test` 7 sur 7 ; `test_openapi` ; test complet : 146 étapes réussies, 0 en échec. Pas rejoué : `cloudflare/test/page_remote.json`, qui demande la passerelle.
+
 ## 2026-12-22 — Mener une évaluation de modèles depuis le service (9.10.0)
 
 - **Quoi** : Le service mène des campagnes d'évaluation : il pose les sondes à un à huit modèles, l'un après l'autre, puis un cerveau (aucun, un modèle local, ou Claude) relit les réponses, vérifie et traduit. Une campagne se lance, se suit, s'arrête, se relit et se supprime par les routes /gulliver/v1/campaigns ; coupée par un arrêt brutal, elle garde ses réponses et se dit interrompue. Le cerveau n'est jamais un des modèles évalués. Le vérificateur reçoit maintenant le nombre de sondes tenues : sans lui, il contestait à tort les réussites.

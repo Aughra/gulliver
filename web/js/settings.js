@@ -24,6 +24,7 @@ import { escapeHtml, fillMarkdown } from './markdown.js';
 import { markdownField } from './mdfield.js';
 import { forgetMemory, memoryAbort, memoryParagraph, memorySentences } from './memory.js';
 import { modelsTab } from './models.js';
+import { campaignsTab } from './campaigns.js';
 import { go } from './navigation.js';
 import { applyTheme, saveSetting } from './preferences.js';
 import { currentAccount } from './profile.js';
@@ -42,8 +43,8 @@ export function settingsDialog(initialTab) {
     const account = currentAccount();
     const onMac = ['localhost', '127.0.0.1', '::1', '[::1]'].includes(location.hostname);
     const hidden = Boolean(state.status && state.status.remote) || Boolean(account && !account.admin && !onMac);
-    const adminTabs = ['modelsTab', 'serviceTab'];
-    const tabs = ['general', 'modelsTab', 'model', 'memoryTab', 'data', 'accountsTab', 'serviceTab', 'about']
+    const adminTabs = ['modelsTab', 'campaignsTab', 'serviceTab'];
+    const tabs = ['general', 'modelsTab', 'campaignsTab', 'model', 'memoryTab', 'data', 'accountsTab', 'serviceTab', 'about']
       .filter((tab) => !hidden || !adminTabs.includes(tab));
     if (hidden && adminTabs.includes(initialTab)) initialTab = 'general';
     const tabBar = h('div', { class: 'tabs' });
@@ -57,6 +58,7 @@ export function settingsDialog(initialTab) {
       else if (tab === 'memoryTab') memoryTab(body);
       else if (tab === 'data') dataTab(body, close);
       else if (tab === 'accountsTab') accountsTab(body);
+      else if (tab === 'campaignsTab') campaignsTab(body);
       else if (tab === 'serviceTab') serviceTab(body, { h, toast, status: () => state.status, refreshStatus });
       else if (tab === 'modelsTab') modelsTab(body, { h, toast, status: () => state.status, refreshStatus });
       else aboutTab(body, close);

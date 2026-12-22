@@ -52,7 +52,8 @@
         settings.js       les paramètres, les notes de version et les licences
         layout.js         la mise en page
     Les modules de l'original restent : api.js, store.js, i18n.js, icons.js, markdown.js, documents.js, rag.js,
-    tools.js, sandbox.js, web.js, images.js, models.js et service.js (ces deux derniers propres au fork).
+    tools.js, sandbox.js, web.js, images.js, models.js, service.js, campaigns.js et probes.js (ces quatre derniers propres
+    au fork).
     Les modules s'importent les uns les autres, parfois en cercle ; aucun n'appelle un autre pendant son propre
     chargement, seulement dans ses fonctions, ce qui rend ces cercles sans danger pour les modules ES.
 */

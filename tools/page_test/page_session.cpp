@@ -11,7 +11,7 @@
     (banc@essai.invalid) choisit son mot de passe par le lien du premier passage (ou, pour un dossier d'essai d'avant
     les adresses, redonne son mot de passe avec son adresse), puis se connecte ; il supprime les profils
     « scenarios-* » d'avant (avec leurs données), en crée un neuf, qui choisit son mot de passe par le lien et s'y
-    connecte.  Écrit « <identifiant du profil> <jeton de session> » sur la sortie ; code 1 et un message sur la
+    connecte.  Tant que la connexion est suspendue, sa session s'ouvre sans mot de passe.  Écrit « <identifiant du profil> <jeton de session> » sur la sortie ; code 1 et un message sur la
     sortie d'erreur au premier échec.
 */
 
@@ -79,6 +79,12 @@ int main(int argc, char** argv)
             call("POST", "/gulliver/v1/setup", object_of({{"name", "banc"}, {"email", admin_address}}));
             admin = call("POST", "/gulliver/v1/password/reset",
                 object_of({{"token", smtp.reset_for(admin_address)}, {"password", password}}))["token"].str();
+        }
+        else if (listing["open"].as_bool(false))
+        {
+            // La connexion est suspendue (9.4.0) : le service ouvre la session de l'administrateur sans rien demander,
+            // et un dossier d'essai créé depuis n'a pas forcément de mot de passe.
+            admin = call("POST", "/gulliver/v1/login", object_of({{"open", true}}))["token"].str();
         }
         else
         {
