@@ -10,7 +10,7 @@
 
 cmake_minimum_required(VERSION 3.26)
 # Swift (7.39.0) remplace l'Objective-C++ fichier par fichier ; CMake le compile avec Ninja.
-project(gulliver VERSION 9.30.0 LANGUAGES C CXX OBJCXX Swift)
+project(gulliver VERSION 9.31.0 LANGUAGES C CXX OBJCXX Swift)
 set(CMAKE_Swift_LANGUAGE_VERSION 6)
 
 # La version est écrite à quatre endroits qui doivent concorder : project() ci-dessus, les numéros et
@@ -508,6 +508,12 @@ if (GULLIVER_TESTS AND GULLIVER_PROGRAMS)
    target_link_libraries(test_atelier_tampon PRIVATE gulliver_common Threads::Threads "-framework Accelerate")
    gulliver_engine_uses_swift(test_atelier_tampon)
    gulliver_output_dir(test_atelier_tampon ${CMAKE_BINARY_DIR}/tests)
+   # Un GGUF refait autour de matrices changées de format (Q4_K_M vers Q8_0), le reste recopié tel quel.
+   add_executable(test_atelier_reecrire tests/test_atelier_reecrire.cpp engine/model_file.cpp
+      $<TARGET_OBJECTS:gulliver-kernels>)
+   target_compile_options(test_atelier_reecrire PRIVATE ${GULLIVER_WARNINGS})
+   target_link_libraries(test_atelier_reecrire PRIVATE gulliver_common Threads::Threads "-framework Accelerate")
+   gulliver_output_dir(test_atelier_reecrire ${CMAKE_BINARY_DIR}/tests)
    add_executable(test_metal tests/test_metal.cpp engine/metal_device.cpp $<TARGET_OBJECTS:gulliver-kernels>
       common/system_info.cpp)
    target_compile_options(test_metal PRIVATE ${GULLIVER_WARNINGS})

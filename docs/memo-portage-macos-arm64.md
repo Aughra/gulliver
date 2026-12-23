@@ -135,6 +135,22 @@ contre 548 avant le chantier X9 : **×2,82**, mesuré en alternance avec le bina
 Depuis Gulliver 9.30.0, `instruire` écrit le **meilleur** état jugé (perte de validation la plus basse, tous les 50 pas et à
 chaque fin d'époque), et sort en erreur sans rien écrire si aucun ne bat l'élève de départ. `ATELIER_MOYENNE=0.97,0.99`
 fait concourir des moyennes glissantes des poids (éteint par défaut, 1,4 Go de mémoire chacune).
+
+Depuis Gulliver 9.31.0, l'atelier affine aussi par LoRA (une correction étroite sur des poids gelés) :
+
+```sh
+ATELIER_LORA=16 ATELIER_FENETRE=1 build/macos-gulliver/bin/atelier_eleve instruire <base.gguf> <lecons.bin> <sortie.gguf> 2 2e-4
+build/macos-gulliver/bin/atelier_eleve reecrire <modele.gguf> <sortie.gguf>   # matrices en Q8_0, sans entraînement
+build/macos-gulliver/tests/test_atelier_reecrire                              # le fichier refait, relu
+```
+
+`ATELIER_LORA` est le rang, `ATELIER_LORA_ALPHA` l'échelle (deux fois le rang par défaut) ; `ATELIER_FENETRE=1` garde la base
+compressée et déplie une couche à la fois (elle demande LoRA) ; LoRA et `ATELIER_MOYENNE` ne vont pas ensemble. Modèles acceptés :
+llama, granite et qwen3 denses, à vocabulaire partagé entre l'entrée et la sortie ; Granite 4.2 3B et Ministral 3 3B sont
+refusés. Les leçons doivent être écrites avec le vocabulaire du modèle entraîné. `verifier` (dans le test complet) contrôle
+aussi les gradients de LoRA, avec et sans fenêtre, et ceux de Qwen3. Au 2026-12-23 : Qwen3 4B, trois pas de deux leçons, 41 à
+43 tokens/s sur un Mac occupé, pic de 8,7 Go ; aucun entraînement entier.
+
 **Six témoins** servent à mesurer un changement sans comparer deux séances, ce qui est la seule façon juste :
 `ATELIER_GPU=0` rend tout le calcul au processeur, `ATELIER_NORME_SEQ=1` rend à la norme des gradients sa boucle
 séquentielle (Gulliver 8.9.2), `ATELIER_RECOUVRE=0` attend chaque envoi au GPU au lieu de laisser en vol les

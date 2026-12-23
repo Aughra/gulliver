@@ -81,6 +81,16 @@ if [ -x "$BUILD/tests/test_atelier_tampon" ]; then
   step "atelier buffers, plain memory" "all checks passed" env ATELIER_GPU=0 "$BUILD/tests/test_atelier_tampon"
 else skip "atelier buffers" "no $BUILD/tests/test_atelier_tampon"
 fi
+# Le GGUF refait par l'atelier, et les gradients de l'entraîneur (LoRA et fenêtre compris) contre des
+# différences finies.
+if [ -x "$BUILD/tests/test_atelier_reecrire" ]; then
+  step "atelier rewritten model" "all checks passed" "$BUILD/tests/test_atelier_reecrire" "$WORK/reecrire"
+else skip "atelier rewritten model" "no $BUILD/tests/test_atelier_reecrire"
+fi
+if [ -x "$BUILD/bin/atelier_eleve" ]; then
+  step "atelier gradients" "LoRA gradient check" "$BUILD/bin/atelier_eleve" verifier
+else skip "atelier gradients" "no $BUILD/bin/atelier_eleve"
+fi
 
 # L'attention des étapes répartie entre les threads, comparée à une tâche par tête de clés et valeurs,
 # avec les clés et valeurs en demi-précision et sur 8 bits, sur un tout petit modèle écrit dans le

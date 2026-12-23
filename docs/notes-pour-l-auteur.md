@@ -3734,6 +3734,31 @@ entier ne l'a pas confirmé.
 
 **Mac ou Windows** : propre au fork (l'original n'a pas d'atelier d'entraînement).
 
+### Changement 95 : affiner par une correction étroite, une couche dépliée à la fois (Gulliver 9.31.0)
+
+L'entraînement complet garde en 32 bits les poids, leurs gradients et les deux mémoires d'AdamW : un modèle de 4 milliards de
+paramètres n'y tient pas.
+
+- **LoRA** (`atelier/lora.h`) : chaque matrice W reste gelée, et l'on apprend `W + s·B·A`, avec A et B de rang 16. La passe
+  arrière déjà vérifiée donne le gradient complet G, ramené sur les deux petites matrices : `dB = s·G·Aᵀ`, `dA = s·Bᵀ·G`.
+- **Fenêtre** (`atelier/eleve.cpp`) : la base reste compressée dans le GGUF ; chaque couche est dépliée quand le calcul y
+  arrive, son gradient est projeté sur A et B quand il en sort, puis la place sert à la suivante.
+- **Écriture** (`atelier/reecrire.h`) : les matrices affinées sont écrites en Q8_0 ; le reste du fichier est recopié.
+- **Exactitude** : contre des différences finies, écart relatif de 3,8·10⁻⁷ (forme llama) et 2,35·10⁻⁶ (forme qwen3) ; gradients
+  identiques avec et sans fenêtre sur une leçon. L'entraînement ordinaire rend les mêmes huit premiers pas, chiffre pour chiffre.
+
+| Granite 4.0 350M, 190 leçons, 24 pas | Sans fenêtre | Avec fenêtre |
+|---|---|---|
+| Pic de mémoire | 8,5 Go | 3,5 Go |
+| Durée | 150,5 s | 250,7 s |
+| Perte de validation, avant puis après | 2,2756 puis 1,6158 | 2,2756 puis 1,6158 |
+| Accord avec le maître, avant puis après | 55,80 % puis 63,61 % | 55,80 % puis 63,61 % |
+
+Un seul passage de chaque, sur un Mac occupé : les durées sont indicatives. Qwen3 4B a fait trois pas avec un pic de 8,7 Go ; aucun entraînement
+entier n'a été mené, ni sur lui ni sur le petit modèle.
+
+**Mac ou Windows** : propre au fork (l'application d'origine n'a pas d'atelier d'entraînement ; dlib a sa propre version de LoRA).
+
 ### Bilan
 
 | Sur le M2, 8 fils, modèle 2B | Moteur d'origine | Avec les noyaux du fork |

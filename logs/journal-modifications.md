@@ -1,3 +1,11 @@
+## 2026-12-23 — Affiner par LoRA dans l'atelier (9.31.0)
+
+- **Quoi** : `ATELIER_LORA` n'apprend qu'une correction étroite sur des poids gelés ; `ATELIER_FENETRE` garde la base compressée et déplie une couche à la fois ; Qwen3 dense accepté ; modèle affiné écrit en Q8_0, commande `reecrire`.
+- **Fichiers** : `atelier/lora.h` et `atelier/reecrire.h` (neufs), `atelier/eleve.cpp`, `tests/test_atelier_reecrire.cpp` (neuf), `CMakeLists.txt`, `tools/test_macos.sh`, version, notes de version, manuel, mémo, différences, notes pour l'auteur (changement 95), feuille de route, `logs/plan-lora.md`, `logs/reprise.md`.
+- **Pourquoi** : étape 12 du plan (R2 à R6) ; l'entraînement complet d'un modèle de 4 milliards de paramètres ne tient pas dans le Mac.
+- **Étapes** : gradients contre différences finies, avec et sans fenêtre ; entraînement miniature de bout en bout (pic 8,5 Go sans fenêtre, 3,5 avec, mêmes chiffres affichés) ; élève relu par le moteur ; huit premiers pas de l'entraînement ordinaire inchangés ; Qwen3 4B, trois pas, pic de 8,7 Go ; test complet.
+- **À savoir** : aucun entraînement LoRA entier n'est fait. L'épisode de blog attend ce résultat.
+
 ## 2026-12-23 — Garder le meilleur élève de l'atelier (9.30.0)
 
 - **Quoi** : `atelier_eleve instruire` écrit l'état dont la perte de validation est la plus basse, et non le dernier ; moyennes glissantes des poids en option (`ATELIER_MOYENNE`), éteintes par défaut ; bilan sur les leçons qui n'ont servi à aucun choix.

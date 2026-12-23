@@ -2,6 +2,22 @@
 
 Gulliver, le service de chat local pour macOS sur puce Apple, dérivé d'Albireo Community Edition (Cydral Technology) et maintenu par papy cyber. Les numéros suivent la gestion sémantique des versions : majeur pour une rupture, mineur pour une fonction nouvelle, correctif pour une correction. Les versions sont présentées de la plus récente à la plus ancienne. (Les sections antérieures à la 6.0.0 nomment le service « Albireo », son nom avant le renommage.)
 
+## 9.31.0
+
+### Atelier d'entraînement
+
+- **`atelier_eleve instruire` sait n'entraîner qu'une correction étroite (LoRA)** : avec `ATELIER_LORA=16`, les poids du
+  modèle restent gelés, et seules deux petites matrices par produit sont apprises. Le modèle écrit est complet, corrections comprises.
+- **`ATELIER_FENETRE=1` garde la base compressée** et ne déplie qu'une couche à la fois. Sur Granite 4.0 350M (24 pas), le
+  pic de mémoire passe de 8,5 à 3,5 Go, avec les mêmes résultats affichés à chaque pas ; la durée passe de 150 à 251 secondes.
+- Les modèles Qwen3 denses sont acceptés. Qwen3 4B a été entraîné trois pas, avec un pic de 8,7 Go ; aucun entraînement
+  complet n'a encore été mené sur ce modèle.
+- Un modèle Q4_K_M affiné est écrit en Q8_0, son vocabulaire, ses normes et ses métadonnées recopiés tels quels. La commande
+  `atelier_eleve reecrire` fait cette seule conversion.
+- L'entraînement ordinaire est inchangé.
+
+---
+
 ## 9.30.0
 
 ### Atelier d'entraînement

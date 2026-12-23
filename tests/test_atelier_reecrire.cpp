@@ -1,0 +1,111 @@
+// Copyright (C) 2026  papy cyber
+// License: Boost Software License   See LICENSE.txt for the full license.
+/*
+    La réécriture d'un GGUF par l'atelier (chantier R6) : un modèle minuscule dont une matrice change de format doit
+    se relire, garder ses métadonnées et tous ses autres tenseurs au bit près, et porter la matrice donnée.
+*/
+
+#include <cstdio>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <string>
+#include <vector>
+
+#include "../atelier/reecrire.h"
+#include "tiny_gguf.h"
+
+using namespace gulliver;
+
+namespace
+{
+    int echecs = 0;
+
+    void verifier(bool ok, const char* quoi)
+    {
+        if (ok) return;
+        std::printf("FAIL: %s\n", quoi);
+        ++echecs;
+    }
+
+    std::vector<uint8_t> octets(const std::string& chemin)
+    {
+        std::ifstream in(chemin, std::ios::binary);
+        return { std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>() };
+    }
+}
+
+int main(int argc, char** argv)
+{
+    const std::filesystem::path dossier = argc > 1 ? argv[1] : std::filesystem::temp_directory_path() / "gulliver-reecrire";
+    std::filesystem::create_directories(dossier);
+    const std::string origine = (dossier / "origine.gguf").string(), sortie = (dossier / "sortie.gguf").string();
+    {
+        const gulliver_test::tiny_gguf g = gulliver_test::tiny_gguf_writer().build();
+        std::ofstream(origine, std::ios::binary)
+            .write(reinterpret_cast<const char*>(g.bytes.data()), static_cast<std::streamsize>(g.bytes.size()));
+    }
+    try
+    {
+        const model_file a(origine);
+
+        // Rien à changer : le même fichier, au bit près.
+        atelier::reecrire_gguf(a, {}, sortie, [](const tensor_view&, ggml_type, std::vector<uint8_t>&) {});
+        verifier(octets(origine) == octets(sortie), "a rewrite without any change gives the same bytes");
+
+        // Une matrice de la première couche passe en F16 : elle rétrécit, et toutes les suivantes se décalent.
+        const std::string nom = "blk.0.attn_q.weight";
+        const tensor_view* q = a.find(nom);
+        verifier(q != nullptr && q->type == ggml_type::F32, "the small model has the matrix the test changes");
+        if (q == nullptr) return 1;
+        int appels = 0;
+        atelier::reecrire_gguf(a, { { nom, ggml_type::F16 } }, sortie,
+            [&](const tensor_view& t, ggml_type type, std::vector<uint8_t>& buf) {
+                ++appels;
+                verifier(t.name == nom && type == ggml_type::F16 && buf.size() == t.elements() * 2,
+                         "the new matrix is asked for by its name, with room for its new format");
+                for (size_t i = 0; i < buf.size(); ++i) buf[i] = static_cast<uint8_t>(i % 59);
+            });
+        verifier(appels == 1, "only the changed matrix is asked for");
+
+        const model_file b(sortie);
+        verifier(b.tensors().size() == a.tensors().size(), "the rewritten model has all its tensors");
+        verifier(b.size() < a.size(), "the rewritten model is smaller");
+        verifier(b.reader().at("general.architecture").s == a.reader().at("general.architecture").s,
+                 "the metadata are kept");
+        bool pareils = true, neuf = true;
+        for (const tensor_view& t : a.tensors())
+        {
+            const tensor_view* u = b.find(t.name);
+            if (u == nullptr || u->dims != t.dims) { pareils = false; continue; }
+            if (t.name == nom)
+            {
+                neuf = u->type == ggml_type::F16;
+                for (size_t i = 0; neuf && i < u->nbytes; ++i) neuf = u->data[i] == i % 59;
+            }
+            else
+                pareils = pareils && u->type == t.type && u->nbytes == t.nbytes && std::memcmp(u->data, t.data, t.nbytes) == 0;
+        }
+        verifier(pareils, "every other tensor is the same, bit for bit");
+        verifier(neuf, "the changed matrix holds the bytes that were given");
+
+        // Un fournisseur qui se trompe de taille : refus, et le fichier d'avant reste en place.
+        const std::vector<uint8_t> garde = octets(sortie);
+        bool refuse = false;
+        try
+        {
+            atelier::reecrire_gguf(a, { { nom, ggml_type::F16 } }, sortie,
+                [](const tensor_view&, ggml_type, std::vector<uint8_t>& buf) { buf.pop_back(); });
+        }
+        catch (const std::exception&) { refuse = true; }
+        verifier(refuse && octets(sortie) == garde, "a matrix of the wrong size is refused, the previous file stays");
+    }
+    catch (const std::exception& e)
+    {
+        std::printf("FAIL: %s\n", e.what());
+        ++echecs;
+    }
+    if (echecs == 0) std::printf("all checks passed\n");
+    else std::printf("%d check(s) failed\n", echecs);
+    return echecs == 0 ? 0 : 1;
+}

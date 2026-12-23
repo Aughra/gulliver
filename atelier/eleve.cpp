@@ -39,6 +39,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <functional>
+#include <map>
 #include <memory>
 #include <numeric>
 #include <random>
@@ -55,7 +57,9 @@
 #include "../engine/qkernels.h"
 #include "../engine/thread_pool.h"
 #include "lecons.h"
+#include "lora.h"
 #include "meilleur.h"
+#include "reecrire.h"
 #include "tampon.h"
 
 using namespace gulliver;
@@ -639,6 +643,8 @@ namespace
         long V = 0, D = 0, L = 0, H = 0, KVH = 0, hd = 0, F = 0, rope_dims = 0;
         double eps = 1e-5, es = 1.0, rs = 1.0, as = 0.0, ls = 1.0;
         double rope_base = 10000.0, rope_freq_scale = 1.0, rope_attn_factor = 1.0;
+        // Qwen3 : une norme par tête sur les requêtes et les clés, et la rotation par moitiés de tête.
+        bool normes_qk = false, moities = false;
         long Dq() const { return H * hd; }
         long Dkv() const { return KVH * hd; }
     };
@@ -656,8 +662,35 @@ namespace
         atelier::tampon<R> all;
         // Décalages dans all.
         size_t E = 0, on = 0;
-        struct couche { size_t an, wq, wk, wv, wo, fn, wg, wu, wd; };
+        struct couche { size_t an, wq, wk, wv, wo, fn, wg, wu, wd, qn, kn; };   // qn, kn : seulement avec normes_qk
         std::vector<couche> c;
+
+        /*
+            En fenêtre (QLoRA, étape 12b), les sept matrices de toutes les couches partagent la même place : une
+            seule couche y est dépliée à la fois.  Les normes restent à demeure.  Le vocabulaire vient en dernier,
+            pour que les gradients puissent s'en passer sans déplacer le reste.
+        */
+        void disposer_fenetre(const forme& fo, bool vocabulaire)
+        {
+            f = fo;
+            size_t at = 0;
+            auto take = [&](size_t n) { const size_t a = at; at += n; return a; };
+            const size_t D = static_cast<size_t>(f.D), Dq = static_cast<size_t>(f.Dq()),
+                         Dkv = static_cast<size_t>(f.Dkv()), F = static_cast<size_t>(f.F);
+            couche x{};
+            x.wq = take(Dq * D); x.wk = take(Dkv * D); x.wv = take(Dkv * D); x.wo = take(D * Dq);
+            x.wg = take(F * D); x.wu = take(F * D); x.wd = take(D * F);
+            c.assign(static_cast<size_t>(f.L), x);
+            for (auto& l : c)
+            {
+                l.an = take(D); l.fn = take(D);
+                if (f.normes_qk) { l.qn = take(static_cast<size_t>(f.hd)); l.kn = take(static_cast<size_t>(f.hd)); }
+            }
+            on = take(D);
+            E = at;
+            if (vocabulaire) take(static_cast<size_t>(f.V) * D);
+            all.assign(at, R(0));
+        }
 
         void disposer(const forme& fo)
         {
@@ -672,6 +705,7 @@ namespace
             {
                 l.an = take(D); l.wq = take(Dq * D); l.wk = take(Dkv * D); l.wv = take(Dkv * D);
                 l.wo = take(D * Dq); l.fn = take(D); l.wg = take(F * D); l.wu = take(F * D); l.wd = take(D * F);
+                if (f.normes_qk) { l.qn = take(static_cast<size_t>(f.hd)); l.kn = take(static_cast<size_t>(f.hd)); }
             }
             on = take(D);
             all.assign(at, R(0));
@@ -681,6 +715,40 @@ namespace
         // L'opérande d'un noyau du GPU qui commence au tenseur rangé à off ; invalide hors du GPU.
         gulliver::metal_view vue(size_t off) const { return all.vue(off); }
     };
+
+    /*
+        Les poids en fenêtre : « presenter » met une couche en place avant qu'on la lise, « rendre » reprend son
+        gradient quand la passe arrière la quitte.  Le vocabulaire est alors gelé : son gradient n'est pas formé.
+    */
+    struct crochets
+    {
+        std::function<void(long)> presenter, rendre;
+    };
+
+    // LoRA (étape 12a) corrige les sept matrices de chaque couche ; embeddings et normes restent gelés.
+    template <typename R>
+    atelier::lora<R> corrections(const poids<R>& w, long rang, double alpha, unsigned graine)
+    {
+        const forme& f = w.f;
+        atelier::lora<R> lo;
+        for (const auto& c : w.c)
+        {
+            lo.ajouter(c.wq, f.Dq(), f.D);
+            lo.ajouter(c.wk, f.Dkv(), f.D);
+            lo.ajouter(c.wv, f.Dkv(), f.D);
+            lo.ajouter(c.wo, f.D, f.Dq());
+            lo.ajouter(c.wg, f.F, f.D);
+            lo.ajouter(c.wu, f.F, f.D);
+            lo.ajouter(c.wd, f.D, f.F);
+        }
+        lo.preparer(rang, alpha, graine);
+        return lo;
+    }
+
+    // Le produit de matrices de l'atelier, sous la forme que lora.h attend.
+    const auto mm_lora = [](bool ta, bool tb, long M, long N, long K, auto alpha, const auto* A, long lda,
+                            const auto* B, long ldb, auto beta, auto* C, long ldc)
+    { mm(ta, tb, M, N, K, alpha, A, lda, B, ldb, beta, C, ldc); };
 
     // Une leçon et son format : l'en-tête partagé avec le maître.
     using atelier::lecon;
@@ -706,11 +774,14 @@ namespace
     struct calcul
     {
         const poids<R>& w;
-        explicit calcul(const poids<R>& w_) : w(w_) {}
+        const crochets* fen = nullptr;
+        explicit calcul(const poids<R>& w_, const crochets* fen_ = nullptr) : w(w_), fen(fen_) {}
 
         // Ce que la passe avant garde, par couche.
         struct garde
         {
+            atelier::tampon<R> q0, k0;   // q et k d'avant leur norme, et l'inverse de leur taille (Qwen3)
+            std::vector<R> rq, rk;
             std::vector<R> x, r1, xm, r2;
             /*
                 xn et O deviennent des tampons à l'étape 8 : ce sont les opérandes des quatre gradients de poids de
@@ -924,6 +995,8 @@ namespace
         // L'ordre des sites d'envoi de la passe courante (relevé seulement).
         std::vector<site_envoi> sites_;
 
+        std::vector<R> dn_;   // le retour à travers une norme de q ou de k
+
         void tables(long T)
         {
             const forme& f = w.f;
@@ -946,12 +1019,13 @@ namespace
             }
         }
 
-        // Rotation des positions (paires consécutives) de rows lignes de heads têtes ; inverse : la transposée.
+        // Rotation des positions (paires consécutives, ou moitiés de tête pour Qwen3) de rows lignes de heads têtes ; inverse : la transposée.
         void rope(R* x, long T, long heads, bool inverse) const
         {
             chrono_phase ph(PH_EL_ROPE);   // tous les sites d'un coup : quatre appels par couche, aucun dans pour(H, …)
             const forme& f = w.f;
             const long half = f.rope_dims / 2, hd = f.hd;
+            const long pas = f.moities ? 1 : 2, ecart = f.moities ? half : 1;
             par(T, [&](long t) {
                 const R* c = cos_.data() + t * half;
                 const R* s = sin_.data() + t * half;
@@ -960,26 +1034,27 @@ namespace
                     R* v = x + (t * heads + h) * hd;
                     for (long i = 0; i < half; ++i)
                     {
-                        const R x0 = v[2 * i], x1 = v[2 * i + 1];
+                        const R x0 = v[pas * i], x1 = v[pas * i + ecart];
                         if (!inverse)
                         {
-                            v[2 * i] = x0 * c[i] - x1 * s[i];
-                            v[2 * i + 1] = x0 * s[i] + x1 * c[i];
+                            v[pas * i] = x0 * c[i] - x1 * s[i];
+                            v[pas * i + ecart] = x0 * s[i] + x1 * c[i];
                         }
                         else
                         {
-                            v[2 * i] = x0 * c[i] + x1 * s[i];
-                            v[2 * i + 1] = -x0 * s[i] + x1 * c[i];
+                            v[pas * i] = x0 * c[i] + x1 * s[i];
+                            v[pas * i + ecart] = -x0 * s[i] + x1 * c[i];
                         }
                     }
                 }
             });
         }
 
-        void rmsnorm(const R* x, const R* gamma, R* y, R* rinv, long T) const
+        // T lignes de D nombres (D = 0 : la largeur du modèle) ; Qwen3 y passe aussi chaque tête de q et de k.
+        void rmsnorm(const R* x, const R* gamma, R* y, R* rinv, long T, long D = 0) const
         {
             chrono_phase ph(PH_EL_RMSNORM);
-            const long D = w.f.D;
+            if (D == 0) D = w.f.D;
             const R eps = static_cast<R>(w.f.eps);
             par(T, [&](long t) {
                 const R* xr = x + t * D;
@@ -992,9 +1067,9 @@ namespace
         }
 
         // dx (ajouté) et dgamma (ajouté) de y = x · r · gamma.
-        void rmsnorm_back(const R* x, const R* gamma, const R* rinv, const R* dy, R* dx, R* dgamma, long T) const
+        void rmsnorm_back(const R* x, const R* gamma, const R* rinv, const R* dy, R* dx, R* dgamma, long T, long D = 0) const
         {
-            const long D = w.f.D;
+            if (D == 0) D = w.f.D;
             std::vector<R> dg(static_cast<size_t>(T * D));
             par(T, [&](long t) {
                 const R* xr = x + t * D;
@@ -1036,6 +1111,7 @@ namespace
             const R rs = static_cast<R>(f.rs);
             for (long li = 0; li < f.L; ++li)
             {
+                if (fen) fen->presenter(li);
                 const auto& c = w.c[static_cast<size_t>(li)];
                 garde& G = g_[static_cast<size_t>(li)];
                 G.x = x_;
@@ -1048,6 +1124,18 @@ namespace
                 mm(false, true, T, Dq, D, R(1), G.xn.data(), D, w.p(c.wq), D, R(0), G.q.data(), Dq);
                 mm(false, true, T, Dkv, D, R(1), G.xn.data(), D, w.p(c.wk), D, R(0), G.k.data(), Dkv);
                 mm(false, true, T, Dkv, D, R(1), G.xn.data(), D, w.p(c.wv), D, R(0), G.v.data(), Dkv);
+                if (f.normes_qk)
+                {
+                    const auto normer = [&](atelier::tampon<R>& y, atelier::tampon<R>& avant_norme,
+                                            std::vector<R>& ri, size_t gamma, long tetes) {
+                        avant_norme.dimensionner(static_cast<size_t>(T * tetes * hd));
+                        std::copy_n(y.data(), T * tetes * hd, avant_norme.data());
+                        ri.resize(static_cast<size_t>(T * tetes));
+                        rmsnorm(avant_norme.data(), w.p(gamma), y.data(), ri.data(), T * tetes, hd);
+                    };
+                    normer(G.q, G.q0, G.rq, c.qn, H);
+                    normer(G.k, G.k0, G.rk, c.kn, f.KVH);
+                }
                 rope(G.q.data(), T, H, false);
                 rope(G.k.data(), T, f.KVH, false);
                 G.P.assign(static_cast<size_t>(H * T * T), R(0));
@@ -1275,8 +1363,8 @@ namespace
             attendre_gpu(PH_ATT_VOC_AR);
             // dE part sans qu'on l'attende : il ne sera lu qu'à la fin du lot, et z_ comme sel_ ne seront réécrits
             // qu'à la leçon suivante.  L'attente de fin de passe arrière le rattrape, après les 28 couches.
-            const bool e1 = produit_gpu(true, false, f.V, D, Rn, ls, z_, 0, f.V, sel_, 0, D, R(1), d.all, d.E, D);
-            envoyer_gpu(SE_VOC_DE);
+            const bool e1 = fen || produit_gpu(true, false, f.V, D, Rn, ls, z_, 0, f.V, sel_, 0, D, R(1), d.all, d.E, D);
+            if (!fen) envoyer_gpu(SE_VOC_DE);
             if (!e1) mm(true, false, f.V, D, Rn, ls, z_.data(), f.V, sel_.data(), D, R(1), d.p(d.E), D);
             if (!e2) mm(false, false, Rn, D, f.V, ls, z_.data(), f.V, w.p(w.E), D, R(0), dsel_.data(), D);
             std::vector<R> dxf(static_cast<size_t>(T * D), R(0)), dx(static_cast<size_t>(T * D), R(0));
@@ -1305,6 +1393,7 @@ namespace
             atelier::tampon<R>& dv = dv_;
             for (long li = f.L - 1; li >= 0; --li)
             {
+                if (fen) fen->presenter(li);
                 const auto& c = w.c[static_cast<size_t>(li)];
                 const auto& cd = d.c[static_cast<size_t>(li)];
                 garde& G = g_[static_cast<size_t>(li)];
@@ -1431,6 +1520,18 @@ namespace
                 }); }
                 rope(dq.data(), T, H, true);
                 rope(dk.data(), T, f.KVH, true);
+                if (f.normes_qk)
+                {
+                    const auto retour = [&](atelier::tampon<R>& dy, const atelier::tampon<R>& avant_norme,
+                                            const std::vector<R>& ri, size_t gamma, size_t dgamma, long tetes) {
+                        dn_.assign(static_cast<size_t>(T * tetes * hd), R(0));
+                        rmsnorm_back(avant_norme.data(), w.p(gamma), ri.data(), dy.data(), dn_.data(), d.p(dgamma),
+                                     T * tetes, hd);
+                        std::copy_n(dn_.data(), T * tetes * hd, dy.data());
+                    };
+                    retour(dq, G.q0, G.rq, c.qn, cd.qn, H);
+                    retour(dk, G.k0, G.rk, c.kn, cd.kn, f.KVH);
+                }
                 /*
                     Les trois gradients de poids des projections d'entrée : au GPU, en vol, puis le processeur
                     enchaîne sur les trois dxn, qui sont le chemin critique.  « Tous ou aucun » : gpu_possible
@@ -1456,6 +1557,12 @@ namespace
                 mm(false, false, T, D, Dkv, R(1), dk.data(), Dkv, w.p(c.wk), D, R(1), dxn.data(), D);
                 mm(false, false, T, D, Dkv, R(1), dv.data(), Dkv, w.p(c.wv), D, R(1), dxn.data(), D);
                 rmsnorm_back(G.x.data(), w.p(c.an), G.r1.data(), dxn.data(), dx.data(), d.p(cd.an), T);
+                if (fen)
+                {
+                    // Les gradients de cette couche peuvent être encore en vol, et la suivante reprend leur place.
+                    attendre_gpu(PH_ATT_FIN);
+                    fen->rendre(li);
+                }
             }
             /*
                 L'attente garantie de fin de passe arrière (chantier X9, étape 7).  Dès qu'un gradient de poids part
@@ -1465,6 +1572,8 @@ namespace
                 après, lirait de toute façon un d.all incomplet.
             */
             attendre_gpu(PH_ATT_FIN);
+
+            if (fen) return;   // vocabulaire gelé
 
             // L'entrée : x0 = E[token] · es.
             chrono_phase ph_emb(PH_EL_EMBEDDINGS);
@@ -1483,21 +1592,23 @@ namespace
     forme forme_de(const model_config& cfg)
     {
         const bool llama_like = cfg.arch == "llama" || cfg.arch == "mistral" || cfg.arch == "granite";
-        if (!llama_like || cfg.n_experts > 0 || cfg.recurrent() || cfg.qkv_bias || cfg.qk_norm || cfg.fused_qkv
-            || cfg.yarn || !cfg.rope_freq_factors.empty() || cfg.rope != rope_style::norm || !cfg.tied_embeddings)
-            throw std::runtime_error("atelier_eleve: only dense llama/granite models with tied embeddings, no bias, "
-                                     "no q/k norm and plain rotary positions are supported");
+        const bool qwen3 = cfg.arch == "qwen3";
+        if ((!llama_like && !qwen3) || cfg.n_experts > 0 || cfg.recurrent() || cfg.qkv_bias || cfg.qk_norm != qwen3 || cfg.fused_qkv
+            || cfg.yarn || !cfg.rope_freq_factors.empty() || cfg.rope != (qwen3 ? rope_style::neox : rope_style::norm) || !cfg.tied_embeddings)
+            throw std::runtime_error("atelier_eleve: only dense llama, granite and qwen3 models with tied embeddings, "
+                                     "no bias and plain rotary positions are supported");
         forme f;
         f.V = cfg.vocab; f.D = cfg.d_model; f.L = cfg.n_layers; f.H = cfg.n_heads; f.KVH = cfg.n_kv_heads;
         f.hd = cfg.head_dim; f.F = cfg.d_ffn; f.rope_dims = cfg.rope_dims; f.eps = cfg.rms_eps;
         f.es = cfg.embedding_scale; f.rs = cfg.residual_scale; f.as = cfg.attention_scale; f.ls = cfg.logit_scale;
         f.rope_base = cfg.rope_base; f.rope_freq_scale = cfg.rope_freq_scale; f.rope_attn_factor = cfg.rope_attn_factor;
+        f.normes_qk = qwen3; f.moities = qwen3;
         if (f.rope_dims != f.hd) throw std::runtime_error("atelier_eleve: partial rotary positions are not supported");
         return f;
     }
 
     // Le nom GGUF de chaque morceau de poids, avec son décalage et son nombre d'éléments.
-    struct morceau { std::string nom; size_t off; size_t n; };
+    struct morceau { std::string nom; size_t off; size_t n; long couche = -1; bool norme = false; };
 
     std::vector<morceau> morceaux(const poids<float>& w)
     {
@@ -1505,45 +1616,67 @@ namespace
         const size_t D = static_cast<size_t>(f.D), Dq = static_cast<size_t>(f.Dq()),
                      Dkv = static_cast<size_t>(f.Dkv()), F = static_cast<size_t>(f.F);
         std::vector<morceau> m;
-        m.push_back({ "token_embd.weight", w.E, static_cast<size_t>(f.V) * D });
+        m.push_back({ "token_embd.weight", w.E, static_cast<size_t>(f.V) * D, -1, false });
         for (long li = 0; li < f.L; ++li)
         {
             const auto& c = w.c[static_cast<size_t>(li)];
             const std::string b = "blk." + std::to_string(li) + ".";
-            m.push_back({ b + "attn_norm.weight", c.an, D });
-            m.push_back({ b + "attn_q.weight", c.wq, Dq * D });
-            m.push_back({ b + "attn_k.weight", c.wk, Dkv * D });
-            m.push_back({ b + "attn_v.weight", c.wv, Dkv * D });
-            m.push_back({ b + "attn_output.weight", c.wo, D * Dq });
-            m.push_back({ b + "ffn_norm.weight", c.fn, D });
-            m.push_back({ b + "ffn_gate.weight", c.wg, F * D });
-            m.push_back({ b + "ffn_up.weight", c.wu, F * D });
-            m.push_back({ b + "ffn_down.weight", c.wd, D * F });
+            m.push_back({ b + "attn_norm.weight", c.an, D, li, true });
+            m.push_back({ b + "attn_q.weight", c.wq, Dq * D, li, false });
+            m.push_back({ b + "attn_k.weight", c.wk, Dkv * D, li, false });
+            m.push_back({ b + "attn_v.weight", c.wv, Dkv * D, li, false });
+            m.push_back({ b + "attn_output.weight", c.wo, D * Dq, li, false });
+            m.push_back({ b + "ffn_norm.weight", c.fn, D, li, true });
+            m.push_back({ b + "ffn_gate.weight", c.wg, F * D, li, false });
+            m.push_back({ b + "ffn_up.weight", c.wu, F * D, li, false });
+            m.push_back({ b + "ffn_down.weight", c.wd, D * F, li, false });
+            if (f.normes_qk)
+            {
+                m.push_back({ b + "attn_q_norm.weight", c.qn, static_cast<size_t>(f.hd), li, true });
+                m.push_back({ b + "attn_k_norm.weight", c.kn, static_cast<size_t>(f.hd), li, true });
+            }
         }
-        m.push_back({ "output_norm.weight", w.on, D });
+        m.push_back({ "output_norm.weight", w.on, D, -1, true });
         return m;
     }
 
-    // Les poids du fichier, développés en float (rangés par lignes : une ligne GGUF = une ligne de la matrice).
-    poids<float> charger(const model_file& file, const model_config& cfg)
+    // Un tenseur du fichier, déplié en float (rangé par lignes : une ligne GGUF = une ligne de la matrice).
+    void deplier(const model_file& file, const morceau& m, float* ou)
+    {
+        const tensor_view* t = file.find(m.nom);
+        if (!t || t->elements() != m.n) throw std::runtime_error("atelier_eleve: tensor " + m.nom + " is missing or has another shape");
+        const long cols = static_cast<long>(t->dims[0]);
+        const long rows = static_cast<long>(m.n) / cols;
+        const size_t rb = qk_row_bytes(t->type, cols);
+        par(rows, [&](long r) {
+            qk_dequantize_row(t->type, t->data + static_cast<size_t>(r) * rb, ou + static_cast<size_t>(r * cols), cols);
+        });
+    }
+
+    // Les poids du fichier.  En fenêtre, les matrices des couches n'y sont pas : elles viendront une couche à la fois.
+    poids<float> charger(const model_file& file, const model_config& cfg, bool fenetre = false)
     {
         // L'élève se réécrit d'un bloc, par copie de son fichier : un modèle en plusieurs fichiers n'en est pas un.
         if (file.part_count() > 1)
             throw std::runtime_error("atelier_eleve: a model split into several files cannot be trained");
         poids<float> w;
-        w.disposer(forme_de(cfg));
+        if (fenetre) w.disposer_fenetre(forme_de(cfg), true);
+        else w.disposer(forme_de(cfg));
         for (const morceau& m : morceaux(w))
-        {
-            const tensor_view* t = file.find(m.nom);
-            if (!t || t->elements() != m.n) throw std::runtime_error("atelier_eleve: tensor " + m.nom + " is missing or has another shape");
-            const long cols = static_cast<long>(t->dims[0]);
-            const long rows = static_cast<long>(m.n) / cols;
-            const size_t rb = qk_row_bytes(t->type, cols);
-            for (long r = 0; r < rows; ++r)
-                qk_dequantize_row(t->type, t->data + static_cast<size_t>(r) * rb, w.p(m.off) + static_cast<size_t>(r * cols), cols);
-        }
+            if (!fenetre || m.couche < 0 || m.norme) deplier(file, m, w.p(m.off));
         return w;
     }
+
+    // Les sept matrices de chaque couche, dans l'ordre de « corrections ».
+    std::vector<std::vector<morceau>> matrices_de(const poids<float>& w)
+    {
+        std::vector<std::vector<morceau>> r(static_cast<size_t>(w.f.L));
+        for (const morceau& m : morceaux(w))
+            if (m.couche >= 0 && !m.norme) r[static_cast<size_t>(m.couche)].push_back(m);
+        return r;
+    }
+
+    bool reecrivable(ggml_type t) { return t == ggml_type::Q8_0 || t == ggml_type::F16 || t == ggml_type::F32; }
 
     uint16_t vers_demi(float x)
     {
@@ -1578,8 +1711,40 @@ namespace
     }
 
     // Copie du fichier d'origine, chaque tenseur réécrit à sa place.
-    void ecrire_gguf(const model_file& file, const poids<float>& w, const std::string& sortie)
+    void ecrire_gguf(const model_file& file, const poids<float>& w, const std::string& sortie,
+                     const crochets* fen = nullptr)
     {
+        /*
+            Une base que « encoder » ne sait pas refaire (Q4_K_M) : ses matrices passent en Q8_0, et le fichier est
+            refait autour d'elles.  Le vocabulaire et les normes, gelés avec LoRA, sont recopiés tels quels.
+        */
+        std::map<std::string, ggml_type> nouveaux;
+        std::map<std::string, morceau> par_nom;
+        bool sur_place = true;
+        for (const morceau& m : morceaux(w))
+        {
+            const ggml_type t = file.find(m.nom)->type;
+            sur_place = sur_place && reecrivable(t);
+            if (m.couche < 0 || m.norme) continue;
+            nouveaux[m.nom] = reecrivable(t) ? t : ggml_type::Q8_0;
+            par_nom.emplace(m.nom, m);
+        }
+        if (!sur_place)
+        {
+            long presente = -1;
+            atelier::reecrire_gguf(file, nouveaux, sortie, [&](const tensor_view& t, ggml_type type, std::vector<uint8_t>& buf) {
+                const morceau& m = par_nom.at(t.name);
+                if (fen && m.couche != presente) fen->presenter(m.couche);
+                presente = m.couche;
+                const long cols = static_cast<long>(t.dims[0]);
+                const size_t rb = qk_row_bytes(type, cols);
+                par(static_cast<long>(m.n) / cols, [&](long r) {
+                    encoder(type, w.p(m.off) + static_cast<size_t>(r * cols), cols, buf.data() + static_cast<size_t>(r) * rb);
+                });
+            });
+            return;
+        }
+
         const std::string tmp = sortie + ".partial";
         {
             std::ifstream in(file.path(), std::ios::binary);
@@ -1590,6 +1755,7 @@ namespace
         std::fstream out(tmp, std::ios::binary | std::ios::in | std::ios::out);
         for (const morceau& m : morceaux(w))
         {
+            if (fen && m.couche >= 0) fen->presenter(m.couche);
             const tensor_view* t = file.find(m.nom);
             const long cols = static_cast<long>(t->dims[0]);
             const long rows = static_cast<long>(m.n) / cols;
@@ -1645,9 +1811,10 @@ namespace
     }
 
     // Perte moyenne et accord sur des leçons.
-    void evaluer(const poids<float>& w, const std::vector<lecon>& ls, double& perte, double& accord)
+    void evaluer(const poids<float>& w, const std::vector<lecon>& ls, double& perte, double& accord,
+                 const crochets* fen = nullptr)
     {
-        calcul<float> c(w);
+        calcul<float> c(w, fen);
         double total = 0;
         long n = 0, ok = 0;
         std::vector<long> rows;
@@ -1667,12 +1834,15 @@ namespace
     // Les commandes.
 
     // La passe arrière d'un modèle minuscule tiré au hasard, en double, contre des différences finies centrées.
-    int verifier()
+    // qwen : la forme de Qwen3, avec ses normes de q et de k et sa rotation par moitiés de tête.
+    int verifier(bool qwen)
     {
         forme f;
         f.V = 37; f.D = 16; f.L = 2; f.H = 4; f.KVH = 2; f.hd = 4; f.F = 24; f.rope_dims = 4;
         f.es = 3.0; f.rs = 0.5; f.as = 0.3; f.ls = 2.0; f.rope_base = 100.0; f.eps = 1e-5;
         poids<double> w, d;
+        f.normes_qk = f.moities = qwen;
+        std::printf("%s\n", qwen ? "qwen3 shape:" : "llama shape:");
         w.disposer(f);
         d.disposer(f);
         std::mt19937 rng(7);
@@ -1681,6 +1851,7 @@ namespace
         for (long li = 0; li < f.L; ++li)
         {
             for (long i = 0; i < f.D; ++i) { w.p(w.c[static_cast<size_t>(li)].an)[i] += 1.0; w.p(w.c[static_cast<size_t>(li)].fn)[i] += 1.0; }
+            for (long i = 0; qwen && i < f.hd; ++i) { w.p(w.c[static_cast<size_t>(li)].qn)[i] += 1.0; w.p(w.c[static_cast<size_t>(li)].kn)[i] += 1.0; }
         }
         for (long i = 0; i < f.D; ++i) w.p(w.on)[i] += 1.0;
         const std::vector<int> tokens = { 3, 17, 5, 9, 30, 1, 22, 8, 14 };
@@ -1812,6 +1983,94 @@ namespace
                         "its gradient against the same mixture of hard gradients, worst relative error %.3g\n",
                         ecart_valeur, pire);
             if (pire > 1e-10 || ecart_valeur > 1e-12) return 1;
+        }
+        /*
+            Quatrième contrôle : LoRA par projection.  Les nombres entraînés sont B et A ; les poids du modèle n'en
+            sont que la conséquence.  B part au hasard et non à zéro : à zéro, le gradient de A serait nul et ne
+            prouverait rien.  Le départ à zéro, lui, doit rendre la base au bit près.
+        */
+        {
+            atelier::lora<double> lo = corrections(w, 2, 6.0, 11);
+            poids<double> we;
+            we.disposer(f);
+            std::copy(w.all.begin(), w.all.end(), we.all.begin());
+            lo.appliquer(w.all.data(), we.all.data(), mm_lora);
+            const bool intacte = std::equal(w.all.begin(), w.all.end(), we.all.begin());
+            for (const auto& x : lo.mats)
+                for (size_t i = 0; i < static_cast<size_t>(x.n * lo.r); ++i) lo.p[x.b + i] = nd(rng);
+            auto loss = [&]() {
+                lo.appliquer(w.all.data(), we.all.data(), mm_lora);
+                calcul<double> c(we);
+                c.avant(tokens, rows);
+                long ok = 0;
+                return c.perte(targets, ok, 1.0);
+            };
+            loss();
+            std::fill(d.all.begin(), d.all.end(), 0.0);
+            {
+                calcul<double> c(we);
+                c.avant(tokens, rows);
+                long ok = 0;
+                c.perte(targets, ok, 1.0);
+                c.arriere(tokens, d);
+            }
+            lo.projeter(d.all.data(), mm_lora);
+            // La même leçon avec une seule couche en place à la fois (étape 12b) : mêmes gradients, au bit près.
+            bool pareils = true;
+            {
+                poids<double> wf, df;
+                wf.disposer_fenetre(f, true);
+                df.disposer_fenetre(f, false);
+                std::copy_n(w.p(w.E), static_cast<size_t>(f.V * f.D), wf.p(wf.E));
+                std::copy_n(w.p(w.on), static_cast<size_t>(f.D), wf.p(wf.on));
+                for (size_t li = 0; li < w.c.size(); ++li)
+                {
+                    std::copy_n(w.p(w.c[li].an), static_cast<size_t>(f.D), wf.p(wf.c[li].an));
+                    std::copy_n(w.p(w.c[li].fn), static_cast<size_t>(f.D), wf.p(wf.c[li].fn));
+                    if (!qwen) continue;
+                    std::copy_n(w.p(w.c[li].qn), static_cast<size_t>(f.hd), wf.p(wf.c[li].qn));
+                    std::copy_n(w.p(w.c[li].kn), static_cast<size_t>(f.hd), wf.p(wf.c[li].kn));
+                }
+                atelier::lora<double> lf = corrections(wf, 2, 6.0, 11);
+                lf.p = lo.p;
+                crochets cr;
+                cr.presenter = [&](long li) {
+                    for (size_t i = static_cast<size_t>(li) * 7; i < static_cast<size_t>(li + 1) * 7; ++i)
+                        lf.appliquer_une(lf.mats[i], w.all.data() + lo.mats[i].off, wf.p(lf.mats[i].off), mm_lora);
+                };
+                cr.rendre = [&](long li) {
+                    for (size_t i = static_cast<size_t>(li) * 7; i < static_cast<size_t>(li + 1) * 7; ++i)
+                        lf.projeter_une(lf.mats[i], df.p(lf.mats[i].off), 1.0, mm_lora);
+                    std::fill(df.all.begin(), df.all.end(), 0.0);
+                };
+                calcul<double> c(wf, &cr);
+                c.avant(tokens, rows);
+                long ok = 0;
+                c.perte(targets, ok, 1.0);
+                c.arriere(tokens, df);
+                pareils = lf.g == lo.g;
+                std::printf("window check: one layer in place at a time, %zu numbers instead of %zu, gradients %s\n",
+                            wf.all.size(), w.all.size(), pareils ? "identical" : "DIFFERENT");
+            }
+            if (!pareils) return 1;
+            double pire = 0;
+            const double h = 1e-5;
+            for (size_t i = 0; i < lo.p.size(); ++i)
+            {
+                const double keep = lo.p[i];
+                lo.p[i] = keep + h;
+                const double lp = loss();
+                lo.p[i] = keep - h;
+                const double lm = loss();
+                lo.p[i] = keep;
+                const double num = (lp - lm) / (2 * h);
+                pire = std::max(pire, std::fabs(num - lo.g[i])
+                                      / std::max(1e-6, std::fabs(num) + std::fabs(lo.g[i])));
+            }
+            std::printf("LoRA gradient check (rank 2): %zu parameters, worst relative error %.3g; "
+                        "a fresh correction leaves the base %s\n", lo.p.size(), pire, intacte ? "untouched" : "CHANGED");
+            if (!intacte) return 1;
+            pire_global = std::max(pire_global, pire);
         }
         std::fflush(stdout);
         // Les différences finies de la cible douce portent sur une perte plus petite : le seuil y est plus large,
@@ -2190,17 +2449,38 @@ namespace
         return 0;
     }
 
+    // Le modèle tel quel, ses matrices en Q8_0 : ce qu'écrit un entraînement LoRA dont les corrections sont nulles.
+    int reecrire(const std::string& gguf, const std::string& sortie)
+    {
+        const auto file = std::make_shared<const model_file>(gguf);
+        poids<float> w = charger(*file, read_model_config(*file), true);
+        const std::vector<std::vector<morceau>> matrices = matrices_de(w);
+        crochets cr;
+        cr.presenter = [&](long li) {
+            for (const morceau& m : matrices[static_cast<size_t>(li)]) deplier(*file, m, w.p(m.off));
+        };
+        ecrire_gguf(*file, w, sortie, &cr);
+        std::printf("%s written\n", sortie.c_str());
+        return 0;
+    }
+
     int comparer(const std::string& path, const std::string& lecons)
     {
         auto file = std::make_shared<model_file>(path);
         model_config cfg = read_model_config(*file);
-        poids<float> w = charger(*file, cfg);
+        // Une couche dépliée à la fois : même calcul, et un modèle de 4 milliards de paramètres y tient.
+        poids<float> w = charger(*file, cfg, true);
+        const std::vector<std::vector<morceau>> matrices = matrices_de(w);
+        crochets cr;
+        cr.presenter = [&](long li) {
+            for (const morceau& m : matrices[static_cast<size_t>(li)]) deplier(*file, m, w.p(m.off));
+        };
         std::vector<lecon> ls = lire_lecons(lecons, 1024);
         if (ls.empty()) throw std::runtime_error("atelier_eleve: no lesson");
         const lecon& l = ls[0];
         std::vector<long> rows;
         for (long p = 0; p < static_cast<long>(l.tokens.size()); p += 7) rows.push_back(p);
-        calcul<float> c(w);
+        calcul<float> c(w, &cr);
         c.avant(l.tokens, rows);
 
         qk_set_exact_products(true);
@@ -2292,7 +2572,71 @@ namespace
     {
         auto file = std::make_shared<model_file>(path);
         model_config cfg = read_model_config(*file);
-        poids<float> w = charger(*file, cfg);
+        /*
+            LoRA (étape 12) : ce qu'on entraîne n'est plus le tableau des poids mais les corrections B et A, et les
+            poids en sont refaits depuis la base gelée.  Avec ATELIER_FENETRE=1, la base reste compressée dans son
+            fichier et une seule couche est dépliée à la fois.
+        */
+        const long rang = []() { const char* e = std::getenv("ATELIER_LORA"); return e ? std::atol(e) : 0L; }();
+        const bool fenetre = []() { const char* e = std::getenv("ATELIER_FENETRE"); return e && *e == '1'; }();
+        if (fenetre && rang <= 0) throw std::runtime_error("atelier_eleve: ATELIER_FENETRE needs ATELIER_LORA");
+        const bool en_double = pipeline && !fenetre;   // deux leçons en vol se disputeraient la fenêtre
+        const double alpha = [rang]() {
+            const char* e = std::getenv("ATELIER_LORA_ALPHA");
+            return e ? std::atof(e) : 2.0 * static_cast<double>(rang);
+        }();
+        const long arret_pas = []() { const char* e = std::getenv("ATELIER_PAS"); return e ? std::atol(e) : 0L; }();
+        poids<float> w = charger(*file, cfg, fenetre);
+        for (const morceau& m : morceaux(w))
+            if (arret_pas <= 0 && rang <= 0 && !reecrivable(file->find(m.nom)->type))
+                throw std::runtime_error("atelier_eleve: " + m.nom + " is in a format that cannot be written back; "
+                                         "only LoRA (ATELIER_LORA) or a short run (ATELIER_PAS) is possible on this model");
+        atelier::lora<float> lo;
+        poids<float> base, d;
+        if (rang > 0)
+        {
+            lo = corrections(w, rang, alpha, 1234);
+            std::printf("LoRA: rank %ld, alpha %g, %zu trained numbers%s\n", rang, alpha, lo.p.size(),
+                        fenetre ? ", one layer in place at a time" : "");
+        }
+        if (rang > 0 && !fenetre)
+        {
+            base.disposer(w.f);
+            std::copy(w.all.begin(), w.all.end(), base.all.begin());
+        }
+        if (fenetre) d.disposer_fenetre(w.f, false);
+        else d.disposer(w.f);
+        long en_place = -1;
+        const std::vector<std::vector<morceau>> matrices = matrices_de(w);
+        crochets cr;
+        cr.presenter = [&](long li) {
+            if (li == en_place) return;
+            for (size_t i = 0; i < 7; ++i)
+            {
+                const morceau& m = matrices[static_cast<size_t>(li)][i];
+                deplier(*file, m, w.p(m.off));
+                lo.appliquer_une(lo.mats[static_cast<size_t>(li) * 7 + i], nullptr, w.p(m.off), mm_lora);
+            }
+            en_place = li;
+        };
+        cr.rendre = [&](long li) {
+            for (size_t i = 0; i < 7; ++i)
+            {
+                const morceau& m = matrices[static_cast<size_t>(li)][i];
+                float* g = d.p(m.off);
+                lo.projeter_une(lo.mats[static_cast<size_t>(li) * 7 + i], g, 1.0f, mm_lora);
+                par(static_cast<long>(m.n / 65536 + 1), [&](long b) {
+                    const size_t i0 = std::min(m.n, static_cast<size_t>(b) * 65536);
+                    std::fill(g + i0, g + std::min(m.n, i0 + 65536), 0.0f);
+                });
+            }
+        };
+        const crochets* const fen = fenetre ? &cr : nullptr;
+        // Les corrections ont changé : les poids sont à refaire.
+        const auto refaire = [&]() {
+            if (fenetre) en_place = -1;
+            else if (rang > 0) lo.appliquer(base.all.data(), w.all.data(), mm_lora);
+        };
         std::vector<lecon> train, valid;
         const std::vector<lecon> toutes = lire_lecons(lecons, 1024);
         decrire_lecons(toutes);
@@ -2300,7 +2644,7 @@ namespace
         // Une validation plus courte pendant l'entraînement (les 120 premières leçons de validation), complète à la fin.
         std::vector<lecon> vpetit(valid.begin(), valid.begin() + std::min<long>(120, static_cast<long>(valid.size())));
         double vp = 0, va = 0;
-        evaluer(w, vpetit, vp, va);
+        evaluer(w, vpetit, vp, va, fen);
         long avec = 0;
         for (const lecon& l : train) avec += l.k > 0 ? 1 : 0;
         if (lambda > 0 && avec == 0)
@@ -2311,11 +2655,13 @@ namespace
                     train.size(), avec, lambda, valid.size(), vp, 100 * va);
         std::fflush(stdout);
 
-        poids<float> d, m1, m2;
-        d.disposer(w.f); m1.disposer(w.f); m2.disposer(w.f);
+        float* const nombres = rang > 0 ? lo.p.data() : w.all.data();
+        const float* const pentes = rang > 0 ? lo.g.data() : d.all.data();
+        const size_t n_nombres = rang > 0 ? lo.p.size() : w.all.size();
+        atelier::tampon<float> m1, m2;
+        m1.assign(n_nombres, 0.0f); m2.assign(n_nombres, 0.0f);
         const long par_epoque = (static_cast<long>(train.size()) + lot - 1) / lot;
         const long total = par_epoque * epoques, chauffe = std::min<long>(30, total / 10 + 1);
-        const long arret_pas = []() { const char* e = std::getenv("ATELIER_PAS"); return e ? std::atol(e) : 0L; }();
         /*
             Le meilleur élève (étape 11, logs/plan-atelier.md) : à chaque validation, l'élève et les moyennes
             glissantes de ses poids concourent, et la perte la plus basse est gardée.  La copie reste en mémoire
@@ -2326,6 +2672,8 @@ namespace
             const char* e = std::getenv("ATELIER_MOYENNE");
             return atelier::lire_moyennes(e ? e : "");
         }();
+        if (rang > 0 && !reglages.empty())
+            throw std::runtime_error("atelier_eleve: ATELIER_LORA and ATELIER_MOYENNE cannot be used together");
         std::vector<poids<float>> moyennes(reglages.size());
         for (poids<float>& m : moyennes)
         {
@@ -2344,8 +2692,18 @@ namespace
         const int candidats = 1 + static_cast<int>(moyennes.size());
         atelier::meilleur choix;
         choix.perte = vp;   // il faut au moins faire mieux que l'élève d'avant l'entraînement
+        // Avec LoRA, garder le meilleur, c'est garder ses corrections : la base ne change pas.
         poids<float> garde;
-        garde.disposer(w.f);
+        std::vector<float> garde_lora = lo.p;
+        if (rang <= 0) garde.disposer(w.f);
+        const auto avec_le_meilleur = [&](const auto& faire) {
+            if (rang <= 0) { faire(garde); return; }
+            std::swap(lo.p, garde_lora);
+            refaire();
+            faire(w);
+            std::swap(lo.p, garde_lora);
+            refaire();
+        };
         const float b1 = 0.9f, b2 = 0.999f, eps = 1e-8f;
         std::mt19937 rng(1234);
         std::vector<size_t> ordre(train.size());
@@ -2357,7 +2715,7 @@ namespace
             « evaluer » fait depuis toujours ; la passe arrière, elle, n'avait jamais été enchaînée, et le relevé
             des dix premiers pas le vérifie chiffre pour chiffre.
         */
-        calcul<float> c(w);
+        calcul<float> c(w, fen);
         /*
             Le second jeu, pour le pipeline (étape 11) : un objet de calcul ne tient qu'une **référence** aux
             poids, donc le dédoubler ne duplique que les tableaux de travail et les gardes, jamais les 350
@@ -2365,7 +2723,7 @@ namespace
             centaines de mégaoctets, et un entraînement séquentiel n'a pas à les payer.
         */
         std::unique_ptr<calcul<float>> c2;
-        if (pipeline) c2 = std::make_unique<calcul<float>>(w);
+        if (en_double) c2 = std::make_unique<calcul<float>>(w);
         calcul<float>* jeux[2] = { &c, c2.get() };
         const auto t0 = clock_type::now();
         long tokens_vus = 0;
@@ -2378,7 +2736,8 @@ namespace
             std::shuffle(ordre.begin(), ordre.end(), rng);
             for (long b = 0; b < par_epoque; ++b)
             {
-                { chrono_phase ph(PH_ZERO); std::fill(d.all.begin(), d.all.end(), 0.0f); }
+                { chrono_phase ph(PH_ZERO); std::fill(d.all.begin(), d.all.end(), 0.0f);
+                  std::fill(lo.g.begin(), lo.g.end(), 0.0f); }
                 const size_t a = static_cast<size_t>(b * lot), z = std::min(ordre.size(), a + static_cast<size_t>(lot));
                 long n_cibles = 0;
                 for (size_t i = a; i < z; ++i) n_cibles += static_cast<long>(train[ordre[i]].tokens.size()) - train[ordre[i]].prompt;
@@ -2402,11 +2761,11 @@ namespace
                 {
                     const lecon& l = train[ordre[i]];
                     // Sans pipeline, un seul jeu existe : la parité ne doit pas désigner le second, qui est nul.
-                    const int jeu = pipeline ? static_cast<int>((i - a) % 2) : 0;
-                    const int suivant = pipeline ? 1 - jeu : 0;
+                    const int jeu = en_double ? static_cast<int>((i - a) % 2) : 0;
+                    const int suivant = en_double ? 1 - jeu : 0;
                     // La suivante part devant, si le pipeline sert et qu'il en reste une.
                     std::thread avance;
-                    if (pipeline && i + 1 < z)
+                    if (en_double && i + 1 < z)
                         avance = std::thread([&preparer, i, suivant]() { preparer(i + 1, suivant); });
                     cible_douce douce;
                     douce.tok = l.dist_tok.data();
@@ -2423,8 +2782,9 @@ namespace
                     { chrono_phase ph(PH_ARRIERE); jeux[jeu]->arriere(l.tokens, d); }
                     tokens_vus += static_cast<long>(l.tokens.size());
                     if (avance.joinable()) avance.join();
-                    else if (!pipeline && i + 1 < z) preparer(i + 1, suivant);
+                    else if (!en_double && i + 1 < z) preparer(i + 1, suivant);
                 }
+                if (rang > 0 && !fenetre) lo.projeter(d.all.data(), mm_lora);
                 // Norme des gradients bornée à 1, puis AdamW.
                 double nn = 0;
                 float clip = 1.0f;
@@ -2441,18 +2801,18 @@ namespace
                     chrono_phase ph(PH_NORME);
                     if (norme_sequentielle)
                     {
-                        for (float g : d.all) nn += static_cast<double>(g) * g;
+                        for (size_t i = 0; i < n_nombres; ++i) nn += static_cast<double>(pentes[i]) * pentes[i];
                     }
                     else
                     {
                         constexpr size_t par_bloc = 4u << 20;   // 4 Mi éléments : 84 blocs pour 350 M de paramètres
-                        const size_t blocs = (d.all.size() + par_bloc - 1) / par_bloc;
+                        const size_t blocs = (n_nombres + par_bloc - 1) / par_bloc;
                         std::vector<double> sommes(blocs, 0.0);
                         par(static_cast<long>(blocs), [&](long b2) {
                             const size_t i0 = static_cast<size_t>(b2) * par_bloc;
-                            const size_t i1 = std::min(d.all.size(), i0 + par_bloc);
+                            const size_t i1 = std::min(n_nombres, i0 + par_bloc);
                             double s2 = 0;
-                            for (size_t i = i0; i < i1; ++i) s2 += static_cast<double>(d.all[i]) * d.all[i];
+                            for (size_t i = i0; i < i1; ++i) s2 += static_cast<double>(pentes[i]) * pentes[i];
                             sommes[static_cast<size_t>(b2)] = s2;
                         });
                         for (double s2 : sommes) nn += s2;   // dans l'ordre des blocs : déterministe
@@ -2470,14 +2830,14 @@ namespace
                 for (double g : reglages) parts.push_back(atelier::part_gardee(g, pas));
                 {
                     chrono_phase ph(PH_ADAMW);
-                    par(static_cast<long>(w.all.size() / 4096 + 1), [&](long blk) {
-                        const size_t i0 = static_cast<size_t>(blk) * 4096, i1 = std::min(w.all.size(), i0 + 4096);
+                    par(static_cast<long>(n_nombres / 4096 + 1), [&](long blk) {
+                        const size_t i0 = static_cast<size_t>(blk) * 4096, i1 = std::min(n_nombres, i0 + 4096);
                         for (size_t i = i0; i < i1; ++i)
                         {
-                            const float g = d.all[i] * clip;
-                            m1.all[i] = b1 * m1.all[i] + (1 - b1) * g;
-                            m2.all[i] = b2 * m2.all[i] + (1 - b2) * g * g;
-                            w.all[i] -= flr * (m1.all[i] * c1) / (std::sqrt(m2.all[i] * c2) + eps);
+                            const float g = pentes[i] * clip;
+                            m1[i] = b1 * m1[i] + (1 - b1) * g;
+                            m2[i] = b2 * m2[i] + (1 - b2) * g * g;
+                            nombres[i] -= flr * (m1[i] * c1) / (std::sqrt(m2[i] * c2) + eps);
                         }
                         for (size_t k = 0; k < moyennes.size(); ++k)
                         {
@@ -2486,6 +2846,7 @@ namespace
                             for (size_t i = i0; i < i1; ++i) m[i] = g * m[i] + (1 - g) * w.all[i];
                         }
                     });
+                    refaire();
                 }
                 const double s = std::chrono::duration<double>(clock_type::now() - t0).count();
                 std::printf("epoch %ld step %ld/%ld: loss %.4f, agreement %.2f %%, gradient norm %.3f, rate %.2e, "
@@ -2497,9 +2858,10 @@ namespace
                 {
                     for (int q = 0; q < candidats; ++q)
                     {
-                        evaluer(candidat(q), vpetit, vp, va);
+                        evaluer(candidat(q), vpetit, vp, va, fen);
                         const bool devant = choix.proposer(vp, pas, q);
-                        if (devant) std::copy(candidat(q).all.begin(), candidat(q).all.end(), garde.all.begin());
+                        if (devant && rang > 0) garde_lora = lo.p;
+                        else if (devant) std::copy(candidat(q).all.begin(), candidat(q).all.end(), garde.all.begin());
                         std::printf("  validation (%zu lessons), %s: loss %.4f, agreement %.2f %%%s\n", vpetit.size(),
                                     nom(q).c_str(), vp, 100 * va, devant ? ", best so far" : "");
                     }
@@ -2518,7 +2880,7 @@ namespace
                 std::printf("epoch %ld: no better than before the training, nothing written\n", e + 1);
             else
             {
-                ecrire_gguf(*file, garde, sortie);
+                avec_le_meilleur([&](const poids<float>& p) { ecrire_gguf(*file, p, sortie, fen); });
                 std::printf("epoch %ld: best (%s, step %ld, loss %.4f) written to %s\n", e + 1,
                             nom(choix.candidat).c_str(), choix.pas, choix.perte, sortie.c_str());
             }
@@ -2528,12 +2890,12 @@ namespace
         // choisir le flatterait.
         const std::vector<lecon> neuves(valid.begin() + static_cast<std::ptrdiff_t>(vpetit.size()), valid.end());
         const auto bilan = [&](const poids<float>& p, const std::string& qui) {
-            evaluer(p, valid, vp, va);
+            evaluer(p, valid, vp, va, fen);
             std::printf("after, %s: validation (%zu lessons) loss %.4f, agreement %.2f %%", qui.c_str(), valid.size(),
                         vp, 100 * va);
             if (!neuves.empty())
             {
-                evaluer(p, neuves, vp, va);
+                evaluer(p, neuves, vp, va, fen);
                 std::printf("; never used to choose (%zu lessons) loss %.4f, agreement %.2f %%", neuves.size(), vp,
                             100 * va);
             }
@@ -2541,7 +2903,8 @@ namespace
             std::fflush(stdout);
         };
         for (int q = 0; q < candidats; ++q) bilan(candidat(q), nom(q));
-        if (choix.candidat >= 0) bilan(garde, "best, written");
+        if (choix.candidat >= 0)
+            avec_le_meilleur([&](const poids<float>& p) { bilan(p, "best, written"); });
         afficher_profil_mm(std::chrono::duration<double>(clock_type::now() - t0).count());
         return choix.candidat >= 0 ? 0 : 1;
     }
@@ -2552,8 +2915,9 @@ int main(int argc, char** argv)
     try
     {
         const std::string c = argc > 1 ? argv[1] : "";
-        if (c == "verifier") return verifier();
+        if (c == "verifier") return verifier(false) | verifier(true);
         if (c == "comparer" && argc >= 4) return comparer(argv[2], argv[3]);
+        if (c == "reecrire" && argc >= 4) return reecrire(argv[2], argv[3]);
         if (c == "gemm" && argc >= 3) return banc_gemm(argv[2], argc > 3 ? std::atol(argv[3]) : 5);
         if (c == "mesurer" && argc >= 4) return mesurer(argv[2], argv[3]);
         if (c == "instruire" && argc >= 5)
@@ -2562,6 +2926,7 @@ int main(int argc, char** argv)
                              argc > 8 ? std::atof(argv[8]) : 0.0);
         std::printf("usage: atelier_eleve verifier\n"
                     "       atelier_eleve comparer apprenti.gguf lecons.bin\n"
+                    "       atelier_eleve reecrire modele.gguf sortie.gguf\n"
                     "       atelier_eleve mesurer apprenti.gguf lecons.bin\n"
                     "       atelier_eleve gemm apprenti.gguf [essais=5]\n"
                     "       atelier_eleve instruire apprenti.gguf lecons.bin sortie.gguf [epoques=2] [pas=5e-5] [lot=16]"
@@ -2569,7 +2934,9 @@ int main(int argc, char** argv)
                     "\n"
                     "       ATELIER_PROFIL=1  relève le temps de chacun des produits de matrices de l'entraînement\n"
                     "       ATELIER_PAS=N     arrête l'entraînement après N pas, sans écrire de modèle\n"
-                    "       ATELIER_MOYENNE=0.97,0.99  essaie aussi ces moyennes glissantes des poids (1,4 Go chacune)\n");
+                    "       ATELIER_MOYENNE=0.97,0.99  essaie aussi ces moyennes glissantes des poids (1,4 Go chacune)\n"
+                    "       ATELIER_LORA=16   n'entraîne qu'une correction étroite de ce rang (ATELIER_LORA_ALPHA=32)\n"
+                    "       ATELIER_FENETRE=1 avec ATELIER_LORA, garde la base compressée et déplie une couche à la fois\n");
         return 2;
     }
     catch (const std::exception& e)
