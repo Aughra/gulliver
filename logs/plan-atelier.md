@@ -42,6 +42,15 @@ moyen entre les derniers essais d'un dessin qui tremble.
 5. Les tokens/s dans le moteur ne se mesurent que si l'accord gagne au moins 0,5 point : en dessous, l'écart se
    perdrait dans le bruit de la mesure.
 
+## Résultat de l'entraînement entier (2026-12-23, 570 pas, 1 h 15)
+
+- Le dernier état redonne 1,4014 et 66,20 % sur les 239 leçons : les moyennes ne touchent pas l'entraînement.
+- Sur les 119 leçons neuves : élève 1,4420 et 64,75 % ; moyenne 0,97 : 1,4410 et 64,81 % ; moyenne 0,99 : 1,4416 et 64,87 %.
+- **Décision : les moyennes restent éteintes.** Le critère du point 4 est rempli à la lettre, mais il était trop
+  indulgent : il ne fixait aucun gain minimal, et 0,06 point est justement ce dont l'accord bouge sans raison. Un seul
+  entraînement ne départage pas un écart si petit, et chaque moyenne coûte 1,4 Go.
+- Les tokens/s ne sont pas mesurés (gain sous 0,5 point, point 5).
+
 ## Ce qui pourrait casser
 
 - Mémoire : +1,4 Go pour le meilleur, +1,4 Go par moyenne. Regarder la mémoire avant, rien de lourd à côté.

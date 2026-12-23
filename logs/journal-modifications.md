@@ -1,3 +1,11 @@
+## 2026-12-23 — Laisser les moyennes de l'atelier éteintes
+
+- **Quoi** : résultat de l'affinage entier avec moyennes glissantes (élève 9) ; aucun réglage changé.
+- **Fichiers** : `docs/notes-pour-l-auteur.md` (changement 94), `docs/differences-mac-windows.md`, `logs/plan-atelier.md`, `logs/reprise.md`.
+- **Pourquoi** : l'élève 8, arrêté de l'extérieur, laissait la question ouverte.
+- **Étapes** : affinage entier, 1 h 15 ; sur 119 leçons neuves, élève 1,4420 / 64,75 %, moyenne 0,97 1,4410 / 64,81 %, moyenne 0,99 1,4416 / 64,87 %.
+- **À savoir** : le critère du plan est atteint à la lettre, mais il ne fixait pas de gain minimal ; un écart d'un millième ne justifie pas la mémoire en plus.
+
 ## 2026-12-23 — Passer les outils de l'agent au service (9.32.0)
 
 - **Quoi** : calculatrice, plan et lecture des documents joints, création de fichiers et garde des appels répétés exécutés par le service ; code retiré de la page.

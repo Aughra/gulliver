@@ -3729,8 +3729,17 @@ L'entraînement écrivait l'état du dernier pas, même si l'élève s'était d�
 | Pas 285 (fin de la première époque) | 1,4385, 66,02 % | 1,3978, 66,90 % |
 | Pas 300 | 1,4447, 65,97 % | 1,3911, 66,95 % |
 
-Le taux d'apprentissage baisse vers la fin et peut réduire cet écart : le réglage reste éteint tant qu'un entraînement
-entier ne l'a pas confirmé.
+L'entraînement entier (570 pas, 1 h 15) montre que l'écart fond quand le taux d'apprentissage baisse. Sur les 119 leçons
+qui n'ont servi à aucun choix :
+
+| État final | Perte | Accord |
+|---|---|---|
+| Élève sans moyenne | 1,4420 | 64,75 % |
+| Moyenne 0,97 | 1,4410 | 64,81 % |
+| Moyenne 0,99 | 1,4416 | 64,87 % |
+
+Le sens est bon, mais l'écart (0,001 de perte, 0,06 à 0,12 point d'accord) est de la taille du bruit, sur un seul
+entraînement, pour 1,4 Go de mémoire par moyenne : le réglage **reste éteint**. Il peut servir à un entraînement écourté.
 
 **Mac ou Windows** : propre au fork (l'original n'a pas d'atelier d'entraînement).
 
