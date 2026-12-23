@@ -2323,6 +2323,182 @@ namespace gulliver
             bool result_ids_ = false;
         };
 
+        // Les résultats [begin, end) dans l'ordre des appels, ou tels quels quand l'un d'eux n'en nomme aucun.
+        std::vector<const chat_message*> in_call_order(const std::vector<chat_message>& messages,
+            size_t begin, size_t end, const std::vector<tool_call_data>* calls)
+        {
+            std::vector<const chat_message*> given;
+            std::vector<std::pair<size_t, const chat_message*>> placed;
+            for (size_t i = begin; i < end; ++i)
+            {
+                given.push_back(&messages[i]);
+                for (size_t c = 0; calls && c < calls->size(); ++c)
+                    if (!messages[i].tool_call_id.empty() && (*calls)[c].id == messages[i].tool_call_id)
+                    {
+                        placed.emplace_back(c, &messages[i]);
+                        break;
+                    }
+            }
+            if (placed.size() != given.size()) return given;
+            std::stable_sort(placed.begin(), placed.end(),
+                [](const auto& a, const auto& b) { return a.first < b.first; });
+            for (size_t i = 0; i < placed.size(); ++i) given[i] = placed[i].second;
+            return given;
+        }
+
+        /*
+            Mistral 5 (version 15 du tokenizer de Mistral) : les marqueurs des versions d'avant, et
+            [MODEL_SETTINGS], qui dit l'effort de raisonnement ("low", "high" ou "max") avant la
+            première question, après les outils.  Les questions qui se suivent partagent un seul
+            [INST], séparées par une ligne vide ; les appels des réponses qui se suivent viennent
+            après leur texte ; les résultats se rangent dans l'ordre des appels.  Le modèle ouvre
+            lui-même son raisonnement par [THINK] et aucun réglage ne l'en empêche : le moteur borne
+            celui d'une requête qui n'en demande pas.
+        */
+        class mistral5_format : public chat_format
+        {
+        public:
+            explicit mistral5_format(const gulliver::hf_tokenizer& tok)
+            {
+                bos_ = tok.bos_id() >= 0 ? tok.id_to_token(tok.bos_id()) : std::string();
+                eos_ = tok.eos_id() >= 0 ? tok.id_to_token(tok.eos_id()) : std::string("</s>");
+                add_markers(tok, { "[TOOL_CALLS]", "[ARGS]", "[THINK]", "[/THINK]" });
+            }
+
+            const char* name() const override { return "mistral5"; }
+            bool supports_tools() const override { return true; }
+            bool supports_reasoning() const override { return true; }
+            bool always_reasons() const override { return true; }
+            std::vector<prompt_piece> reasoning_close() const override { return closing("[/THINK]", ""); }
+
+            void render(const std::vector<chat_message>& messages, const render_options& opt,
+                std::vector<prompt_piece>& out) const override
+            {
+                piece_writer w{ out };
+                w.markup(bos_);
+                bool first_question = true;
+                std::vector<tool_call_data> calls;
+                for (size_t i = 0; i < messages.size();)
+                {
+                    const std::string& role = messages[i].role;
+                    size_t end = i + 1;
+                    while (end < messages.size() && messages[end].role == role && role != "system") ++end;
+                    if (role == "system")
+                    {
+                        w.markup("[SYSTEM_PROMPT]");
+                        w.text(messages[i].content);
+                        w.markup("[/SYSTEM_PROMPT]");
+                    }
+                    else if (role == "user")
+                    {
+                        if (first_question) write_settings(w, opt);
+                        first_question = false;
+                        w.markup("[INST]");
+                        bool text = false;
+                        for (size_t k = i; k < end; ++k) write_text(w, messages[k].content, text);
+                        w.markup("[/INST]");
+                    }
+                    else if (role == "assistant")
+                    {
+                        // Sans raisonnement, le dernier texte perd ses espaces de fin.
+                        size_t last = end;
+                        bool thinks = false;
+                        for (size_t k = i; k < end; ++k)
+                        {
+                            if (!messages[k].content.empty()) last = k;
+                            thinks = thinks || !messages[k].reasoning.empty();
+                        }
+                        calls.clear();
+                        bool text = false;
+                        for (size_t k = i; k < end; ++k)
+                        {
+                            const chat_message& m = messages[k];
+                            if (!m.reasoning.empty())
+                            {
+                                w.markup("[THINK]");
+                                w.text(m.reasoning);
+                                w.markup("[/THINK]");
+                                text = false;
+                            }
+                            std::string content = m.content;
+                            if (k == last && !thinks)
+                                while (!content.empty() && content.back() == ' ') content.pop_back();
+                            if (!m.content.empty()) write_text(w, content, text, true);
+                            calls.insert(calls.end(), m.tool_calls.begin(), m.tool_calls.end());
+                        }
+                        for (const auto& call : calls)
+                        {
+                            w.markup("[TOOL_CALLS]");
+                            w.text(call.name);
+                            w.markup("[ARGS]");
+                            w.text(call.arguments.empty() ? std::string("{}") : call.arguments);
+                        }
+                        w.markup(eos_);
+                    }
+                    else if (role == "tool")
+                    {
+                        for (const chat_message* m : in_call_order(messages, i, end, &calls))
+                        {
+                            w.markup("[TOOL_RESULTS]");
+                            w.text(m->content);
+                            w.markup("[/TOOL_RESULTS]");
+                        }
+                        calls.clear();
+                    }
+                    i = end;
+                }
+            }
+
+            std::unique_ptr<output_parser> make_parser(const render_options& opt) const override
+            {
+                parser_config c;
+                c.think_open = "[THINK]";
+                c.think_close = "[/THINK]";
+                c.calls = call_style::mistral;
+                c.call_open = "[TOOL_CALLS]";
+                c.tools = opt.tools;
+                return std::unique_ptr<output_parser>(new tag_parser(c));
+            }
+
+        private:
+            static void write_text(piece_writer& w, const std::string& s, bool& text, bool even_empty = false)
+            {
+                if (s.empty() && !even_empty) return;
+                if (text) w.text("\n\n");
+                w.text(s);
+                text = true;
+            }
+
+            static void write_settings(piece_writer& w, const render_options& opt)
+            {
+                if (opt.tools.is_array() && !opt.tools.empty())
+                {
+                    json tools = json::array();
+                    for (const auto& t : opt.tools.elements())
+                    {
+                        const json& given = t.contains("function") ? t["function"] : t;
+                        json fn = json::object();
+                        fn["name"] = given["name"];
+                        fn["description"] = given["description"].as_string();
+                        fn["parameters"] = given["parameters"].is_object() ? given["parameters"] : json::object();
+                        json tool = json::object();
+                        tool["type"] = "function";
+                        tool["function"] = fn;
+                        tools.push_back(tool);
+                    }
+                    w.markup("[AVAILABLE_TOOLS]");
+                    w.text(tools.dump_formatted());
+                    w.markup("[/AVAILABLE_TOOLS]");
+                }
+                const bool known = opt.effort == "low" || opt.effort == "max";
+                w.markup("[MODEL_SETTINGS]");
+                w.text("{\"reasoning_effort\": \"" + (known ? opt.effort : std::string("high")) + "\"}");
+                w.markup("[/MODEL_SETTINGS]");
+            }
+
+            std::string bos_, eos_;
+        };
+
         // Llama 3
 
         class llama3_format : public chat_format
@@ -2830,30 +3006,6 @@ namespace gulliver
                     c.tools = opt.tools;
                 }
                 return std::unique_ptr<output_parser>(new tag_parser(c));
-            }
-
-        private:
-            // Les résultats [begin, end) dans l'ordre des appels, ou tels quels quand l'un d'eux n'en nomme aucun.
-            static std::vector<const chat_message*> in_call_order(const std::vector<chat_message>& messages,
-                size_t begin, size_t end, const std::vector<tool_call_data>* calls)
-            {
-                std::vector<const chat_message*> given;
-                std::vector<std::pair<size_t, const chat_message*>> placed;
-                for (size_t i = begin; i < end; ++i)
-                {
-                    given.push_back(&messages[i]);
-                    for (size_t c = 0; calls && c < calls->size(); ++c)
-                        if (!messages[i].tool_call_id.empty() && (*calls)[c].id == messages[i].tool_call_id)
-                        {
-                            placed.emplace_back(c, &messages[i]);
-                            break;
-                        }
-                }
-                if (placed.size() != given.size()) return given;
-                std::stable_sort(placed.begin(), placed.end(),
-                    [](const auto& a, const auto& b) { return a.first < b.first; });
-                for (size_t i = 0; i < placed.size(); ++i) given[i] = placed[i].second;
-                return given;
             }
         };
 
@@ -3905,6 +4057,8 @@ namespace gulliver
     std::unique_ptr<chat_format> chat_format::detect(const gulliver::hf_tokenizer& tok, const std::string& tmpl)
     {
         auto has = [&](const char* s) { return tmpl.find(s) != std::string::npos; };
+        if (has("[MODEL_SETTINGS]") && tok.token_id("[MODEL_SETTINGS]") >= 0 && tok.token_id("[INST]") >= 0)
+            return std::unique_ptr<chat_format>(new mistral5_format(tok));
         if (has("[INST]") && (tok.token_id("[INST]") >= 0))
             return std::unique_ptr<chat_format>(new mistral_format(tok, tmpl));
         if (has("[INST]") && tok.token_id("[INST]") < 0 && !has("[SYSTEM_PROMPT]"))

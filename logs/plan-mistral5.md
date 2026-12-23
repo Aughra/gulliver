@@ -66,6 +66,7 @@ Si m6 n'est pas fini dimanche, le modèle passe lundi sur le processeur, plus le
 
 ## Avancement
 
+- 2026-12-23 : **m1 et m2 faits (9.21.0)** : formats IQ3_XXS, IQ3_S, IQ2_S et MXFP4 sur le processeur, tokenizer `tekken-num3`, format de discussion. m3 (calcul sur le processeur) en cours : `engine/cpu_mistral5.cpp`.
 - 2026-12-23 : plan écrit et relu trois fois ; référence relue à la version b13642 (calcul inchangé depuis la proposition d'origine).
 
 ## Pour reprendre

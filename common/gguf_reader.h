@@ -42,7 +42,7 @@ namespace gulliver
         F32 = 0, F16 = 1,
         Q4_0 = 2, Q4_1 = 3, Q5_0 = 6, Q5_1 = 7, Q8_0 = 8, Q8_1 = 9,
         Q2_K = 10, Q3_K = 11, Q4_K = 12, Q5_K = 13, Q6_K = 14, Q8_K = 15,
-        IQ4_NL = 20, IQ4_XS = 23, BF16 = 30
+        IQ3_XXS = 18, IQ4_NL = 20, IQ3_S = 21, IQ2_S = 22, IQ4_XS = 23, BF16 = 30, MXFP4 = 39
     };
 
     // GGUF metadata value types (values match the GGUF specification).
@@ -77,6 +77,10 @@ namespace gulliver
         case ggml_type::Q8_K: return { 256, 292 };
         case ggml_type::IQ4_NL: return { 32, 18 };
         case ggml_type::IQ4_XS: return { 256, 136 };
+        case ggml_type::IQ3_XXS: return { 256, 98 };
+        case ggml_type::IQ3_S: return { 256, 110 };
+        case ggml_type::IQ2_S: return { 256, 82 };
+        case ggml_type::MXFP4: return { 32, 17 };
         case ggml_type::BF16: return { 1, 2 };
         default:
             throw std::runtime_error("gguf_reader: unsupported ggml type "

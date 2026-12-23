@@ -1,3 +1,11 @@
+## 2026-12-23 — Lire les formats de poids et le langage de Mistral 5 (9.21.0)
+
+- **Quoi** : formats IQ3_XXS, IQ3_S, IQ2_S et MXFP4 sur le processeur ; découpage `tekken-num3` ; format de discussion de Mistral 5 (outils, niveau de raisonnement), réglages conseillés du modèle.
+- **Fichiers** : `common/gguf_grids.h` (nouveau), `common/gguf_reader.h`, `common/gguf_dequantize.h`, `engine/qkernels.cpp`, `engine/qkernels_neon.inc`, `engine/hf_tokenizer.h`, `engine/chat_format.{h,cpp}`, `engine/engine.cpp`, `host/hub.cpp`, `host/models.cpp`, `tests/test_qkernels.cpp`, `tests/test_chat_format.cpp`, documents.
+- **Pourquoi** : étapes m1 et m2 du plan `logs/plan-mistral5.md` (demande de l'humain : lire Mistral pour la mesure du lundi 28 décembre).
+- **Étapes** : 80 000 blocs déquantifiés comme llama.cpp, aucun écart ; tokens identiques à llama.cpp b13642 sur un long texte réel ; discussion identique au gabarit d'origine rendu par Jinja. Test complet : 150 étapes réussies, aucun échec.
+- **À savoir** : `quant_supported` accepte ces noms de fichiers pour tout modèle ; un fichier qui contiendrait un autre format (IQ2_XS, par exemple) serait proposé puis refusé à l'ouverture.
+
 ## 2026-12-23 — Calculer Qwen 4 sur le GPU (9.20.0)
 
 - **Quoi** : la passe de Qwen 4 sur le GPU (flux élargi, suites de mots, attention par groupes choisis, porte sigmoïde des couches linéaires) ; la table de 11,5 Go reste au processeur. Le contrôle au chargement peut se faire en floats seuls (`set_gpu_prompts`, pour les tests).

@@ -128,6 +128,10 @@ namespace gulliver
             case gulliver::ggml_type::Q8_K: return "Q8_K";
             case gulliver::ggml_type::IQ4_NL: return "IQ4_NL";
             case gulliver::ggml_type::IQ4_XS: return "IQ4_XS";
+            case gulliver::ggml_type::IQ3_XXS: return "IQ3_XXS";
+            case gulliver::ggml_type::IQ3_S: return "IQ3_S";
+            case gulliver::ggml_type::IQ2_S: return "IQ2_S";
+            case gulliver::ggml_type::MXFP4: return "MXFP4";
             }
             return "unknown";
         }
@@ -549,7 +553,13 @@ namespace gulliver
             std::string name = m.cfg.name;
             for (char& c : name)
                 if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
-            if (chatml && qwen3vl && m.format->always_reasons() && reasoning)
+            if (format == "mistral5")
+            {
+                p.temperature = 1.0f;
+                p.top_p = 1.0f;
+                p.min_p = 0.005f;
+            }
+            else if (chatml && qwen3vl && m.format->always_reasons() && reasoning)
             {
                 p.temperature = 1.0f;
                 p.top_p = 0.95f;
@@ -1806,6 +1816,7 @@ namespace gulliver
             opt.reasoning = true;
             brief = true;
         }
+        opt.effort = brief || effort == "low" ? "low" : effort == "max" || effort == "xhigh" ? "max" : "high";
         if (!budget_given && brief) budget = 0;
         else if (!budget_given && effort == "low")
             budget = req["priority"].as_string() == "background" ? background_low_effort_budget : low_effort_budget;

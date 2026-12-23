@@ -2,6 +2,18 @@
 
 Gulliver, le service de chat local pour macOS sur puce Apple, dérivé d'Albireo Community Edition (Cydral Technology) et maintenu par papy cyber. Les numéros suivent la gestion sémantique des versions : majeur pour une rupture, mineur pour une fonction nouvelle, correctif pour une correction. Les versions sont présentées de la plus récente à la plus ancienne. (Les sections antérieures à la 6.0.0 nomment le service « Albireo », son nom avant le renommage.)
 
+## 9.21.0
+
+### Moteur
+
+- **Formats de poids IQ3_XXS, IQ3_S, IQ2_S et MXFP4** : lus et calculés par le processeur, avec les mêmes valeurs que
+  llama.cpp (80 000 blocs comparés, aucun écart). Pas encore de calcul sur le GPU pour ces formats.
+- **Mistral 5** : découpage du texte en tokens (chiffres groupés par trois) et format de discussion du modèle, outils et
+  niveau de raisonnement compris, identiques à ceux de l'éditeur. Le calcul du modèle lui-même n'est pas encore écrit :
+  Gulliver ne l'ouvre pas dans cette version.
+
+---
+
 ## 9.20.0
 
 ### Moteur

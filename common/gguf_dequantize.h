@@ -13,14 +13,15 @@
 // k-quants (Q2_K, Q3_K, Q4_K, Q5_K, Q6_K, Q8_K) and IQ4_NL (4-bit with a fixed non-linear
 // value table, used as the fallback when a row is not a multiple of the k-quant super-block).
 // The _S/_M/_L mixes (e.g. Q4_K_M) are not tensor types: each tensor in such a file already
-// carries one of the types above, so they are handled with no extra code. The grid-based
-// i-quants (IQ1/IQ2/IQ3, IQ4_XS) are not covered and throw.
+// carries one of the types above, so they are handled with no extra code.
+// Ajoutés par le fork : IQ4_XS, IQ3_XXS, IQ3_S, IQ2_S et MXFP4. Les autres formats IQ1 et IQ2 sont refusés.
 
 #ifndef GULLIVER_GGUF_DEQUANTIZE_H_
 #define GULLIVER_GGUF_DEQUANTIZE_H_
 
 
 #include "gguf_reader.h"
+#include "gguf_grids.h"
 #include <vector>
 #include <cstdint>
 #include <cstring>
@@ -187,6 +188,114 @@ namespace gulliver
                 y[i]      = scale * kvalues[qs[i] & 0x0F];
                 y[i + 16] = scale * kvalues[qs[i] >>   4];
             }
+        }
+    }
+
+    /* Les signes d'une ligne de 8 valeurs, écrits sur 7 bits : le huitième se déduit, car le nombre de valeurs
+       négatives est toujours pair. */
+    inline unsigned gguf_signs7(unsigned s)
+    {
+        s &= 127u;
+        return s | (static_cast<unsigned>(__builtin_popcount(s) & 1) << 7);
+    }
+
+    /* Une ligne de `count` valeurs d'un nuancier (un octet chacune), avec ses signes (un bit chacun). */
+    inline void gguf_grid_row(uint64_t grid, unsigned signs, int count, int8_t* v)
+    {
+        for (int j = 0; j < count; ++j)
+        {
+            const int m = static_cast<int>((grid >> (8 * j)) & 0xFF);
+            v[j] = static_cast<int8_t>((signs >> j) & 1 ? -m : m);
+        }
+    }
+
+    /* Les formats à nuancier, ramenés à une même forme : 256 petits entiers signés, une échelle entière pour chaque
+       groupe de 16, et le facteur du bloc. La valeur est d * scale[i / 16] * v[i], exacte en float. */
+
+    /* IQ3_XXS (98 octets) : facteur, 64 numéros de ligne, puis par groupe de 32 un mot de quatre fois 7 signes et
+       4 bits d'échelle. */
+    inline float gguf_unpack_iq3_xxs(const uint8_t* p, int8_t* v, int* scale)
+    {
+        const uint8_t* qs = p + 2;
+        for (int g = 0; g < 8; ++g, qs += 8)
+        {
+            uint32_t w;
+            std::memcpy(&w, p + 66 + 4 * g, 4);
+            scale[2 * g] = scale[2 * g + 1] = static_cast<int>(2 * (w >> 28) + 1);
+            for (int l = 0; l < 4; ++l, v += 8)
+            {
+                const unsigned signs = gguf_signs7(w >> (7 * l));
+                gguf_grid_row(gguf_iq3xxs_grid[qs[2 * l]], signs, 4, v);
+                gguf_grid_row(gguf_iq3xxs_grid[qs[2 * l + 1]], signs >> 4, 4, v + 4);
+            }
+        }
+        return 0.25f * gguf_rd_half(p);
+    }
+
+    /* IQ3_S (110 octets) : facteur, 64 numéros de ligne, leur neuvième bit (8 octets), les signes (32 octets), et
+       4 bits d'échelle par groupe de 32. */
+    inline float gguf_unpack_iq3_s(const uint8_t* p, int8_t* v, int* scale)
+    {
+        const uint8_t* qs = p + 2;
+        const uint8_t* signs = p + 74;
+        for (int g = 0; g < 8; ++g, qs += 8, signs += 4)
+        {
+            const unsigned high = p[66 + g];
+            scale[2 * g] = scale[2 * g + 1] = 2 * ((p[106 + g / 2] >> (4 * (g % 2))) & 0x0F) + 1;
+            for (int l = 0; l < 4; ++l, v += 8)
+            {
+                gguf_grid_row(gguf_iq3s_grid[qs[2 * l] | (((high >> (2 * l)) & 1) << 8)], signs[l], 4, v);
+                gguf_grid_row(gguf_iq3s_grid[qs[2 * l + 1] | (((high >> (2 * l + 1)) & 1) << 8)], signs[l] >> 4, 4, v + 4);
+            }
+        }
+        return gguf_rd_half(p);
+    }
+
+    /* IQ2_S (82 octets) : facteur, 32 numéros de ligne, les signes (32 octets), deux bits de plus par numéro
+       (8 octets), et 4 bits d'échelle par groupe de 16. */
+    inline float gguf_unpack_iq2_s(const uint8_t* p, int8_t* v, int* scale)
+    {
+        const uint8_t* qs = p + 2;
+        const uint8_t* signs = p + 34;
+        for (int g = 0; g < 8; ++g, qs += 4, signs += 4)
+        {
+            const unsigned high = p[66 + g];
+            scale[2 * g] = 2 * (p[74 + g] & 0x0F) + 1;
+            scale[2 * g + 1] = 2 * (p[74 + g] >> 4) + 1;
+            for (int l = 0; l < 4; ++l, v += 8)
+                gguf_grid_row(gguf_iq2s_grid[qs[l] | (((high >> (2 * l)) & 3) << 8)], signs[l], 8, v);
+        }
+        return 0.125f * gguf_rd_half(p);
+    }
+
+    template <float (*unpack)(const uint8_t*, int8_t*, int*)>
+    inline void gguf_dq_grid(const uint8_t* p, float* y)
+    {
+        int8_t v[256];
+        int scale[16];
+        const float d = unpack(p, v, scale);
+        for (int i = 0; i < 256; ++i) y[i] = d * static_cast<float>(scale[i / 16] * v[i]);
+    }
+
+    /* MXFP4 : 32 valeurs sur 4 bits (un petit flottant), avec un exposant commun d'un octet. */
+    inline constexpr int8_t gguf_mxfp4_values[16] = { 0, 1, 2, 3, 4, 6, 8, 12, 0, -1, -2, -3, -4, -6, -8, -12 };
+
+    /* La moitié de 2^(e - 127) : les valeurs de la table sont le double des vraies. */
+    inline float gguf_mxfp4_scale(uint8_t e)
+    {
+        const uint32_t bits = e < 2 ? 0x00200000u << e : (static_cast<uint32_t>(e) - 1) << 23;
+        float f;
+        std::memcpy(&f, &bits, 4);
+        return f;
+    }
+
+    inline void gguf_dq_mxfp4(const uint8_t* p, float* y)
+    {
+        const float d = gguf_mxfp4_scale(p[0]);
+        for (int j = 0; j < 16; ++j)
+        {
+            y[j]      = d * gguf_mxfp4_values[p[1 + j] & 0x0F];
+            y[j + 16] = d * gguf_mxfp4_values[p[1 + j] >>   4];
         }
     }
 
@@ -408,6 +517,10 @@ namespace gulliver
         case ggml_type::Q8_K: gguf_dq_blocks(t, raw, out, 256, 292, gguf_dq_q8_K); break;
         case ggml_type::IQ4_NL: gguf_dq_blocks(t, raw, out, 32, 18, gguf_dq_iq4_nl); break;
         case ggml_type::IQ4_XS: gguf_dq_blocks(t, raw, out, 256, 136, gguf_dq_iq4_xs); break;
+        case ggml_type::IQ3_XXS: gguf_dq_blocks(t, raw, out, 256, 98, gguf_dq_grid<gguf_unpack_iq3_xxs>); break;
+        case ggml_type::IQ3_S: gguf_dq_blocks(t, raw, out, 256, 110, gguf_dq_grid<gguf_unpack_iq3_s>); break;
+        case ggml_type::IQ2_S: gguf_dq_blocks(t, raw, out, 256, 82, gguf_dq_grid<gguf_unpack_iq2_s>); break;
+        case ggml_type::MXFP4: gguf_dq_blocks(t, raw, out, 32, 17, gguf_dq_mxfp4); break;
         case ggml_type::BF16:
         {
             if (raw.size() < n * 2) throw std::runtime_error("gguf_dequantize: short BF16 buffer for '" + t.name + "'");

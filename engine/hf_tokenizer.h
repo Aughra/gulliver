@@ -93,6 +93,8 @@ namespace gulliver
             tekken,       // [^\r\n\p{L}\p{N}]?[\p{Lu}\p{Lt}\p{Lm}\p{Lo}\p{M}]*[\p{Ll}\p{Lm}\p{Lo}\p{M}]+|
                           // [^\r\n\p{L}\p{N}]?[\p{Lu}\p{Lt}\p{Lm}\p{Lo}\p{M}]+[\p{Ll}\p{Lm}\p{Lo}\p{M}]*|
                           // \p{N}| ?[^\s\p{L}\p{N}]+[\r\n/]*|\s*[\r\n]+|\s+(?!\S)|\s+  (Mistral)
+            tekken_num3,  // tekken, les chiffres par groupes de trois alignés à droite :
+                          // \p{N}{1,3}(?=(?:\p{N}{3})*(?!\p{N}))|\p{N}{1,2}  (Mistral 5)
             gpt4o         // [^\r\n\p{L}\p{N}]?[\p{Lu}\p{Lt}\p{Lm}\p{Lo}\p{M}]*[\p{Ll}\p{Lm}\p{Lo}\p{M}]+(?i:'s|'t|'re|'ve|'m|'ll|'d)?|
                           // [^\r\n\p{L}\p{N}]?[\p{Lu}\p{Lt}\p{Lm}\p{Lo}\p{M}]+[\p{Ll}\p{Lm}\p{Lo}\p{M}]*(?i:'s|'t|'re|'ve|'m|'ll|'d)?|
                           // \p{N}{1,3}| ?[^\s\p{L}\p{N}]+[\r\n/]*|\s*[\r\n]+|\s+(?!\S)|\s+  (o200k: Phi 4 mini)
@@ -115,6 +117,8 @@ namespace gulliver
                 return pre_family::llama3;
             if (pre == "tekken")
                 return pre_family::tekken;
+            if (pre == "tekken-num3")
+                return pre_family::tekken_num3;
             if (pre == "gpt-4o")
                 return pre_family::gpt4o;
             if (pre == "smollm" || pre == "starcoder" || pre == "command-r" || pre == "codeshell" ||
@@ -239,7 +243,7 @@ namespace gulliver
         {
             return pre == "llama3" || pre == "llama-v3" || pre == "llama-bpe" || pre == "falcon3" ||
                 pre == "falcon-h1" || pre == "midm-2.0" || pre == "lfm2" || pre == "jina-v5-nano" ||
-                pre == "tekken";
+                pre == "tekken" || pre == "tekken-num3";
         }
 
         struct cp_class_cache
@@ -388,7 +392,8 @@ namespace gulliver
             which share the modifier and other letters and the marks.  gpt4o adds the
             contractions of English, in any case, after the letters of the two first
             alternatives, and takes up to three digits per piece where tekken takes one.  */
-        inline size_t match_cased(const cp_class_cache& t, size_t i, bool contractions, size_t max_digits)
+        inline size_t match_cased(const cp_class_cache& t, size_t i, bool contractions, size_t max_digits,
+            bool digits_from_right = false)
         {
             using namespace hf_unicode;
             const size_t n = t.cp.size();
@@ -432,6 +437,15 @@ namespace gulliver
             // \p{N} or \p{N}{1,3}
             if (t.cls[i] == N)
             {
+                if (digits_from_right)
+                {
+                    // Le premier groupe prend ce qui dépasse d'un multiple de trois :
+                    // 1234567 se coupe en 1, 234, 567.
+                    size_t end = i + 1;
+                    while (end < n && t.cls[end] == N) ++end;
+                    const size_t over = (end - i) % 3;
+                    return i + (over ? over : 3);
+                }
                 size_t e = i + 1;
                 while (e < n && e - i < max_digits && t.cls[e] == N) ++e;
                 return e;
@@ -493,6 +507,7 @@ namespace gulliver
                 case pre_family::qwen2: e = match_gpt4_style(t, i, 1, false); break;
                 case pre_family::qwen35: e = match_gpt4_style(t, i, 1, true); break;
                 case pre_family::tekken: e = match_cased(t, i, false, 1); break;
+                case pre_family::tekken_num3: e = match_cased(t, i, false, 3, true); break;
                 case pre_family::gpt4o: e = match_cased(t, i, true, 3); break;
                 }
                 if (e <= i) e = i + 1;

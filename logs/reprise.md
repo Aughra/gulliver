@@ -5,7 +5,7 @@
 ## État actuel
 
 - **2026-12-23 : pause levée par l'humain, service relancé.** Partie C, étape 10, Qwen4 35B A3B, en cours. Faites :
-  10a, 10b (9.17.0), 10c, 10d (9.18.0), 10f (9.18.1), g1 du GPU (9.19.0 : IQ4_XS), g2 et g3 (9.19.1 : noyaux), g4 (9.20.0 : branchement). Le modèle tourne sur le GPU, avec la même justesse que
+  10a, 10b (9.17.0), 10c, 10d (9.18.0), 10f (9.18.1), g1 du GPU (9.19.0 : IQ4_XS), g2 et g3 (9.19.1 : noyaux), g4 (9.20.0 : branchement). Mistral 5 : m1 et m2 faits (9.21.0), m3 en cours (`logs/plan-mistral5.md`). Le modèle tourne sur le GPU, avec la même justesse que
   llama.cpp ; ni images, ni essai par le service. Reste : la réponse gloutonne face à llama.cpp, la mesure alternée
   sur un Mac au calme (g5), puis 10h (service, blog). Détail : `logs/plan-qwen4.md`.
   **Prochain, avant tout le reste : lire Mistral 5 Nano (architecture `nemochonk`), à essayer lors de la mesure du

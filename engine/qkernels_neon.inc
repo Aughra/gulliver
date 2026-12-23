@@ -145,6 +145,119 @@ namespace
         return sum;
     }
 
+    // MXFP4 : la même lecture de table, par blocs de 32 valeurs.
+    float dot_mxfp4_neon(const uint8_t* w, const block_q8_0x* y, long n)
+    {
+        const uint8x16_t m4 = vdupq_n_u8(0x0F);
+        const int8x16_t table = vld1q_s8(gulliver::gguf_mxfp4_values);
+        float sum = 0.0f;
+        for (long b = 0; b < n / 32; ++b, w += 17)
+        {
+            const uint8x16_t q = vld1q_u8(w + 1);
+            int32x4_t a = vdotq_s32(vdupq_n_s32(0), vqtbl1q_s8(table, vandq_u8(q, m4)), vld1q_s8(y[b].qs));
+            a = vdotq_s32(a, vqtbl1q_s8(table, vshrq_n_u8(q, 4)), vld1q_s8(y[b].qs + 16));
+            sum += gulliver::gguf_mxfp4_scale(w[0]) * y[b].d * static_cast<float>(vaddvq_s32(a));
+        }
+        return sum;
+    }
+
+    /*
+        Les formats à nuancier. Les lignes du nuancier (toujours positives) se chargent telles quelles ; les signes,
+        un bit par valeur, passent sur l'activation : un masque d'octets 0xFF la rend négative ((q ^ m) - m). Une
+        activation ne vaut jamais -128 (qk_quantize_row), si bien que le changement de signe est exact.
+    */
+    inline int32x4_t dot_grid16(uint8x16_t grid, unsigned signs, const int8_t* q8)
+    {
+        const uint8x16_t bit = vreinterpretq_u8_u64(vdupq_n_u64(0x8040201008040201ull));
+        const uint8x16_t each = vcombine_u8(vdup_n_u8(static_cast<uint8_t>(signs)), vdup_n_u8(static_cast<uint8_t>(signs >> 8)));
+        const int8x16_t m = vreinterpretq_s8_u8(vtstq_u8(each, bit));
+        const int8x16_t q = vsubq_s8(veorq_s8(vld1q_s8(q8), m), m);
+        return vdotq_s32(vdupq_n_s32(0), vreinterpretq_s8_u8(grid), q);
+    }
+
+    inline uint8x16_t grid4x4(uint32_t a, uint32_t b, uint32_t c, uint32_t d)
+    {
+        const uint32_t v[4] = { a, b, c, d };
+        return vreinterpretq_u8_u32(vld1q_u32(v));
+    }
+
+    float dot_iq3_xxs_neon(const uint8_t* w, const block_q8_K* y, long n)
+    {
+        const uint32_t* grid = gguf_iq3xxs_grid;
+        float sum = 0.0f;
+        for (long b = 0; b < n / 256; ++b, w += 98)
+        {
+            const uint8_t* qs = w + 2;
+            const int8_t* q8 = y[b].qs;
+            int32x4_t acc = vdupq_n_s32(0);
+            for (int g = 0; g < 8; ++g, qs += 8, q8 += 32)
+            {
+                uint32_t s;
+                std::memcpy(&s, w + 66 + 4 * g, 4);
+                const int32x4_t a = dot_grid16(grid4x4(grid[qs[0]], grid[qs[1]], grid[qs[2]], grid[qs[3]]),
+                    gulliver::gguf_signs7(s) | (gulliver::gguf_signs7(s >> 7) << 8), q8);
+                const int32x4_t c = dot_grid16(grid4x4(grid[qs[4]], grid[qs[5]], grid[qs[6]], grid[qs[7]]),
+                    gulliver::gguf_signs7(s >> 14) | (gulliver::gguf_signs7(s >> 21) << 8), q8 + 16);
+                acc = vmlaq_n_s32(acc, vaddq_s32(a, c), static_cast<int>(2 * (s >> 28) + 1));
+            }
+            sum += 0.25f * h2f(w) * y[b].d * static_cast<float>(vaddvq_s32(acc));
+        }
+        return sum;
+    }
+
+    float dot_iq3_s_neon(const uint8_t* w, const block_q8_K* y, long n)
+    {
+        const uint32_t* grid = gguf_iq3s_grid;
+        float sum = 0.0f;
+        for (long b = 0; b < n / 256; ++b, w += 110)
+        {
+            const uint8_t* qs = w + 2;
+            const uint8_t* signs = w + 74;
+            const int8_t* q8 = y[b].qs;
+            int32x4_t acc = vdupq_n_s32(0);
+            for (int g = 0; g < 8; ++g, qs += 8, q8 += 32, signs += 4)
+            {
+                const unsigned h = w[66 + g];
+                uint32_t s;
+                std::memcpy(&s, signs, 4);
+                const int32x4_t a = dot_grid16(grid4x4(grid[qs[0] | ((h << 8) & 256)], grid[qs[1] | ((h << 7) & 256)],
+                    grid[qs[2] | ((h << 6) & 256)], grid[qs[3] | ((h << 5) & 256)]), s & 0xFFFF, q8);
+                const int32x4_t c = dot_grid16(grid4x4(grid[qs[4] | ((h << 4) & 256)], grid[qs[5] | ((h << 3) & 256)],
+                    grid[qs[6] | ((h << 2) & 256)], grid[qs[7] | ((h << 1) & 256)]), s >> 16, q8 + 16);
+                acc = vmlaq_n_s32(acc, vaddq_s32(a, c), 2 * ((w[106 + g / 2] >> (4 * (g % 2))) & 0x0F) + 1);
+            }
+            sum += h2f(w) * y[b].d * static_cast<float>(vaddvq_s32(acc));
+        }
+        return sum;
+    }
+
+    float dot_iq2_s_neon(const uint8_t* w, const block_q8_K* y, long n)
+    {
+        const uint64_t* grid = gguf_iq2s_grid;
+        float sum = 0.0f;
+        for (long b = 0; b < n / 256; ++b, w += 82)
+        {
+            const uint8_t* qs = w + 2;
+            const uint8_t* signs = w + 34;
+            const int8_t* q8 = y[b].qs;
+            int32x4_t acc = vdupq_n_s32(0);
+            for (int g = 0; g < 8; ++g, qs += 4, q8 += 32, signs += 4)
+            {
+                const unsigned h = w[66 + g];
+                uint32_t s;
+                std::memcpy(&s, signs, 4);
+                const uint64_t r[4] = { grid[qs[0] | ((h << 8) & 0x300)], grid[qs[1] | ((h << 6) & 0x300)],
+                    grid[qs[2] | ((h << 4) & 0x300)], grid[qs[3] | ((h << 2) & 0x300)] };
+                acc = vmlaq_n_s32(acc, dot_grid16(vreinterpretq_u8_u64(vld1q_u64(r)), s & 0xFFFF, q8),
+                    2 * (w[74 + g] & 0x0F) + 1);
+                acc = vmlaq_n_s32(acc, dot_grid16(vreinterpretq_u8_u64(vld1q_u64(r + 2)), s >> 16, q8 + 16),
+                    2 * (w[74 + g] >> 4) + 1);
+            }
+            sum += 0.125f * h2f(w) * y[b].d * static_cast<float>(vaddvq_s32(acc));
+        }
+        return sum;
+    }
+
     float dot_q6_K_neon(const uint8_t* w, const block_q8_K* y, long n)
     {
         const uint8x16_t m4 = vdupq_n_u8(0x0F);

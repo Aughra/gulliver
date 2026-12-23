@@ -53,6 +53,7 @@ namespace gulliver
     {
         bool add_generation_prompt = true;
         bool reasoning = false;     // demander à un modèle capable de raisonner de le faire
+        std::string effort;         // "low", "high" ou "max", pour les formats qui l'écrivent ; vide : "high"
         json tools;                 // définitions d'outils OpenAI, un tableau, ou null
         std::string today;          // dates, pour les formats dont le prompt par défaut les cite :
         std::string yesterday;      // "2026-10-29", "2026-10-28"
@@ -117,6 +118,8 @@ namespace gulliver
                   [AVAILABLE_TOOLS], [TOOL_CALLS]name[ARGS]{...} (name[CALL_ID]id[ARGS]{...}
                   quand le modèle donne un identifiant à l'appel), [TOOL_RESULTS] et [THINK]
                   pour le raisonnement.
+                - mistral5 : Mistral 5, les mêmes marqueurs avec [MODEL_SETTINGS], qui dit l'effort de
+                  raisonnement avant la première question ; le modèle raisonne toujours.
                 - llama3 : Llama 3.x, avec des appels d'outils en JSON : une réponse qui est
                   un objet JSON, ou une liste d'objets, nommant des outils de la requête ;
                   toute autre réponse, JSON ou non, est le texte de la réponse.

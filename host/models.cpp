@@ -360,8 +360,8 @@ namespace gulliver
             d["parameters"] = static_cast<unsigned long long>(params);
             static const std::map<std::string, std::string> names = { { "0", "F32" }, { "1", "F16" }, { "2", "Q4_0" },
                 { "3", "Q4_1" }, { "6", "Q5_0" }, { "7", "Q5_1" }, { "8", "Q8_0" }, { "10", "Q2_K" }, { "11", "Q3_K" },
-                { "12", "Q4_K" }, { "13", "Q5_K" }, { "14", "Q6_K" }, { "20", "IQ4_NL" }, { "23", "IQ4_XS" },
-                { "30", "BF16" } };
+                { "12", "Q4_K" }, { "13", "Q5_K" }, { "14", "Q6_K" }, { "18", "IQ3_XXS" }, { "20", "IQ4_NL" },
+                { "21", "IQ3_S" }, { "22", "IQ2_S" }, { "23", "IQ4_XS" }, { "30", "BF16" }, { "39", "MXFP4" } };
             uint64_t most = 0;
             std::string q;
             for (const auto& kv : by_type)

@@ -65,6 +65,10 @@ namespace
             { ggml_type::Q8_0, "Q8_0", 32, 34, { 0 } },
             { ggml_type::IQ4_NL, "IQ4_NL", 32, 18, { 0 } },
             { ggml_type::IQ4_XS, "IQ4_XS", 256, 136, { 0 } },
+            { ggml_type::IQ3_XXS, "IQ3_XXS", 256, 98, { 0 } },
+            { ggml_type::IQ3_S, "IQ3_S", 256, 110, { 0 } },
+            { ggml_type::IQ2_S, "IQ2_S", 256, 82, { 0 } },
+            { ggml_type::MXFP4, "MXFP4", 32, 17, {} },
             { ggml_type::Q2_K, "Q2_K", 256, 84, { 80, 82 } },
             { ggml_type::Q3_K, "Q3_K", 256, 110, { 108 } },
             { ggml_type::Q4_K, "Q4_K", 256, 144, { 0, 2 } },
@@ -114,11 +118,15 @@ namespace
         }
         for (auto& b : row) b = static_cast<uint8_t>(byte(rng));
         for (long b = 0; b < blocks; ++b)
+        {
             for (long off : f.half_offsets)
             {
                 const uint16_t h = qk_float_to_half(scale(rng));
                 std::memcpy(&row[static_cast<size_t>(b * f.bytes + off)], &h, 2);
             }
+            // L'exposant commun de MXFP4 : autour de 127, comme dans un vrai fichier.
+            if (f.type == ggml_type::MXFP4) row[static_cast<size_t>(b * f.bytes)] = static_cast<uint8_t>(118 + byte(rng) % 8);
+        }
         return row;
     }
 
@@ -195,7 +203,7 @@ namespace
                 check(err < 2e-5, f.name, got, ref);
                 const double port = qk_dot_portable(f.type, w.data(), act.data(), n);
                 check(std::fabs(port - ref) / (mag + 1e-12) < 2e-5, "portable kernel", port, ref);
-                // Les noyaux vectoriels (Q4_K, Q5_K, Q6_K, IQ4_XS) rendent le résultat du code portable, bit pour bit.
+                // Les noyaux vectoriels (Q4_K, Q5_K, Q6_K, formats IQ, MXFP4) rendent le résultat du code portable, bit pour bit.
                 check(got == port, "vector kernel bit for bit with the portable one", got, port);
             }
             std::printf("  dot %-7s worst relative error %.3g\n", f.name, worst);

@@ -979,6 +979,50 @@ int main()
         expect(starts == 3, "turns opened by the prompt: " + std::to_string(starts));
     }
 
+    // Mistral 5 : les réglages du modèle avant la première question, les messages d'un même rôle réunis,
+    // les résultats dans l'ordre des appels.  Tel que Jinja rend le template d'origine.
+    {
+        const gulliver::hf_tokenizer mtok = tokenizer({ "<s>", "</s>", "[INST]", "[/INST]", "[SYSTEM_PROMPT]",
+            "[/SYSTEM_PROMPT]", "[AVAILABLE_TOOLS]", "[/AVAILABLE_TOOLS]", "[TOOL_RESULTS]", "[/TOOL_RESULTS]",
+            "[TOOL_CALLS]", "[ARGS]", "[THINK]", "[/THINK]", "[MODEL_SETTINGS]", "[/MODEL_SETTINGS]" }, {});
+        const std::unique_ptr<chat_format> f5 = chat_format::detect(mtok,
+            "{{- '[MODEL_SETTINGS]' + (settings | tojson) + '[/MODEL_SETTINGS]' -}}{{ '[INST]' }}");
+        expect(std::string(f5->name()) == "mistral5" && f5->supports_tools() && f5->always_reasons(),
+            "Mistral 5 detected");
+        std::vector<chat_message> m(8);
+        m[0].role = "system";    m[0].content = "Be brief.";
+        m[1].role = "user";      m[1].content = "Hello";
+        m[2].role = "user";      m[2].content = "Weather in Paris and Rome?";
+        m[3].role = "assistant"; m[3].reasoning = "Two calls."; m[3].content = "Looking. ";
+        for (const char* city : { "Paris", "Rome" })
+        {
+            tool_call_data c;
+            c.id = std::string("id_") + city;
+            c.name = "get_weather";
+            c.arguments = std::string("{\"city\": \"") + city + "\"}";
+            m[3].tool_calls.push_back(c);
+        }
+        m[4].role = "tool";      m[4].tool_call_id = "id_Rome";  m[4].content = "Rain";
+        m[5].role = "tool";      m[5].tool_call_id = "id_Paris"; m[5].content = "Sun";
+        m[6].role = "assistant"; m[6].content = "Sun, then rain.  ";
+        m[7].role = "user";      m[7].content = "Thanks";
+        render_options o5;
+        o5.tools = weather;
+        o5.effort = "low";
+        const std::string want5 = "<s>[SYSTEM_PROMPT]Be brief.[/SYSTEM_PROMPT][AVAILABLE_TOOLS][{\"type\": \"function\", "
+            "\"function\": {\"name\": \"get_weather\", \"description\": \"Weather of a city.\", \"parameters\": "
+            "{\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\"}}, \"required\": [\"city\"]}}}]"
+            "[/AVAILABLE_TOOLS][MODEL_SETTINGS]{\"reasoning_effort\": \"low\"}[/MODEL_SETTINGS][INST]Hello\n\n"
+            "Weather in Paris and Rome?[/INST][THINK]Two calls.[/THINK]Looking. [TOOL_CALLS]get_weather[ARGS]"
+            "{\"city\": \"Paris\"}[TOOL_CALLS]get_weather[ARGS]{\"city\": \"Rome\"}</s>[TOOL_RESULTS]Sun"
+            "[/TOOL_RESULTS][TOOL_RESULTS]Rain[/TOOL_RESULTS]Sun, then rain.</s>[INST]Thanks[/INST]";
+        const std::string got5 = render(*f5, m, o5);
+        expect(got5 == want5, "Mistral 5 prompt:\n" + got5);
+        const parsed p5 = read_all_ways(*f5, o5, "[THINK]Hm.[/THINK]Yes.[TOOL_CALLS]get_weather[ARGS]{\"city\": \"Rome\"}",
+            "a Mistral 5 answer");
+        expect(p5.reasoning == "Hm." && p5.content == "Yes." && p5.calls.size() == 1, "Mistral 5 answer read");
+    }
+
     // Un long argument écrit un caractère à la fois, dans les formes ChatML et Mistral.
     {
         const std::string code(size_t(1) << 16, 'x');
