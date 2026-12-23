@@ -1,3 +1,10 @@
+## 2026-12-23 — Écrire et lire les discussions d'Olala (préparation, sans changement de version)
+
+- **Quoi** : format « channels » (consigne, raisonnement, réponse et outils dans des canaux nommés) et son lecteur ; effort de raisonnement « medium » quand rien n'est demandé.
+- **Fichiers** : `engine/chat_format.{h,cpp}`, `engine/engine.cpp`, `tests/test_chat_format.cpp`, `logs/plan-olala.md`, `logs/reprise.md`.
+- **Pourquoi** : étape 11d du plan.
+- **Étapes** : six rendus comparés au gabarit jinja des auteurs, identiques à l'octet près ; `test_chat_format` et `test_runtime synthetic` réussis. La comparaison a montré un appel d'outil sans argument écrit vide au lieu de `{}`, corrigé.
+
 ## 2026-12-23 — Calculer Olala sur le processeur (préparation, sans changement de version)
 
 - **Quoi** : lecture des réglages, calcul des couches Mamba-3, de l'attention différentielle et des experts d'Olala 1.0 mini ; option `--code-des-auteurs` du juge PyTorch ; petit modèle synthétique et 27 refus dans `test_runtime`.

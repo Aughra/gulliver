@@ -53,7 +53,7 @@ namespace gulliver
     {
         bool add_generation_prompt = true;
         bool reasoning = false;     // demander à un modèle capable de raisonner de le faire
-        std::string effort;         // "low", "high" ou "max", pour les formats qui l'écrivent ; vide : "high"
+        std::string effort;         // "low", "medium", "high" ou "max", pour les formats qui l'écrivent ; vide : leur choix
         json tools;                 // définitions d'outils OpenAI, un tableau, ou null
         std::string today;          // dates, pour les formats dont le prompt par défaut les cite :
         std::string yesterday;      // "2026-10-29", "2026-10-28"
@@ -132,6 +132,10 @@ namespace gulliver
                   de raisonnement et déclare les outils, le raisonnement de chaque réponse gardé
                   entre <think> et </think>, des appels sous forme XML et leurs résultats dans des
                   tours "tool".
+                - channels : Olala, les tours de ChatML dont le contenu est dans des canaux nommés
+                  (<|channel_start|>nom<|content|>…<|channel_end|>) : analysis pour le raisonnement,
+                  final pour la réponse, tools pour les appels ; un tour système du gabarit en tête
+                  dit l'effort de raisonnement.
                 - phi : Phi-4-mini, chaque message entre <|role|> et <|end|>.
                 - gemma4 : Gemma 4 (fork pour macOS), chaque tour entre <|turn>rôle et <turn|>,
                   le raisonnement demandé par <|think|> dans le tour système et écrit entre

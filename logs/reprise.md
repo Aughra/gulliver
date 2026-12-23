@@ -8,7 +8,7 @@
   9.26.0 (m8 : Mistral 5 sur le GPU au-delà de 2 048 positions, 370 tokens/s en lecture et 33 en écriture à 4 096).
   La mesure du lundi construit l'arbre tel quel : ne pas laisser le moteur à moitié changé. Suite : Qwen4 (reste g5).
   9.27.0 : modèles en plusieurs fichiers dans le service, Qwen 4 y répond (10h).
-  Olala (`logs/plan-olala.md`) : 11a à 11c faits (calcul sur le processeur, conforme au code des auteurs), pas encore
+  Olala (`logs/plan-olala.md`) : 11a à 11d faits (calcul sur le processeur, conforme au code des auteurs ; format de discussion, conforme à leur gabarit), pas encore
   livré ; suite 11d (format de discussion), 11e (service, livraison), 11f (GPU).
   Prévu : un épisode de blog après le résultat du lundi, avec les chiffres de m8.
 - **2026-12-23 : pause levée par l'humain, service relancé.** Partie C, étape 10, Qwen4 35B A3B, en cours. Faites :

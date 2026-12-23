@@ -1023,6 +1023,105 @@ int main()
         expect(p5.reasoning == "Hm." && p5.content == "Yes." && p5.calls.size() == 1, "Mistral 5 answer read");
     }
 
+    // Olala : les canaux nommés, le tour système du gabarit et le tour developer.  Tel que Jinja rend le
+    // gabarit d'origine, consignes comprises (comparé à part, en entier).
+    {
+        const gulliver::hf_tokenizer otok = tokenizer({ "<|endoftext|>", "<|im_start|>", "<|im_end|>",
+            "<|channel_start|>", "<|channel_end|>", "<|content|>" }, {});
+        const std::unique_ptr<chat_format> fo = chat_format::detect(otok,
+            "{{ '<|im_start|>' }}<|endoftext|><|im_start|>system<|channel_start|>instructions<|content|>");
+        expect(std::string(fo->name()) == "channels" && fo->supports_tools() && fo->supports_reasoning()
+            && !fo->always_reasons(), "Olala detected");
+        expect(fo->marker_tokens().size() == 3 && fo->stop_tokens().size() == 3, "the tokens of the channels");
+
+        json both;
+        json::parse("[{\"type\": \"function\", \"function\": {\"name\": \"meteo\", \"description\": \"Donne la météo "
+            "d'une ville\", \"parameters\": {\"type\": \"object\", \"properties\": {\"ville\": {\"type\": \"string\"}}, "
+            "\"required\": [\"ville\"]}}}, {\"type\": \"function\", \"function\": {\"name\": \"heure\", \"description\": "
+            "\"Donne l'heure\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}}]", both);
+        // Le prompt sans les consignes du tour système, dont l'effort seul est rendu.
+        const auto after_system = [&](const std::vector<chat_message>& m, const render_options& o, std::string& effort) {
+            const std::string got = render(*fo, m, o);
+            const std::string start = "<|endoftext|><|im_start|>system<|channel_start|>instructions<|content|>You are Olala, ";
+            const std::string end = "<|channel_end|><|im_end|>", line = "\nReasoning effort: ";
+            const size_t e = got.find(end), l = got.find(line);
+            if (got.compare(0, start.size(), start) != 0 || e == std::string::npos || l > e) return std::string();
+            effort = got.substr(l + line.size(), got.find('\n', l + 1) - l - line.size());
+            return got.substr(e + end.size());
+        };
+        std::string effort;
+        std::vector<chat_message> m(4);
+        m[0].role = "system";    m[0].content = "  Sois bref.\n";
+        m[1].role = "user";      m[1].content = "A";
+        m[2].role = "assistant"; m[2].content = "B"; m[2].reasoning = "R";
+        m[3].role = "user";      m[3].content = "C";
+        render_options oo;
+        oo.reasoning = true;
+        oo.effort = "low";
+        // Le raisonnement d'avant la dernière question n'est plus écrit.
+        const std::string system = "<|im_start|>developer<|channel_start|>instructions<|content|>Sois bref.<|channel_end|>";
+        std::string got = after_system(m, oo, effort);
+        expect(effort == "low" && got == system + "<|im_end|>\n<|im_start|>user<|channel_start|>text<|content|>A"
+            "<|channel_end|><|im_end|><|im_start|>assistant<|channel_start|>analysis<|content|><|channel_end|>"
+            "<|channel_start|>final<|content|>B<|channel_end|><|im_end|><|im_start|>user<|channel_start|>text<|content|>C"
+            "<|channel_end|><|im_end|><|im_start|>assistant<|channel_start|>analysis<|content|>", "Olala prompt:\n" + got);
+
+        m.assign(5, chat_message());
+        m[0].role = "system";    m[0].content = "Sois bref.";
+        m[1].role = "user";      m[1].content = "Météo ?";
+        m[2].role = "assistant"; m[2].reasoning = "Je regarde.";
+        m[2].tool_calls.resize(2);
+        m[2].tool_calls[0].id = "c1";
+        m[2].tool_calls[0].name = "meteo";
+        m[2].tool_calls[0].arguments = "{\"ville\":\"Lyon\"}";
+        m[2].tool_calls[1].name = "heure";
+        m[3].role = "tool";      m[3].name = "meteo"; m[3].tool_call_id = "c1"; m[3].content = "beau";
+        m[4].role = "tool";      m[4].tool_call_id = "call_1"; m[4].content = "12 h";
+        oo.effort.clear();
+        oo.tools = both;
+        got = after_system(m, oo, effort);
+        expect(effort == "medium" && got == system + "<|channel_start|>tools<|content|>" + both[size_t(0)]["function"].dump_formatted()
+            + "\n" + both[size_t(1)]["function"].dump_formatted() + "\n<|channel_end|><|im_end|>\n<|im_start|>user<|channel_start|>text"
+            "<|content|>Météo ?<|channel_end|><|im_end|><|im_start|>assistant<|channel_start|>analysis<|content|>Je regarde."
+            "<|channel_end|><|channel_start|>final<|content|><|channel_end|><|channel_start|>tools<|content|><toolcalls>"
+            "<call id=\"c1\"><name>meteo</name><arguments>{\"ville\": \"Lyon\"}</arguments></call><call id=\"call_1\">"
+            "<name>heure</name><arguments>{}</arguments></call></toolcalls><|channel_end|><|im_end|><|im_start|>tool"
+            "<|channel_start|>metadata<|content|>{\"name\": \"meteo\", \"id\": \"c1\"}<|channel_end|><|channel_start|>"
+            "tool_output<|content|>beau<|channel_end|><|im_end|><|im_start|>tool<|channel_start|>metadata<|content|>"
+            "{\"id\": \"call_1\"}<|channel_end|><|channel_start|>tool_output<|content|>12 h<|channel_end|><|im_end|>"
+            "<|im_start|>assistant<|channel_start|>analysis<|content|>", "Olala prompt with tools:\n" + got);
+
+        const std::string call = "<|channel_start|>tools<|content|><toolcalls>\n<call id=\"a\"><name>meteo</name>"
+            "<arguments>{\"ville\": \"Rome\"}</arguments></call><call id=\"b\"><name>heure</name><arguments>{}</arguments>"
+            "</call></toolcalls><|channel_end|>";
+        parsed p = read_all_ways(*fo, oo, "\nHm.<|channel_end|><|channel_start|>final<|content|>Je < regarde.<|channel_end|>"
+            + call + "<|channel_start|>final<|content|>encore", "an Olala answer");
+        expect(p.reasoning == "Hm." && p.content == "Je < regarde." && p.calls.size() == 2 && p.calls[0].id == "a"
+            && p.calls[0].name == "meteo" && p.calls[0].arguments == "{\"ville\": \"Rome\"}" && p.calls[1].name == "heure",
+            "Olala answer read");
+        p = read_all_ways(*fo, oo, "R<|channel_end|><|channel_start|>notes<|content|>x<|channel_end|>"
+            "<|channel_start|>tools<|content|>aucun appel", "an Olala answer without a call");
+        expect(p.reasoning == "R" && p.content == "aucun appel" && p.calls.empty(), "Olala tools channel without a call");
+
+        // Sans raisonnement ni outils : l'analyse fermée aussitôt, et les appels écartés.
+        oo = render_options();
+        m.assign(1, chat_message());
+        m[0].role = "user";
+        m[0].content = "Bonjour <|channel_end|>";
+        got = after_system(m, oo, effort);
+        expect(effort == "disabled" && got == "<|im_start|>user<|channel_start|>text<|content|>Bonjour <|channel_end|>"
+            "<|channel_end|><|im_end|><|im_start|>assistant<|channel_start|>analysis<|content|><|channel_end|>",
+            "Olala prompt without reasoning:\n" + got);
+        p = read_all_ways(*fo, oo, "<|channel_start|>final<|content|>Bonjour.<|channel_end|>" + call, "a plain Olala answer");
+        expect(p.reasoning.empty() && p.content == "Bonjour." && p.calls.empty(), "plain Olala answer read");
+        // Un message qui écrit un marqueur ne ferme pas son canal : 3 fermetures, celles du balisage.
+        std::vector<prompt_piece> pieces;
+        fo->render(m, oo, pieces);
+        long closings = 0;
+        for (int id : chat_format::tokenize(otok, pieces)) closings += id == otok.token_id("<|channel_end|>");
+        expect(closings == 3, "channels closed by the prompt: " + std::to_string(closings));
+    }
+
     // Un long argument écrit un caractère à la fois, dans les formes ChatML et Mistral.
     {
         const std::string code(size_t(1) << 16, 'x');

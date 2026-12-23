@@ -59,6 +59,9 @@ Chaque sous-étape compile et passe ses tests avant la suivante. 11a à 11e font
 
 ## Avancement
 
+- 2026-12-23 : 11d fait. Format « channels » : six conversations (simple, raisonnement moyen et haut, consigne, outils
+  avec et sans raisonnement) écrites mot pour mot comme par le gabarit jinja des auteurs. Effort de raisonnement « medium » par
+  défaut, comme chez eux. Reste à voir de vraies réponses (11e).
 - 2026-12-23 : 11a, 11b et 11c faits. Juge : le code PyTorch des auteurs (`tools/justesse_reference.py …
   --code-des-auteurs`, service arrêté). Sur 510 positions : perplexité 14,1618 contre 14,0561, même premier choix
   94,7 %, divergence 0,005 ; l'écart qui reste mêle l'arrondi du fichier Q6_K et le cache sur 8 bits. Petit modèle

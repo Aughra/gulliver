@@ -1816,7 +1816,8 @@ namespace gulliver
             opt.reasoning = true;
             brief = true;
         }
-        opt.effort = brief || effort == "low" ? "low" : effort == "max" || effort == "xhigh" ? "max" : "high";
+        opt.effort = brief || effort == "low" ? "low" : effort == "max" || effort == "xhigh" ? "max"
+            : effort.empty() || effort == "medium" ? "medium" : "high";
         if (!budget_given && brief) budget = 0;
         else if (!budget_given && effort == "low")
             budget = req["priority"].as_string() == "background" ? background_low_effort_budget : low_effort_budget;
