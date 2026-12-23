@@ -447,6 +447,12 @@ if (GULLIVER_TESTS AND GULLIVER_PROGRAMS)
    gulliver_uses_swift(test_titles)
    target_compile_options(test_titles PRIVATE ${GULLIVER_WARNINGS})
    gulliver_output_dir(test_titles ${CMAKE_BINARY_DIR}/tests)
+   # La décision de la boucle de l'agent (host/agent_loop.h).
+   add_executable(test_agent_loop tests/test_agent_loop.cpp host/agent_loop.cpp host/titles.cpp)
+   target_link_libraries(test_agent_loop PRIVATE gulliver_common)
+   gulliver_uses_swift(test_agent_loop)
+   target_compile_options(test_agent_loop PRIVATE ${GULLIVER_WARNINGS})
+   gulliver_output_dir(test_agent_loop ${CMAKE_BINARY_DIR}/tests)
    # Les règles de texte de la mémoire tenue par le service (7.36.0).
    add_executable(test_prompt tests/test_prompt.cpp host/prompt.cpp host/spotlight.cpp host/titles.cpp host/summary.cpp)
    target_link_libraries(test_prompt PRIVATE gulliver_common)

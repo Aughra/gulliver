@@ -1,3 +1,11 @@
+## 2026-12-23 — Écrire la décision de la boucle de l'agent (16a)
+
+- **Quoi** : une classe C++ décide, après chaque étape d'une réponse, d'exécuter des appels, de continuer ou de finir, et quand retirer les outils. Rien n'est branché : aucun programme livré ne change, la version reste 9.33.1.
+- **Fichiers** : `host/agent_loop.{h,cpp}`, `tests/test_agent_loop.cpp` (neufs), `CMakeLists.txt`, `tools/test_macos.sh`, plan, reprise.
+- **Pourquoi** : première étape du morceau 16, le dernier du chantier « vider le JavaScript ».
+- **Étapes** : test propre réussi ; 10 000 réponses tirées au hasard, jouées par le vrai texte de `runTurn` et par le C++ : aucune différence (fins normales, budget, répétition, limite, erreur, arrêt).
+- **À savoir** : un premier passage montrait 2 123 écarts ; la faute était dans le banc jetable, pas dans le code. Test complet pas relancé.
+
 ## 2026-12-23 — Chercher par les mots quand le sens ne peut rien comparer (9.33.1)
 
 - **Quoi** : `rank_meaning` dit s'il a pu comparer des vecteurs ; sinon, `dense_engine::search` classe par les mots. `test_comptes` entre dans le test complet.

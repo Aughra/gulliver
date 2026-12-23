@@ -33,7 +33,7 @@ Une route en flux, `POST /gulliver/v1/profile/turn` : la page envoie la discussi
 
 ## Dans cet ordre (une version par étape)
 
-1. **16a, la décision seule** : `host/agent_loop.{h,cpp}`, une machine à états sans réseau (étape finie → continuer, exécuter, fermer, arrêter), jugée contre la page sur des milliers de suites d'étapes tirées au hasard, comme les morceaux 14 et 15. Rien n'est branché.
+1. **16a, la décision seule** : `host/agent_loop.{h,cpp}`, une machine à états sans réseau (étape finie → continuer, exécuter, fermer, arrêter), jugée contre la page sur des milliers de suites d'étapes tirées au hasard, comme les morceaux 14 et 15. Rien n'est branché. **Fait le 2026-12-23** : aucune différence sur 10 000 réponses (texte de `runTurn` exécuté tel quel, modèle et outils remplacés par des réponses tirées au hasard).
 2. **16b, la route en flux** : numéro de réponse tiré au hasard, propriétaire vérifié à chaque `result`, au plus une réponse par discussion, attente d'un outil bornée à 2 min, fin dès que la page coupe. La génération passe par la même file que `/v1/chat/completions`. `web/openapi.json`, `cloudflare/lib/routes.js`.
 3. **16c, la page** : `runTurn` lit les événements ; `fitContext` ne garde que la compression.
 

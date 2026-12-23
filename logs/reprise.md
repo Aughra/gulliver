@@ -16,7 +16,7 @@
   entraînement LoRA entier ; R7 (adaptateur dans le moteur) seulement après la mesure du lundi. Puis étape 13, amincissement.
   9.32.0 : outils de l'agent au service (morceau 14, `logs/plan-outils-service.md`).
   9.33.0 : message système et mesure du contexte au service (morceau 15, `logs/plan-arriere-plan-service.md`). Suite :
-  morceau 16, la boucle de l'agent.
+  morceau 16, la boucle de l'agent : 16a faite (`host/agent_loop`, rien de branché) ; 16b et 16c après le lundi 28.
   9.33.1 : sans modèle de recherche, les documents se cherchent par les mots ; `test_comptes` est dans le test complet.
   **Ne jamais arrêter le service** (humain, 2026-12-23) : Eux et Kate en dépendent. Si la mémoire manque, arrêter les essais.
   Étape 13 (`logs/plan-allegement.md`) : `atelier_eleve blocs` écrit et testé sur un petit modèle ; reste le vrai essai.

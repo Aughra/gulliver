@@ -148,6 +148,7 @@ if [ -x "$BUILD/tests/test_bench_conseil_core" ]; then
   step "bench quiz" "all tests passed" "$BUILD/tests/test_bench_epreuve"
   step "text search" "all checks passed" "$BUILD/tests/test_text_search"
   step "agent tools" "all checks passed" "$BUILD/tests/test_agent_tools" "$HERE/../web/js"
+  step "agent loop" "all checks passed" "$BUILD/tests/test_agent_loop" "$HERE/../web/js"
   step "spotlight" "all checks passed" "$BUILD/tests/test_spotlight"
   step "titles" "all checks passed" "$BUILD/tests/test_titles"
   step "prompt" "all checks passed" "$BUILD/tests/test_prompt"
