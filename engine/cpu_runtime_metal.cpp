@@ -260,7 +260,8 @@ namespace gulliver
                 if (!ffn_width(li) || cfg_.layer_q_dim(li) % 256 != 0) return false;
             return true;
         };
-        if (cfg_.is_moe() && cfg_.n_experts_used > 32) why = "more than 32 experts per token";
+        if (cfg_.olala) why = "the layers of Olala";
+        else if (cfg_.is_moe() && cfg_.n_experts_used > 32) why = "more than 32 experts per token";
         // qwen35 : des têtes linéaires d'au plus 256 valeurs, et un état dans la zone réservée.
         else if (cfg_.recurrent() && (cfg_.ssm_head_dim > 256 || !states_.data))
             why = "linear attention layers of this geometry";

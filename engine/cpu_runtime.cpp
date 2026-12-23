@@ -128,9 +128,10 @@ namespace gulliver
         {
             const std::string p = "blk." + std::to_string(i) + ".";
             layer& L = layers_[static_cast<size_t>(i)];
-            if (cfg_.mistral5)
+            if (cfg_.mistral5 || cfg_.olala)
             {
-                load_mistral5_layer(f, i);
+                if (cfg_.olala) load_olala_layer(f, i);
+                else load_mistral5_layer(f, i);
                 if (cfg_.linear_layer(i)) linear_slot_[static_cast<size_t>(i)] = n_linear++;
                 else kv_slot_[static_cast<size_t>(i)] = n_attention++;
                 continue;
@@ -283,8 +284,9 @@ namespace gulliver
         }
         // LFM2 range sa norme finale sous token_embd_norm, comme le relève llama.cpp (LLM_TENSOR_OUTPUT_NORM_LFM2).
         if (cfg_.mistral5) out_read_ = f.floats("hc_head_read.weight", static_cast<size_t>(cfg_.hc_streams));
+        // Olala n'a pas de norme finale.
         if (cfg_.qwen4()) load_qwen4_output(f);
-        else output_norm_ = f.floats(cfg_.lfm2 ? "token_embd_norm.weight" : "output_norm.weight", static_cast<size_t>(d));
+        else if (!cfg_.olala) output_norm_ = f.floats(cfg_.lfm2 ? "token_embd_norm.weight" : "output_norm.weight", static_cast<size_t>(d));
         token_embd_ = f.matrix("token_embd.weight", cfg_.vocab, d);
         output_ = cfg_.tied_embeddings ? token_embd_ : f.matrix("output.weight", cfg_.vocab, d);
 
@@ -1009,6 +1011,11 @@ namespace gulliver
                         std::fill(sr + seen, sr + m, 0.0f);
                         std::fill(sr, sr + from, 0.0f);
                         if (seen == from) continue;
+                        if (cfg_.score_softcap > 0.0)
+                        {
+                            const float cap = static_cast<float>(cfg_.score_softcap);
+                            for (long c = from; c < seen; ++c) sr[c] = cap * std::tanh(sr[c] / cap);
+                        }
                         const float old = w.max[static_cast<size_t>(r)];
                         const float mx = std::max(old, qk_max(sr + from, seen - from));
                         const float added = qk_exp_shift_sum(sr + from, mx, seen - from);
@@ -1836,7 +1843,7 @@ namespace gulliver
         const float eps = static_cast<float>(cfg_.rms_eps);
         const float rs = static_cast<float>(cfg_.residual_scale);
         if (scratch_.empty()) scratch_.resize(1);
-        if (cfg_.hc_streams > 0 && (!batch.positions.empty() || !batch.embedding_rows.empty() || !batch.bidirectional.empty()))
+        if (cfg_.own_pass() && (!batch.positions.empty() || !batch.embedding_rows.empty() || !batch.bidirectional.empty()))
             throw std::runtime_error("cpu_runtime: this model reads tokens of text only");
 
         // Positions des tokens, qui prolongent leurs séquences.
@@ -1947,10 +1954,11 @@ namespace gulliver
         const bool narrowing = cfg_.n_kv_shared > 0 && !on_device && !given && reach_.empty() && cfg_.n_deepstack == 0;
         forward_batch narrowed;
         const forward_batch* active = &batch;
-        // Qwen4 a sa propre boucle (cpu_qwen4.cpp).
+        // Qwen4, Mistral 5 et Olala ont leur propre boucle (cpu_qwen4.cpp, cpu_mistral5.cpp, cpu_olala.cpp).
         if (cfg_.qwen4()) run_qwen4_layers(batch);
         if (cfg_.mistral5) run_mistral5_layers(batch);
-        for (long li = cfg_.hc_streams > 0 ? cfg_.n_layers : 0; li < cfg_.n_layers; ++li)
+        if (cfg_.olala) run_olala_layers(batch);
+        for (long li = cfg_.own_pass() ? cfg_.n_layers : 0; li < cfg_.n_layers; ++li)
         {
             const layer& L = layers_[static_cast<size_t>(li)];
             const long slot = kv_slot_[static_cast<size_t>(li)];
@@ -2109,8 +2117,8 @@ namespace gulliver
         // Normalisation finale et logits des seules lignes demandées, à leur place après narrow_rows().
         const long R = static_cast<long>(batch.logit_rows.size());
         hidden_out_.resize(static_cast<size_t>(R * d));
-        // Celles de Qwen4 viennent déjà de sa dernière hyper-connexion.
-        for (long r = cfg_.hc_streams > 0 ? R : 0; r < R; ++r)
+        // Les modèles qui ont leur propre passe les ont déjà données.
+        for (long r = cfg_.own_pass() ? R : 0; r < R; ++r)
         {
             const long t = active == &narrowed ? narrowed.logit_rows[static_cast<size_t>(r)]
                                                : batch.logit_rows[static_cast<size_t>(r)];

@@ -362,6 +362,54 @@ namespace
         }
     }
 
+    // Olala : le calcul du processeur, puis les réglages que le chargeur refuse un par un.
+    void synthetic_olala(const std::string& folder)
+    {
+        const std::string path = folder + "test_runtime_olala.gguf";
+        gulliver_test::tiny_gguf model = gulliver_test::tiny_gguf_writer().build_olala();
+        if (!model.save(path, model.bytes))
+        {
+            expect(false, "write the small Olala model");
+            return;
+        }
+        {
+            auto file = std::make_shared<model_file>(path);
+            const model_config cfg = read_model_config(*file);
+            std::printf("%s\n", describe(cfg).c_str());
+            const long T = 900;
+            std::vector<int> tokens(static_cast<size_t>(T));
+            uint32_t state = 13;
+            for (auto& t : tokens)
+            {
+                state = state * 1664525u + 1013904223u;
+                t = static_cast<int>((state >> 8) % 257);
+            }
+            thread_pool pool(4);
+            for (const kv_format kv : { kv_format::f16, kv_format::q8 })
+            {
+                cpu_runtime rt(file, cfg, pool, size_t(64) << 20, 16, kv);
+                check_qwen4(rt, tokens, run_whole(rt, tokens), 1e-3, T, kv == kv_format::q8 ? "olala, 8 bits" : "olala");
+            }
+        }
+        for (const char* key : { "block_count", "embedding_length", "attention.layer_norm_rms_epsilon", "geodesic_update",
+                 "final_norm", "gate_attn", "layer_types", "attention.head_count", "attention.head_count_kv",
+                 "attention.key_length", "num_signal_heads", "num_noise_heads", "tpa_rank", "attn_logit_softcapping",
+                 "mamba_headdim", "ssm.state_size", "mamba_mimo_dim", "num_rope_angles", "ssm.inner_size", "ssm.group_count",
+                 "expert_count", "expert_used_count", "expert_shared_count", "expert_feed_forward_length",
+                 "expert_shared_feed_forward_length", "moe_latent_size", "expert_gating_func" })
+        {
+            model = gulliver_test::tiny_gguf_writer().build_olala(key);
+            bool refused = false;
+            if (model.save(path, model.bytes))
+            {
+                try { read_model_config(model_file(path)); }
+                catch (const std::exception&) { refused = true; }
+            }
+            expect(refused, std::string("olala, a wrong ") + key + " is refused");
+        }
+        std::remove(path.c_str());
+    }
+
     void synthetic_mistral5(const std::string& folder, bool wide)
     {
         const std::string path = folder + "test_runtime_mistral5.gguf";
@@ -483,6 +531,7 @@ namespace
         synthetic_qwen4(folder, true);
         synthetic_mistral5(folder, false);
         synthetic_mistral5(folder, true);
+        synthetic_olala(folder);
         if (failures)
         {
             std::printf("%d checks FAILED\n", failures);

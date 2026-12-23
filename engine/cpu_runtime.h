@@ -216,6 +216,18 @@ namespace gulliver
             std::vector<float> stream_read[2], stream_write[2], stream_mix[2], experts_read;
             weight_matrix index_proj, latent_down, latent_up;
             std::vector<float> index_q_bias, index_k_bias;
+            /*
+                Olala (cpu_olala.cpp) : l'échelle et le biais de l'angle dont le mélange des tokens (0) et les
+                experts (1) inclinent le courant ; les projections d'une couche Mamba-3, les normes et les biais de
+                ses vecteurs d'écriture (b) et de lecture (c), son passage direct et les poids de ses paires ; les
+                deux facteurs des clés et des valeurs d'une couche d'attention, leur décalage, la part de sa tête
+                de bruit et l'échelle de ses scores.
+            */
+            float turn_scale[2] = { 0.0f, 0.0f }, turn_bias[2] = { 0.0f, 0.0f };
+            weight_matrix w_ssm_in, w_ssm_dyn;
+            std::vector<float> b_norm, c_norm, b_bias, c_bias, ssm_skip, mimo_x, mimo_z, mimo_o;
+            weight_matrix wa_k, wb_k, wa_v, wb_v, shift_k, shift_v, w_noise;
+            std::vector<float> softmax_scaler;
             float out_scale = 1.0f;
             bool v_from_k = false;
         };
@@ -321,6 +333,16 @@ namespace gulliver
         void single_key_attention(long li, const forward_batch& batch);
         void clamped_ffn(const weight_matrix& up, const weight_matrix& down, long T, long width);
         void latent_experts(const layer& L, long T);
+        // Olala (cpu_olala.cpp).
+        void load_olala_layer(const model_file& f, long li);
+        // Les couches sur les embeddings x_ ; les lignes demandées vont dans hidden_out_.
+        void run_olala_layers(const forward_batch& batch);
+        // Les blocs lisent x_ et écrivent dans tmp_.
+        void mamba3(const layer& L, long slot, const forward_batch& batch);
+        void differential_attention(long li, const forward_batch& batch);
+        void olala_experts(const layer& L, long T);
+        // Incline chaque ligne de x_ vers celle de g, sans changer sa longueur.
+        void turn_towards(const float* g, float scale, float bias, long li, long T);
         // Où commencent, dans l'état d'une séquence, les clés du groupe inachevé d'une couche d'attention, puis
         // l'état des n-grammes.
         size_t index_tail_offset(long slot) const;

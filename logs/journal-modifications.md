@@ -1,3 +1,11 @@
+## 2026-12-23 — Calculer Olala sur le processeur (préparation, sans changement de version)
+
+- **Quoi** : lecture des réglages, calcul des couches Mamba-3, de l'attention différentielle et des experts d'Olala 1.0 mini ; option `--code-des-auteurs` du juge PyTorch ; petit modèle synthétique et 27 refus dans `test_runtime`.
+- **Fichiers** : `engine/cpu_olala.cpp` (neuf), `engine/cpu_runtime.{h,cpp}`, `engine/cpu_runtime_metal.cpp`, `engine/model_config.{h,cpp}`, `common/architectures.h`, `CMakeLists.txt`, `tools/justesse_reference.py`, `tests/tiny_gguf.h`, `tests/test_runtime.cpp`, `logs/plan-olala.md`.
+- **Pourquoi** : étapes 11a à 11c du plan ; la livraison (une seule version) attend le format de discussion et le service.
+- **Étapes** : perplexité 14,1618 contre 14,0561 pour le code des auteurs (510 positions, même premier choix 94,7 %) ; perplexités des deux Qwen de contrôle identiques à la 9.27.0.
+- **À savoir** : `einops` ajouté à `build/torch-venv` pour le juge seul. Le code des auteurs déclare ses sorties sous d'anciens noms que transformers 5.24 renomme ; le juge rend à ces classes leur constructeur, sans toucher aux fichiers téléchargés.
+
 ## 2026-12-23 — Ne plus laisser de copies en mettant à jour les bibliothèques de la page
 
 - **Quoi** : `sed -i -E` crée sur macOS une copie de secours nommée « -E » à côté de chaque fichier ; remplacé par

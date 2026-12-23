@@ -433,6 +433,122 @@ namespace gulliver_test
             return out_;
         }
 
+        // Un petit Olala : trois couches Mamba-3 (M) et deux attentions différentielles (V), des experts partout.
+        // wrong : le réglage à écrire faux, pour vérifier que le chargeur le refuse.
+        tiny_gguf build_olala(const std::string& wrong = "")
+        {
+            out_ = tiny_gguf();
+            const uint64_t d = 32, kv_heads = 2, signal = 6, heads = signal + kv_heads, hd = 32, tpa = 2;
+            const uint64_t H = 4, P = 16, N = 16, R = 2, S = 4;
+            const uint64_t experts = 6, latent = 16, expert_ff = 40, shared_ff = 48;
+            const std::string layers = "MMVMV";
+            std::vector<std::string> tokens;
+            std::vector<int32_t> types;
+            vocabulary(tokens, types);
+            const uint64_t vocab = tokens.size();
+
+            std::vector<tensor> list;
+            list.push_back({ "token_embd.weight", { d, vocab } });
+            for (size_t l = 0; l < layers.size(); ++l)
+            {
+                const std::string p = "blk." + std::to_string(l) + ".";
+                auto add = [&](const char* name, const std::vector<uint64_t>& dims) { list.push_back({ p + name, dims }); };
+                for (const char* turn : { "geo_mixer_scale", "geo_mixer_bias", "geo_mlp_scale", "geo_mlp_bias" }) add(turn, { 1 });
+                if (layers[l] == 'M')
+                {
+                    add("ssm_in.weight", { d, H * (2 * P + 3) });
+                    add("ssm_in_dyn.weight", { d, 2 * R * N + S });
+                    add("attn_output.weight", { H * P, d });
+                    add("ssm_b_norm.weight", { N });
+                    add("ssm_c_norm.weight", { N });
+                    add("ssm_b_bias", { H * R * N });
+                    add("ssm_c_bias", { H * R * N });
+                    add("ssm_dt_bias", { H });
+                    add("ssm_d", { H });
+                    for (const char* mimo : { "ssm_mimo_x", "ssm_mimo_z", "ssm_mimo_o" }) add(mimo, { H * R * P });
+                }
+                else
+                {
+                    add("attn_q.weight", { d, heads * hd });
+                    for (const char* part : { "attn_wa_k.weight", "attn_wa_v.weight" }) add(part, { d, kv_heads * tpa });
+                    for (const char* part : { "attn_wb_k.weight", "attn_wb_v.weight" }) add(part, { d, tpa * hd });
+                    for (const char* part : { "attn_shift_k.weight", "attn_shift_v.weight", "attn_lambda.weight" })
+                        add(part, { d, kv_heads });
+                    add("attn_gate.weight", { d, signal * hd });
+                    add("attn_output.weight", { signal * hd, d });
+                    add("attn_q_norm.weight", { hd });
+                    add("attn_k_norm.weight", { hd });
+                    add("attn_softmax_scaler", { heads });
+                }
+                add("ffn_gate_inp.weight", { d, experts });
+                add("exp_probs_b", { experts });
+                add("ffn_latent_down.weight", { d, latent });
+                add("ffn_latent_up.weight", { latent, d });
+                add("ffn_up_exps.weight", { latent, expert_ff, experts });
+                add("ffn_down_exps.weight", { expert_ff, latent, experts });
+                add("ffn_up_shexp.weight", { d, shared_ff });
+                add("ffn_down_shexp.weight", { shared_ff, d });
+            }
+            list.push_back({ "output.weight", { d, vocab } });
+
+            u32(0x46554747u);
+            u32(3);
+            u64(list.size());
+            const size_t kv_count_at = out_.bytes.size();
+            u64(0);
+            uint64_t kv = 0;
+            const std::string a = "olala.";
+            auto number = [&](const std::string& k, uint64_t v, uint64_t bad) {
+                kv_u32(a + k, static_cast<uint32_t>(k == wrong ? bad : v)); ++kv;
+            };
+            auto real = [&](const std::string& k, float v) { kv_f32(a + k, k == wrong ? -v : v); ++kv; };
+            auto flag = [&](const std::string& k, bool v) { kv_bool(a + k, (k == wrong) != v); ++kv; };
+            kv_str("general.architecture", "olala"); ++kv;
+            kv_str("general.name", "tiny-olala"); ++kv;
+            kv_u32("general.alignment", 32); ++kv;
+            number("block_count", layers.size(), 4000000000u);
+            number("context_length", 4096, 4096);
+            number("embedding_length", d, 0);
+            real("attention.layer_norm_rms_epsilon", 1e-6f);
+            flag("geodesic_update", true);
+            flag("final_norm", false);
+            flag("gate_attn", true);
+            kv_str(a + "layer_types", wrong == "layer_types" ? "MMXMV" : layers); ++kv;
+            number("attention.head_count", heads, heads + 1);
+            number("attention.head_count_kv", kv_heads, 3);
+            number("attention.key_length", hd, 15);
+            number("attention.sliding_window", 2048, 2048);
+            number("num_signal_heads", signal, signal + 2);
+            number("num_noise_heads", kv_heads, 1);
+            number("tpa_rank", tpa, 65);
+            real("attn_logit_softcapping", 150.0f);
+            real("gate_bias", 1.15f);
+            number("mamba_headdim", P, 5);
+            number("ssm.state_size", N, N + 1);
+            number("mamba_mimo_dim", R, 9);
+            number("num_rope_angles", S, N);
+            number("ssm.inner_size", H * P, H * P + 1);
+            number("ssm.group_count", 1, 2);
+            number("expert_count", experts, 0);
+            number("expert_used_count", 2, experts + 1);
+            number("expert_shared_count", 1, 2);
+            number("expert_feed_forward_length", expert_ff, 0);
+            number("expert_shared_feed_forward_length", shared_ff, 0);
+            number("moe_latent_size", latent, 0);
+            real("expert_weights_scale", 2.45f);
+            number("expert_gating_func", 2, 1);
+            kv_str("tokenizer.ggml.model", "gpt2"); ++kv;
+            kv_str("tokenizer.ggml.pre", "qwen2"); ++kv;
+            kv_strings("tokenizer.ggml.tokens", tokens); ++kv;
+            kv_ints("tokenizer.ggml.token_type", types); ++kv;
+            kv_strings("tokenizer.ggml.merges", { "\xc4\xa0 t", "h e" }); ++kv;
+            kv_u32("tokenizer.ggml.eos_token_id", 258); ++kv;
+            kv_bool("tokenizer.ggml.add_bos_token", false); ++kv;
+            for (size_t i = 0; i < 8; ++i) out_.bytes[kv_count_at + i] = static_cast<unsigned char>(kv >> (8 * i));
+            write_tensors(list, false, true);
+            return out_;
+        }
+
     private:
         struct tensor { std::string name; std::vector<uint64_t> dims; };
         long head_dim_ = 16;

@@ -60,21 +60,32 @@ def read_dump(path):
     return chunks, positions
 
 
-def load_reference(folder):
+def load_reference(folder, own_code=False):
+    # Un modèle que transformers ne connaît pas (Olala) vient avec son propre code PyTorch : il ne s'exécute que
+    # sur demande (--code-des-auteurs), après lecture.  Ses noyaux CUDA cèdent la place à leurs versions PyTorch.
+    if own_code:
+        os.environ.update({"OLALA_TORCH_MAMBA3": "1", "OLALA_TORCH_MOE": "1", "OLALA_ATTN_IMPL": "eager"})
     import torch
     import transformers
     device = "mps" if torch.backends.mps.is_available() else "cpu"
     model = None
     for cls in ("AutoModelForCausalLM", "AutoModelForImageTextToText"):
         try:
-            model = getattr(transformers, cls).from_pretrained(folder, dtype=torch.float32)
+            model = getattr(transformers, cls).from_pretrained(folder, dtype=torch.float32, trust_remote_code=own_code)
             break
         except (ValueError, KeyError):
             continue
     if model is None:
         raise RuntimeError("transformers cannot load " + folder)
+    if own_code:
+        # transformers renomme en « cache » les anciens noms de champs du résultat, que ce code déclare encore
+        # sous l'ancien nom : on rend à ces classes leur constructeur d'origine.
+        for kind in list(vars(sys.modules[type(model).__module__]).values()):
+            if (isinstance(kind, type) and issubclass(kind, transformers.utils.ModelOutput)
+                    and kind.__module__ == type(model).__module__ and hasattr(kind.__init__, "__wrapped__")):
+                type.__setattr__(kind, "__init__", kind.__init__.__wrapped__)
     model.to(device).eval()
-    tokenizer = transformers.AutoTokenizer.from_pretrained(folder)
+    tokenizer = transformers.AutoTokenizer.from_pretrained(folder, trust_remote_code=own_code)
     return torch, model, tokenizer, device
 
 
@@ -123,6 +134,8 @@ def main():
     ap.add_argument("--chunks", type=int, default=20)
     ap.add_argument("--modes", default="cpu,metal")
     ap.add_argument("--json")
+    ap.add_argument("--code-des-auteurs", action="store_true",
+                    help="exécuter le code livré avec le modèle d'origine (à lire avant)")
     a = ap.parse_args()
     os.makedirs(WORK, exist_ok=True)
     name = os.path.splitext(os.path.basename(a.gguf))[0]
@@ -133,7 +146,7 @@ def main():
         gulliver_dump(a.gguf, a.text, a.ctx, a.chunks, mode, out)
         print(f"Gulliver ({mode}) : {time.time() - t:.0f} s", flush=True)
         runs[mode] = read_dump(out)
-    torch, model, tokenizer, device = load_reference(a.reference)
+    torch, model, tokenizer, device = load_reference(a.reference, a.code_des_auteurs)
     print(f"origine chargée sur {device} (float32)", flush=True)
     # Les deux découpent-ils le texte de la même façon ?  Les morceaux de Gulliver mis bout à bout contre le
     # découpage de l'origine (sans token de début, que Qwen ne met pas).

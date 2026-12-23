@@ -270,6 +270,27 @@ namespace gulliver
         bool router_bias_on_logits = false;
         std::vector<char> moe_layers;
 
+        /*
+            Olala 1.0 (olala), calculé par cpu_olala.cpp.  Le courant résiduel est unique, mais il tourne : la
+            sortie d'un bloc l'incline d'un petit angle sans changer sa longueur (mise à jour « géodésique »), et
+            aucun bloc ne le normalise avant de le lire.  Chaque couche mélange les tokens de l'une de ces façons :
+            - Mamba-3 (conv_layers à 1) : ssm_v_heads têtes de ssm_head_dim canaux, dont l'état de ssm_state valeurs
+              tourne (ssm_angles angles) et s'oublie, lu et écrit par ssm_rank paires de vecteurs ;
+            - attention sans rotation des positions, dont les clés et valeurs sont des sommes de tpa_rank produits,
+              décalées d'un token, et dont une tête de bruit est retranchée des signal_heads têtes utiles.
+            Suivent toujours des experts, comme ceux de Mistral 5 (moe_latent, experts_scale).  Les scores de
+            l'attention sont écrêtés à score_softcap, et sa porte de sortie est décalée de gate_bias.
+        */
+        bool olala = false;
+        long ssm_state = 0;
+        long ssm_angles = 0;
+        long ssm_rank = 0;
+        long tpa_rank = 0;
+        long signal_heads = 0;
+        long attention_window = 0;
+        double score_softcap = 0.0;
+        double gate_bias = 0.0;
+
         std::vector<char> swa_layers;
         long sliding_window = 0;
         long head_dim_swa = 0;
@@ -281,6 +302,8 @@ namespace gulliver
         double final_softcap = 0.0;
 
         bool qwen4() const { return hc_streams > 0 && !mistral5; }
+        // Les modèles dont la passe entière a son propre code, sans les blocs communs de cpu_runtime.cpp.
+        bool own_pass() const { return hc_streams > 0 || olala; }
         // Les valeurs du courant résiduel d'un token, toutes copies comprises.
         long stream_width() const { return hc_streams > 0 ? hc_streams * d_model : d_model; }
         long ple_heads() const { return (ple_ngram - 1) * ple_heads_per_ngram; }
@@ -342,10 +365,16 @@ namespace gulliver
         }
         long ssm_state_floats() const
         {
+            if (olala) return ssm_v_heads * (ssm_angles + (ssm_head_dim + ssm_rank) * ssm_state + ssm_head_dim);
             return lfm2 ? ssm_conv_state() : ssm_conv_state() + ssm_value_dim() * ssm_head_dim;
         }
-        // Qwen 4 : le début d'un groupe de l'index, pas encore résumé, d'une couche d'attention.
-        long index_tail_floats() const { return qwen4() ? index_group * index_dim : 0; }
+        // Ce qu'une couche d'attention garde d'une séquence, hors du cache.  Qwen 4 : le début d'un groupe de
+        // l'index, pas encore résumé.  Olala : la clé puis la valeur du dernier token, avant leur décalage.
+        long index_tail_floats() const
+        {
+            if (olala) return 2 * kv_dim();
+            return qwen4() ? index_group * index_dim : 0;
+        }
         // Qwen 4 : la fenêtre de la convolution des n-grammes, puis les ple_ngram - 1 derniers tokens.
         long ple_state_floats() const
         {

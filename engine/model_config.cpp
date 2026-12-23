@@ -278,6 +278,108 @@ namespace gulliver
             c.chat_template = g.get_str("tokenizer.chat_template", "");
             c.tokenizer_pre = g.get_str("tokenizer.ggml.pre", "");
         }
+
+        /*
+            Les réglages d'Olala 1.0 (olala), d'après ceux que lit l'original (Albireo, model_config.cpp) et le code
+            PyTorch de ses auteurs.  Ce que le moteur ne calcule pas est refusé ici.
+        */
+        void read_olala_config(const model_file& f, model_config& c)
+        {
+            const gulliver::gguf_reader& g = f.reader();
+            const std::string a = c.arch;
+            auto refuse = [&](const std::string& what) {
+                throw std::runtime_error("this " + a + " model " + what + ", which this engine does not compute");
+            };
+            auto flag = [&](const char* key) { return g.get_int(a + "." + key, 0) != 0; };
+
+            c.olala = true;
+            c.n_layers = bounded_int(g, a + ".block_count", 0, 1, max_layers);
+            if (static_cast<size_t>(c.n_layers) > f.reader().tensors().size())
+                throw std::runtime_error("the model metadata announces more layers than the file holds");
+            c.d_model = bounded_int(g, a + ".embedding_length", 0, 1, max_width);
+            c.rms_eps = finite_double(g, a + ".attention.layer_norm_rms_epsilon", 1e-6);
+            if (c.rms_eps < 0) throw std::runtime_error("the model metadata holds a negative normalization epsilon");
+            if (!flag("geodesic_update")) refuse("updates its residual stream without geodesics");
+            if (flag("final_norm")) refuse("normalizes its last hidden state");
+            if (!flag("gate_attn")) refuse("leaves the output of its attention without a gate");
+            if (g.has(a + ".rope.dimension_count")) refuse("declares rotary positions");
+            const std::string types = g.get_str(a + ".layer_types", "");
+            if (static_cast<long>(types.size()) != c.n_layers)
+                throw std::runtime_error("the model metadata names the types of other layers than its own");
+            for (char t : types)
+            {
+                if (t != 'M' && t != 'V') refuse(std::string("holds layers of type '") + t + "'");
+                c.conv_layers.push_back(t == 'M' ? 1 : 0);
+            }
+            if (c.n_attention_layers() == 0) refuse("holds no attention layer");
+
+            // L'attention.  Une requête ne voit que sa fenêtre : le moteur ne lit pas de texte plus long qu'elle.
+            c.n_heads = bounded_int(g, a + ".attention.head_count", 0, 1, max_heads);
+            c.n_kv_heads = bounded_int(g, a + ".attention.head_count_kv", 0, 1, max_heads);
+            c.head_dim = bounded_int(g, a + ".attention.key_length", 0, 2, max_head_dim);
+            c.head_dim_v = bounded_int(g, a + ".attention.value_length", c.head_dim, 2, max_head_dim);
+            if (c.head_dim % 2 != 0 || c.head_dim_v != c.head_dim) throw std::runtime_error("unsupported head geometry");
+            c.rope_dims = c.head_dim;
+            c.signal_heads = bounded_int(g, a + ".num_signal_heads", 0, 1, max_heads);
+            const long noise = bounded_int(g, a + ".num_noise_heads", 0, 1, max_heads);
+            if (noise != c.n_kv_heads || c.signal_heads + noise != c.n_heads || c.n_heads % c.n_kv_heads != 0
+                || c.n_heads / c.n_kv_heads < 2)
+                throw std::runtime_error("the model metadata holds an invalid geometry of its attention heads");
+            if (static_cast<int64_t>(c.n_heads) * c.head_dim > max_width)
+                throw std::runtime_error("the attention of this model is too wide");
+            c.tpa_rank = bounded_int(g, a + ".tpa_rank", 0, 1, 64);
+            c.score_softcap = finite_double(g, a + ".attn_logit_softcapping", 0.0);
+            if (c.score_softcap < 0) throw std::runtime_error("the model metadata holds a negative cap of the scores");
+            c.gate_bias = finite_double(g, a + ".gate_bias", 0.0);
+            c.attention_scale = 1.0 / static_cast<double>(c.head_dim);
+            c.qk_norm = true;
+            c.ctx_train = bounded_int(g, a + ".context_length", 4096, 0, max_context);
+            const long window = bounded_int(g, a + ".attention.sliding_window", 0, 0, max_context);
+            if (window > 0) c.ctx_train = c.ctx_train > 0 ? std::min(c.ctx_train, window) : window;
+            c.attention_window = window;
+
+            // Les couches Mamba-3.
+            c.ssm_head_dim = bounded_int(g, a + ".mamba_headdim", 0, 1, max_head_dim);
+            c.ssm_state = bounded_int(g, a + ".ssm.state_size", 0, 2, max_head_dim);
+            c.ssm_rank = bounded_int(g, a + ".mamba_mimo_dim", 0, 1, 8);
+            c.ssm_angles = bounded_int(g, a + ".num_rope_angles", 0, 0, max_head_dim);
+            const long inner = bounded_int(g, a + ".ssm.inner_size", 0, 1, max_width);
+            if (inner % c.ssm_head_dim != 0 || c.ssm_state % 2 != 0 || c.ssm_angles > c.ssm_state / 2)
+                throw std::runtime_error("unsupported geometry of the linear layers");
+            c.ssm_v_heads = c.ssm_k_heads = inner / c.ssm_head_dim;
+            if (bounded_int(g, a + ".ssm.group_count", 1, 1, max_heads) != 1) refuse("groups the heads of its states");
+            const int64_t state = static_cast<int64_t>(c.ssm_v_heads)
+                * (c.ssm_angles + static_cast<int64_t>(c.ssm_head_dim + c.ssm_rank) * c.ssm_state + c.ssm_head_dim);
+            const int64_t shifted = 2 * static_cast<int64_t>(c.n_kv_heads) * c.head_dim;
+            if (state > (int64_t(1) << 26) || shifted > (int64_t(1) << 26)
+                || std::max(state, shifted) * c.n_layers > (int64_t(1) << 29))
+                throw std::runtime_error("the state of the linear layers of this model is too large");
+
+            // Les experts.
+            c.n_experts = bounded_int(g, a + ".expert_count", 0, 1, max_experts);
+            c.n_experts_used = bounded_int(g, a + ".expert_used_count", 0, 1, c.n_experts);
+            c.d_ffn_expert = bounded_int(g, a + ".expert_feed_forward_length", 0, 1, max_ffn);
+            c.d_ffn_shared = bounded_int(g, a + ".expert_shared_feed_forward_length", 0, 1, max_ffn);
+            c.moe_latent = bounded_int(g, a + ".moe_latent_size", 0, 1, max_width);
+            c.experts_scale = finite_double(g, a + ".expert_weights_scale", 1.0);
+            c.expert_sigmoid = true;
+            if (g.get_int(a + ".expert_gating_func", 0) != 2) refuse("does not weigh its experts with a sigmoid");
+            if (bounded_int(g, a + ".expert_shared_count", 0, 0, max_experts) != 1)
+                refuse("does not have exactly one shared expert");
+
+            if (g.has("tokenizer.ggml.tokens"))
+            {
+                const size_t n = g.at("tokenizer.ggml.tokens").arr_str.size();
+                if (n > static_cast<size_t>(max_vocab)) throw std::runtime_error("the vocabulary of the model is too large");
+                c.vocab = static_cast<long>(n);
+            }
+            else
+                c.vocab = bounded_int(g, a + ".vocab_size", 0, 0, max_vocab);
+            if (c.vocab <= 0) throw std::runtime_error("the model metadata is incomplete (missing dimensions)");
+            c.tied_embeddings = !f.has("output.weight");
+            c.chat_template = g.get_str("tokenizer.chat_template", "");
+            c.tokenizer_pre = g.get_str("tokenizer.ggml.pre", "");
+        }
     }
 
     model_config read_model_config(const model_file& f)
@@ -304,13 +406,20 @@ namespace gulliver
         const bool lfm2 = a == "lfm2" || a == "lfm2moe";
         // Mistral 5 : ses réglages n'ont presque rien de commun avec les autres, il a sa propre lecture.
         const bool mistral5 = a == "nemochonk";
+        // Olala 1.0 : de même.
+        const bool olala = a == "olala";
         // La liste commune au service (common/architectures.h) doit dire la même chose que ces familles.
         if (!architecture_supported(a) || (!llama_like && !qwen_like && !moe_arch && !phi && !qwen35 && !gemma4
-                && !gemma3 && !lfm2 && !mistral5))
+                && !gemma3 && !lfm2 && !mistral5 && !olala))
             throw std::runtime_error("the architecture '" + a + "' is not supported by this engine");
         if (mistral5)
         {
             read_mistral5_config(f, c);
+            return c;
+        }
+        if (olala)
+        {
+            read_olala_config(f, c);
             return c;
         }
 
@@ -745,6 +854,10 @@ namespace gulliver
               << " gated deltaproduct layers (" << c.ssm_v_heads << " heads of " << c.ssm_head_dim << "x"
               << c.ssm_value_head << ", conv " << c.ssm_conv_kernel << ") and " << c.n_attention_layers()
               << " attention layers indexed beyond " << c.index_budget << " positions";
+        else if (c.olala)
+            o << ", " << c.n_layers - c.n_attention_layers() << " mamba-3 layers (" << c.ssm_v_heads << " heads of "
+              << c.ssm_head_dim << "x" << c.ssm_state << ", rank " << c.ssm_rank << ") and " << c.n_attention_layers()
+              << " differential attention layers within " << c.attention_window << " positions";
         else if (c.lfm2)
             o << ", " << c.n_layers - c.n_attention_layers() << " short convolution layers of " << c.conv_kernel
               << " positions and " << c.n_attention_layers() << " attention layers";

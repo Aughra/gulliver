@@ -59,4 +59,9 @@ Chaque sous-étape compile et passe ses tests avant la suivante. 11a à 11e font
 
 ## Avancement
 
+- 2026-12-23 : 11a, 11b et 11c faits. Juge : le code PyTorch des auteurs (`tools/justesse_reference.py …
+  --code-des-auteurs`, service arrêté). Sur 510 positions : perplexité 14,1618 contre 14,0561, même premier choix
+  94,7 %, divergence 0,005 ; l'écart qui reste mêle l'arrondi du fichier Q6_K et le cache sur 8 bits. Petit modèle
+  synthétique : d'un coup = par morceaux = repris, et 27 réglages faux refusés. Qwen3-4B et Qwen3.5-4B : perplexités
+  identiques à la 9.27.0, processeur et GPU.
 - 2026-12-23 : plan écrit, fichier et formules vérifiés.
