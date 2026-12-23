@@ -365,8 +365,8 @@ namespace gulliver_test
                 add("ffn_latent_down.weight", { d, latent });
                 add("ffn_latent_up.weight", { latent, d });
                 add("ffn_routed_norm.weight", { latent });
-                add("ffn_up_exps.weight", { latent, expert_ff, experts });
-                add("ffn_down_exps.weight", { expert_ff, latent, experts });
+                add("ffn_up_exps.weight", { latent, expert_ff, experts, 1 });
+                add("ffn_down_exps.weight", { expert_ff, latent, experts, 1 });
                 add("ffn_up_shexp.weight", { d, expert_ff });
                 add("ffn_down_shexp.weight", { expert_ff, d });
             }

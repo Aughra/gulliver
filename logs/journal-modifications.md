@@ -1,3 +1,11 @@
+## 2026-12-23 — Ouvrir le vrai Mistral 5 et écrire ses formats pour le GPU (9.23.0)
+
+- **Quoi** : les tenseurs d'experts à quatre dimensions (la dernière de 1) sont acceptés ; noyaux Metal des experts pour Q2_K, Q3_K, IQ3_XXS, IQ3_S, IQ2_S et MXFP4. Aucun modèle ne les emploie encore.
+- **Fichiers** : `engine/model_file.cpp`, `tests/tiny_gguf.h`, `engine/metal_formats.metal`, `engine/metal_kernels.metal`, `engine/metal_kernels_nax.metal`, `engine/metal_device.{h,cpp}`, `CMakeLists.txt`, `tests/test_metal.cpp`, documents.
+- **Pourquoi** : étapes m4 et m5 du plan `logs/plan-mistral5.md`.
+- **Étapes** : fichier de 41,4 Go vérifié (empreinte annoncée par Hugging Face) ; perplexité sur 3 morceaux de 512 tokens : 10,0320 contre 10,0571 pour llama.cpp b13642, tous deux sur le processeur ; question en français, réponse juste, 12 tokens/s en écriture (un seul essai, Mac chargé). `test_metal` passe, avec et sans les accélérateurs neuronaux.
+- **À savoir** : le petit modèle du test n'avait que trois dimensions, il ne pouvait pas voir le refus ; il en a quatre désormais. La variante de mesure `GULLIVER_NAX_MM_TT=128` calcule faux, pour tous les formats, anciens compris : défaut antérieur, noté aux problèmes ouverts.
+
 ## 2026-12-23 — Calculer Mistral 5 sur le processeur (9.22.0)
 
 - **Quoi** : lecture des réglages et des poids de l'architecture `nemochonk`, et son calcul complet sur le processeur ; reprise d'une conversation à un point de contrôle et copie de séquence comprises.

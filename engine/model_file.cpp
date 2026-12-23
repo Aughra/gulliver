@@ -202,7 +202,9 @@ namespace gulliver
     {
         const tensor_view* t = find(name);
         if (!t) throw std::runtime_error("missing tensor " + name);
-        if (t->dims.size() != 3 || static_cast<long>(t->dims[0]) != cols || static_cast<long>(t->dims[1]) != rows
+        // Mistral 5 écrit une quatrième dimension, de 1.
+        const bool stacked = t->dims.size() == 3 || (t->dims.size() == 4 && t->dims[3] == 1);
+        if (!stacked || static_cast<long>(t->dims[0]) != cols || static_cast<long>(t->dims[1]) != rows
             || static_cast<long>(t->dims[2]) != n_experts)
             throw std::runtime_error("tensor " + name + " does not hold " + std::to_string(n_experts) + " experts of "
                 + std::to_string(rows) + "x" + std::to_string(cols));

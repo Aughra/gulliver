@@ -361,7 +361,8 @@ namespace gulliver
                 Le mélange d'experts (fork pour macOS), comme cpu_runtime::moe_ffn() :
                 matvec_id calcule, pour chaque case s < slots, la ligne s de y avec l'expert
                 ids[s] (int32) d'un tenseur d'experts dont W est le premier et expert_bytes le pas,
-                sur la ligne s / x_div de x ; false pour un type sans noyau.
+                sur la ligne s / x_div de x ; false pour un type sans noyau.  Les experts ont, en plus des
+                types de matvec, Q2_K, Q3_K, IQ3_XXS, IQ3_S, IQ2_S et MXFP4 (Mistral 5).
             !*/
             bool matvec_id(gulliver::ggml_type type, metal_view W, long rows, long cols, uint64_t expert_bytes,
                 metal_view x, unsigned x_stride, unsigned x_div, metal_view ids, unsigned slots, metal_view y,

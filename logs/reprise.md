@@ -5,7 +5,7 @@
 ## État actuel
 
 - **2026-12-23 : pause levée par l'humain, service relancé.** Partie C, étape 10, Qwen4 35B A3B, en cours. Faites :
-  10a, 10b (9.17.0), 10c, 10d (9.18.0), 10f (9.18.1), g1 du GPU (9.19.0 : IQ4_XS), g2 et g3 (9.19.1 : noyaux), g4 (9.20.0 : branchement). Mistral 5 : m1 et m2 faits (9.21.0), m3 fait (9.22.0 : calcul sur le processeur, jugé sur un petit modèle), m4 en cours (le vrai fichier, dans `build/essais-mistral5/`) (`logs/plan-mistral5.md`). Le modèle tourne sur le GPU, avec la même justesse que
+  10a, 10b (9.17.0), 10c, 10d (9.18.0), 10f (9.18.1), g1 du GPU (9.19.0 : IQ4_XS), g2 et g3 (9.19.1 : noyaux), g4 (9.20.0 : branchement). Mistral 5 : m1 et m2 faits (9.21.0), m3 fait (9.22.0 : calcul sur le processeur, jugé sur un petit modèle), m4 fait (vrai fichier, dans `build/essais-mistral5/` : perplexité 10,03 contre 10,06 pour llama.cpp), m5 fait (9.23.0 : formats des experts sur le GPU), m6 en cours (calcul sur le GPU) (`logs/plan-mistral5.md`). Le modèle tourne sur le GPU, avec la même justesse que
   llama.cpp ; ni images, ni essai par le service. Reste : la réponse gloutonne face à llama.cpp, la mesure alternée
   sur un Mac au calme (g5), puis 10h (service, blog). Détail : `logs/plan-qwen4.md`.
   **Prochain, avant tout le reste : lire Mistral 5 Nano (architecture `nemochonk`), à essayer lors de la mesure du
@@ -1744,6 +1744,8 @@ Reprise terminée (blog : épisode 48). Réglages du relais réservés au Mac se
 
 ## Problèmes ouverts
 
+- **`GULLIVER_NAX_MM_TT=128` calcule faux** (vu le 2026-12-23) : `test_metal` échoue sur tous les `mm_id_*`, avec la 9.22.0
+  aussi. C'est une variante de mesure, jamais employée par défaut ; à corriger ou à retirer.
 - ~~Banc de la page, scénario `regress`, quatre échecs~~ : **clos le 2026-12-22 (9.11.0)**. `page_session` ouvre désormais la
   session de l'administrateur comme la page tant que la connexion est suspendue ; 69 contrôles sur 69.
 - ~~Le gain de l'étape 10 pas 1 reste à établir~~ : **clos le 2026-12-07 à 13 h 50**. Refait sur machine calme (charge 1,9), quatre tours alternés : A 1003/996/975/956 (982,5), B 1046/1035/1034/1032 (1036,75), **B gagnant aux quatre tours** — **+5,5 %**, davantage que les +3,3 % de la séance perturbée et que les 2,8 % du relevé. Écarter une mesure polluée avait **sous-estimé** le gain. Chiffre porté dans les notes pour l'auteur, le tableau des différences et la feuille de route.

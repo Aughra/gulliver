@@ -90,15 +90,18 @@ namespace gulliver
             "attention_nax_2_128", "attention_nax_4_64", "attention_nax_4_128", "attention_nax_8_64",
             "attention_nax_8_128", "attention_nax_1_256", "attention_nax_2_256", "attention_nax_4_256",
             "attention_nax_8_256", "mm_id_nax64_q4_K", "mm_id_nax64_q5_K", "mm_id_nax64_q6_K", "mm_id_nax64_q8_0",
-            "mm_id_nax64_q5_0", "mm_id_nax64_q5_1", "mm_id_nax64_iq4_xs", "mm_id_nax128_q4_K", "mm_id_nax128_q5_K", "mm_id_nax128_q6_K",
+            "mm_id_nax64_q5_0", "mm_id_nax64_q5_1", "mm_id_nax64_iq4_xs",
+            "mm_id_nax64_q2_K", "mm_id_nax64_q3_K", "mm_id_nax64_iq3_xxs", "mm_id_nax64_iq3_s", "mm_id_nax64_iq2_s", "mm_id_nax64_mxfp4",
+            "mm_id_nax128_q4_K", "mm_id_nax128_q5_K", "mm_id_nax128_q6_K",
             "mm_id_nax128_q8_0", "mm_id_nax128_q5_0", "mm_id_nax128_q5_1", "mm_id_nax128_iq4_xs",
+            "mm_id_nax128_q2_K", "mm_id_nax128_q3_K", "mm_id_nax128_iq3_xxs", "mm_id_nax128_iq3_s", "mm_id_nax128_iq2_s", "mm_id_nax128_mxfp4",
             "mv_nax_q4_K", "mv_nax_q6_K", "mv_nax_q5_K", "mv_nax_q8_0", "mv_nax_q5_0", "mv_nax_iq4_xs",
             "kv_gather", "attention_flat_64", "attention_flat_128", "attention_flat_split",
             "attention_flat_split_512", "mv_nax4_q4_K", "mv_nax4_q6_K", "mv_nax4_q5_K", "mv_nax4_q8_0", "mv_nax4_q5_0",
             "mv_nax4_iq4_xs" };
         // mm_id_nax, après les douze attention_nax : tuiles de 64 cases, puis de 128 ; puis mv_nax, dans l'ordre des
         // formats des noyaux mv_*_n.
-        const int nax_mm_id = 12, nax_mm_id_128 = 19, nax_mv = 26, nax_kv_gather = 32, nax_flat = 33, nax_mv4 = 37;
+        const int nax_mm_id = 12, nax_mm_id_128 = 25, nax_mv = 38, nax_kv_gather = 44, nax_flat = 45, nax_mv4 = 49;
         // Les simdgroups d'une tuile d'attention_nax, 16 lignes de requête chacun (GULLIVER_NAX_SG pour les essais).
         unsigned nax_simdgroups()
         {
@@ -129,6 +132,7 @@ namespace gulliver
             "mv_q5_0_1", "mv_q5_0_n", "mv_q5_0_id",
             "dequant_q5_K", "dequant_q8_0", "dequant_q5_0",
             "moe_group", "moe_tiles", "mm_id_q4_K", "mm_id_q5_K", "mm_id_q6_K", "mm_id_q8_0", "mm_id_q5_0", "mm_id_q5_1", "mm_id_iq4_xs",
+            "mm_id_q2_K", "mm_id_q3_K", "mm_id_iq3_xxs", "mm_id_iq3_s", "mm_id_iq2_s", "mm_id_mxfp4",
             "attention_part_1_2", "attention_part_1_4", "attention_part_1_8",
             "attention_part_2_2", "attention_part_2_4", "attention_part_2_8",
             "attention_part_4_2", "attention_part_4_4", "attention_part_4_8",
@@ -150,7 +154,8 @@ namespace gulliver
             "hyper_norm", "hyper_act", "hyper_mix", "hyper_write", "ngram_gate", "ngram_conv", "ngram_keep",
             "index_groups", "index_keep", "index_scores", "index_select",
             "attention_groups_1_64", "attention_groups_2_64", "attention_groups_4_64", "attention_groups_1_128", "attention_groups_2_128", "attention_groups_4_128",
-            "attention_groups_1_256", "attention_groups_2_256", "attention_groups_4_256" };
+            "attention_groups_1_256", "attention_groups_2_256", "attention_groups_4_256",
+            "mv_q2_K_id", "mv_q3_K_id", "mv_iq3_xxs_id", "mv_iq3_s_id", "mv_iq2_s_id", "mv_mxfp4_id" };
         enum kernel_index
         {
             k_mv_q4_K, k_mv_q6_K, k_mv_q4_K_n, k_mv_q6_K_n, k_rms_norm, k_add_bias, k_silu_mul, k_rope, k_kv_store, k_prepare_queries,
@@ -161,6 +166,7 @@ namespace gulliver
             k_mv_q5_0, k_mv_q5_0_n, k_mv_q5_0_id,
             k_dequant_q5_K, k_dequant_q8_0, k_dequant_q5_0,
             k_moe_group, k_moe_tiles, k_mm_id_q4_K, k_mm_id_q5_K, k_mm_id_q6_K, k_mm_id_q8_0, k_mm_id_q5_0, k_mm_id_q5_1, k_mm_id_iq4_xs,
+            k_mm_id_q2_K, k_mm_id_q3_K, k_mm_id_iq3_xxs, k_mm_id_iq3_s, k_mm_id_iq2_s, k_mm_id_mxfp4,
             k_attention_part, k_attention_mtile = k_attention_part + 12, k_restore_outputs = k_attention_mtile + 12,
             k_short_conv, k_gelu_mul, k_add_rows, k_attention_part_512, k_attention_mtile_512 = k_attention_part_512 + 4,
             k_dequant_h_q4_K = k_attention_mtile_512 + 4, k_dequant_h_q5_K, k_dequant_h_q6_K, k_dequant_h_q8_0,
@@ -170,7 +176,8 @@ namespace gulliver
             k_mv_q4_K_e2, k_mv_q6_K_e2, k_queries_half,
             k_mv_iq4_xs, k_mv_iq4_xs_n, k_mv_iq4_xs_id, k_dequant_iq4_xs, k_dequant_h_iq4_xs,
             k_hyper_norm, k_hyper_act, k_hyper_mix, k_hyper_write, k_ngram_gate, k_ngram_conv, k_ngram_keep,
-            k_index_groups, k_index_keep, k_index_scores, k_index_select, k_attention_groups, k_count = k_attention_groups + 9
+            k_index_groups, k_index_keep, k_index_scores, k_index_select, k_attention_groups,
+            k_mv_q2_K_id = k_attention_groups + 9, k_mv_q3_K_id, k_mv_iq3_xxs_id, k_mv_iq3_s_id, k_mv_iq2_s_id, k_mv_mxfp4_id, k_count
         };
 
         // La variante de l'attention pour rep têtes de requête par tête de clés et valeurs et des têtes de hd
@@ -1027,6 +1034,12 @@ namespace gulliver
         else if (type == gulliver::ggml_type::Q5_0) k = k_mv_q5_0_id;
         else if (type == gulliver::ggml_type::Q5_1) k = k_mv_q5_1_id;
         else if (type == gulliver::ggml_type::IQ4_XS) k = k_mv_iq4_xs_id;
+        else if (type == gulliver::ggml_type::Q2_K) k = k_mv_q2_K_id;
+        else if (type == gulliver::ggml_type::Q3_K) k = k_mv_q3_K_id;
+        else if (type == gulliver::ggml_type::IQ3_XXS) k = k_mv_iq3_xxs_id;
+        else if (type == gulliver::ggml_type::IQ3_S) k = k_mv_iq3_s_id;
+        else if (type == gulliver::ggml_type::IQ2_S) k = k_mv_iq2_s_id;
+        else if (type == gulliver::ggml_type::MXFP4) k = k_mv_mxfp4_id;
         else return false;
         if (slots == 0) return true;
         const bool small_blocks = type == gulliver::ggml_type::Q8_0 || type == gulliver::ggml_type::Q5_0
@@ -1111,6 +1124,12 @@ namespace gulliver
         else if (type == gulliver::ggml_type::Q5_0) k = k_mm_id_q5_0;
         else if (type == gulliver::ggml_type::Q5_1) k = k_mm_id_q5_1;
         else if (type == gulliver::ggml_type::IQ4_XS) k = k_mm_id_iq4_xs;
+        else if (type == gulliver::ggml_type::Q2_K) k = k_mm_id_q2_K;
+        else if (type == gulliver::ggml_type::Q3_K) k = k_mm_id_q3_K;
+        else if (type == gulliver::ggml_type::IQ3_XXS) k = k_mm_id_iq3_xxs;
+        else if (type == gulliver::ggml_type::IQ3_S) k = k_mm_id_iq3_s;
+        else if (type == gulliver::ggml_type::IQ2_S) k = k_mm_id_iq2_s;
+        else if (type == gulliver::ggml_type::MXFP4) k = k_mm_id_mxfp4;
         else return false;
         if (rows % mm_tile_rows != 0 || cols % mm_tile_cols != 0 || x_div == 0)
             throw std::invalid_argument("metal_device: a grouped expert product of other sizes than its kernel takes");

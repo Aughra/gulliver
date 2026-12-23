@@ -208,11 +208,15 @@ namespace
         const unsigned tokens = step ? 3 : 37, top_k = 2, slots = tokens * top_k, x_stride = cols + 64, y_stride = rows + 8;
         // Q5_1 (experts de Gemma 4 26B-A4B, Gulliver 7.12.0) : blocs de 24 octets, d puis m.
         const bool small = type == gulliver::ggml_type::Q8_0 || type == gulliver::ggml_type::Q5_0
-            || type == gulliver::ggml_type::Q5_1;
+            || type == gulliver::ggml_type::Q5_1 || type == gulliver::ggml_type::MXFP4;
         const long values = small ? 32 : 256;
         const size_t block = type == gulliver::ggml_type::Q4_K ? 144 : type == gulliver::ggml_type::Q5_K ? 176
             : type == gulliver::ggml_type::Q6_K ? 210 : type == gulliver::ggml_type::Q8_0 ? 34
-            : type == gulliver::ggml_type::Q5_1 ? 24 : type == gulliver::ggml_type::IQ4_XS ? 136 : 22;
+            : type == gulliver::ggml_type::Q5_1 ? 24 : type == gulliver::ggml_type::IQ4_XS ? 136 : type == gulliver::ggml_type::Q5_0 ? 22
+            : qk_row_bytes(type, values);
+        // La place de l'échelle dans le bloc ; Q2_K a aussi son minimum, juste après.
+        const size_t at = type == gulliver::ggml_type::Q6_K ? 208 : type == gulliver::ggml_type::Q2_K ? 80
+            : type == gulliver::ggml_type::Q3_K ? 108 : 0;
         const size_t rb = qk_row_bytes(type, cols), expert_bytes = rb * rows;
         std::vector<uint8_t> w(expert_bytes * E);
         for (auto& b : w) b = static_cast<uint8_t>(rng());
@@ -221,8 +225,10 @@ namespace
             {
                 uint8_t* blk = w.data() + r * rb + b * block;
                 const uint16_t d = qk_float_to_half(uniform(0.001f, 0.02f)), m = qk_float_to_half(uniform(0.0f, 0.02f));
-                if (type == gulliver::ggml_type::Q6_K) std::memcpy(blk + 208, &d, 2);
-                else std::memcpy(blk, &d, 2);
+                // MXFP4 : un exposant sur un octet ; de temps en temps 0 ou 1, que le GPU rend nuls.
+                if (type == gulliver::ggml_type::MXFP4) blk[0] = static_cast<uint8_t>(rng() % 16 == 0 ? rng() % 2 : 118 + rng() % 5);
+                else std::memcpy(blk + at, &d, 2);
+                if (type == gulliver::ggml_type::Q2_K) std::memcpy(blk + 82, &m, 2);
                 if (type == gulliver::ggml_type::Q4_K || type == gulliver::ggml_type::Q5_K || type == gulliver::ggml_type::Q5_1)
                     std::memcpy(blk + 2, &m, 2);
             }
@@ -1196,6 +1202,12 @@ int main()
     // Les rangées longues gardent une ligne par simdgroup ; jusqu'à 1 024 colonnes, deux (mv_*_idn2).
     test_matmul_id(*gpu, gulliver::ggml_type::Q4_K, "q4_K", true, 1280);
     test_matmul_id(*gpu, gulliver::ggml_type::Q6_K, "q6_K", true, 1280);
+    // Les experts de Mistral 5 (Gulliver 9.23.0) : « up » sur 768 colonnes, « down » sur 4 096.
+    for (auto f : { std::make_pair(gulliver::ggml_type::Q2_K, "q2_K"), std::make_pair(gulliver::ggml_type::Q3_K, "q3_K"),
+             std::make_pair(gulliver::ggml_type::IQ3_XXS, "iq3_xxs"), std::make_pair(gulliver::ggml_type::IQ3_S, "iq3_s"),
+             std::make_pair(gulliver::ggml_type::IQ2_S, "iq2_s"), std::make_pair(gulliver::ggml_type::MXFP4, "mxfp4") })
+        for (long cols : { 768, 4096 })
+            for (bool step : { false, true }) test_matmul_id(*gpu, f.first, f.second, step, cols);
     test_matvec_f32(*gpu, 2048);
     test_matvec_f32(*gpu, 200);
     for (bool ta : { false, true })

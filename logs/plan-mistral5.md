@@ -44,6 +44,44 @@ Chacune compile, se teste, se commite et se pousse avant la suivante.
 
 Si m6 n'est pas fini dimanche, le modèle passe lundi sur le processeur, plus lent, et la mesure le dit.
 
+## m6 en détail : le calcul sur le GPU
+
+**Idée** : aucune passe à part. Mistral 5 reçoit une branche dans la boucle des couches de `run_gpu` (`engine/cpu_runtime_metal.cpp`), pour garder les produits, les tampons et l'attention qui servent déjà aux autres modèles.
+
+**Repris tel quel** : `gdn_conv` (convolution et SiLU), `moe_route` (choix sur sigmoïde et biais), `moe_group`, `matvec_id`, `matmul_id`, `moe_combine` avec `assign` (somme pesée dans l'espace réduit), `rms_norm`, `kv_store`, `attention`, `attention_flat`, `restore_outputs`.
+
+**Noyaux neufs** (`engine/metal_kernels.metal`, commandes dans `metal_device.*`) :
+
+| Noyau | Travail |
+|---|---|
+| `streams_read` | somme pesée des copies, puis norme RMS |
+| `streams_mix` | mélange des copies et ajout de la sortie du bloc |
+| `delta_product` | mémoire d'une tête : oubli, trois corrections, lecture. Les produits entre clés donnent les trois corrections d'avance : la mémoire se lit une fois et s'écrit une fois par token, au lieu de quatre |
+| `delta_gate` | porte SiLU, puis norme RMS de chaque tête |
+| `clamped_square` | activation bornée |
+| `layer_norm` | norme centrée avec poids et biais (clés de l'index) |
+
+`moe_route` gagne le choix sur les logits (`router_bias_on_logits`).
+
+**Ordre et vérifications** :
+
+1. noyaux et commandes, comparés à un calcul en double précision dans `tests/test_metal.cpp` ;
+2. `set_gpu`, `grow_gpu` : matrices, vecteurs, tampons ; formats des experts acceptés à part ;
+3. `takes_gpu` : une séquence qui dépasse 2 048 positions passe au processeur ;
+4. la branche dans `run_gpu` ; les clés de l'index reviennent au processeur après la passe ;
+5. `test_runtime synthetic` : petit modèle, GPU contre processeur, étapes, prompt, passage de 2 048 ;
+6. vrai fichier : `bash build/m4.sh 512 3 metal` contre 10,0320 au processeur ; mémoire surveillée ;
+7. `host/model_assess.cpp` et son test : le modèle est annoncé sur le GPU ;
+8. perplexité d'un modèle ordinaire et d'un mélange d'experts, inchangée ; test complet ; version.
+
+**Ce qui pourrait casser** : `moe_route` et `grow_gpu` servent à d'autres modèles (perplexités refaites) ; 41,4 Go sur le GPU, pour une limite de 55,7 Go et un tampon de 41,7 Go au plus.
+
+**Relectures de cette partie** :
+
+1. **Retiré** : l'attention choisie par l'index sur le GPU au-delà de 2 048 positions ; le processeur la fait déjà, les clés étant communes.
+2. **Ajouté** : le retour des clés de l'index au processeur, sans lequel la première passe après 2 048 positions s'arrêterait sur une erreur ; la perplexité des autres modèles.
+3. **Changé** : la mémoire des têtes se calcule en une lecture et une écriture ; les noyaux se testent seuls avant tout branchement.
+
 ## Ce qui pourrait casser ailleurs
 
 - `tekken` sert aux Mistral déjà installés : la variante reçoit sa propre famille, l'ancienne ne bouge pas.

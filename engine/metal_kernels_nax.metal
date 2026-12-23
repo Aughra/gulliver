@@ -844,9 +844,13 @@ kernel void mm_id_nax(device const uchar* W [[buffer(0)]], device const float* x
     constant mm_args&, uint2, ushort, ushort, ushort);
 MM_ID_NAX(q4_K, fmt_q4_K, 64) MM_ID_NAX(q5_K, fmt_q5_K, 64) MM_ID_NAX(q6_K, fmt_q6_K, 64) MM_ID_NAX(q8_0, fmt_q8_0, 64)
 MM_ID_NAX(q5_0, fmt_q5_0, 64) MM_ID_NAX(q5_1, fmt_q5_1, 64) MM_ID_NAX(iq4_xs, fmt_iq4_xs, 64)
+MM_ID_NAX(q2_K, fmt_q2_K, 64) MM_ID_NAX(q3_K, fmt_q3_K, 64) MM_ID_NAX(iq3_xxs, fmt_iq3_xxs, 64)
+MM_ID_NAX(iq3_s, fmt_iq3_s, 64) MM_ID_NAX(iq2_s, fmt_iq2_s, 64) MM_ID_NAX(mxfp4, fmt_mxfp4, 64)
 MM_ID_NAX(q4_K, fmt_q4_K, 128) MM_ID_NAX(q5_K, fmt_q5_K, 128) MM_ID_NAX(q6_K, fmt_q6_K, 128)
 MM_ID_NAX(q8_0, fmt_q8_0, 128) MM_ID_NAX(q5_0, fmt_q5_0, 128)
 MM_ID_NAX(q5_1, fmt_q5_1, 128) MM_ID_NAX(iq4_xs, fmt_iq4_xs, 128)
+MM_ID_NAX(q2_K, fmt_q2_K, 128) MM_ID_NAX(q3_K, fmt_q3_K, 128) MM_ID_NAX(iq3_xxs, fmt_iq3_xxs, 128)
+MM_ID_NAX(iq3_s, fmt_iq3_s, 128) MM_ID_NAX(iq2_s, fmt_iq2_s, 128) MM_ID_NAX(mxfp4, fmt_mxfp4, 128)
 
 // ---------------------------------------------------------------------------------------------
 // Les produits des petits lots (2 à 16 tokens : les étapes de plusieurs séquences, les brouillons) sur les

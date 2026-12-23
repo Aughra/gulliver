@@ -1112,6 +1112,35 @@ kernel void mv_q8_0_id(device const uchar* W0 [[buffer(0)]], device const float*
     mv_q8_0_body<1>(W, x + ulong(slot / m.x_div) * a.x_stride, y, a, W, y, tg.x, sg, lane);
 }
 
+// Les formats des experts de Mistral 5 (Gulliver 9.23.0), un seul noyau pour tous : chaque voie développe et multiplie
+// huit valeurs, toujours à la même place de chaque suite de 256 (un bloc, ou huit blocs de 32 valeurs).
+template <typename F>
+kernel void mv_dq8_id(device const uchar* W0 [[buffer(0)]], device const float* x0 [[buffer(1)]],
+    device float* y0 [[buffer(2)]], constant mv_args& a [[buffer(3)]], device const int* ids [[buffer(4)]],
+    constant moe_args& m [[buffer(5)]], uint2 tg [[threadgroup_position_in_grid]],
+    uint sg [[simdgroup_index_in_threadgroup]], uint lane [[thread_index_in_simdgroup]])
+{
+    const uint slot = tg.y;
+    const long row = long(tg.x) * SG_PER_TG + sg;
+    if (row >= a.rows) return;
+    const long nb = a.cols / 256;
+    const uint bytes = 256 / F::values * F::bytes, first = lane * 8 / F::values * F::bytes, v0 = lane * 8 % F::values;
+    device const uchar* blk = W0 + ulong(ids[slot]) * m.expert_bytes + row * nb * bytes + first;
+    device const float4* x = (device const float4*)(x0 + ulong(slot / m.x_div) * a.x_stride + lane * 8);
+    float acc = 0.0f;
+    for (long b = 0; b < nb; ++b, blk += bytes, x += 64)
+    {
+        float v[8];
+        F::dq8(blk, v0, v);
+        acc += dot(float4(v[0], v[1], v[2], v[3]), x[0]) + dot(float4(v[4], v[5], v[6], v[7]), x[1]);
+    }
+    const float sum = simd_sum(acc);
+    if (lane == 0) y0[ulong(slot) * a.y_stride + row] = sum;
+}
+#define MV_DQ8_ID(N) template [[host_name("mv_" #N "_id")]] kernel void mv_dq8_id<fmt_##N>(device const uchar*, \
+    device const float*, device float*, constant mv_args&, device const int*, constant moe_args&, uint2, uint, uint);
+MV_DQ8_ID(q2_K) MV_DQ8_ID(q3_K) MV_DQ8_ID(iq3_xxs) MV_DQ8_ID(iq3_s) MV_DQ8_ID(iq2_s) MV_DQ8_ID(mxfp4)
+
 // Un token (une étape de génération), ou jusqu'à MAX_TOKENS, les accumulateurs de chaque variante gardés
 // dans des registres.
 template [[host_name("mv_q4_K_1")]] kernel void mv_q4_K<1>(device const uchar*, device const float*, device float*,
@@ -2793,6 +2822,12 @@ MM_ID(q8_0, fmt_q8_0);
 MM_ID(q5_0, fmt_q5_0);
 MM_ID(q5_1, fmt_q5_1);
 MM_ID(iq4_xs, fmt_iq4_xs);
+MM_ID(q2_K, fmt_q2_K);
+MM_ID(q3_K, fmt_q3_K);
+MM_ID(iq3_xxs, fmt_iq3_xxs);
+MM_ID(iq3_s, fmt_iq3_s);
+MM_ID(iq2_s, fmt_iq2_s);
+MM_ID(mxfp4, fmt_mxfp4);
 
 // ---------------------------------------------------------------------------------------------
 // Les copies du flux et les suites de mots de Qwen 4 (fork pour macOS, 9.19.1), comme cpu_qwen4.cpp.

@@ -10,7 +10,7 @@
 
 cmake_minimum_required(VERSION 3.26)
 # Swift (7.39.0) remplace l'Objective-C++ fichier par fichier ; CMake le compile avec Ninja.
-project(gulliver VERSION 9.22.0 LANGUAGES C CXX OBJCXX Swift)
+project(gulliver VERSION 9.23.0 LANGUAGES C CXX OBJCXX Swift)
 set(CMAKE_Swift_LANGUAGE_VERSION 6)
 
 # La version est écrite à quatre endroits qui doivent concorder : project() ci-dessus, les numéros et
@@ -87,9 +87,13 @@ link_libraries("-framework Accelerate" "-framework Metal" "-framework MetalPerfo
 # le moteur ouvre le GPU : le build n'a besoin d'aucun compilateur Metal.
 # Les formats des poids (metal_formats.metal) en tête des deux sources Metal, qui les partagent.
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/engine/metal_formats.metal" GULLIVER_METAL_FORMATS)
+# Précédés des nuanciers, que le moteur lit aussi en C++ (9.23.0).
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/common/gguf_grids.h" GULLIVER_METAL_GRIDS)
+string(PREPEND GULLIVER_METAL_FORMATS "${GULLIVER_METAL_GRIDS}")
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/engine/metal_kernels.metal" GULLIVER_METAL_MAIN)
 set(GULLIVER_METAL_SOURCE "${GULLIVER_METAL_FORMATS}${GULLIVER_METAL_MAIN}")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/engine/metal_formats.metal")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/common/gguf_grids.h")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/engine/metal_kernels.metal")
 configure_file(engine/metal_kernels.inc.in ${CMAKE_BINARY_DIR}/generated/metal_kernels.inc @ONLY)
 # Les noyaux des accélérateurs neuronaux du M5 (Metal 4), compilés à part (metal_device::open()).

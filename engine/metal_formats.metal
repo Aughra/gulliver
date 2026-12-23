@@ -130,6 +130,88 @@ static inline void dq8_iq4_xs(device const uchar* blk, uint v0, thread float* y)
     for (uint i = 0; i < 8; ++i) y[i] = s * iq4_values[p < 16 ? qs[i] & 0xF : qs[i] >> 4];
 }
 
+// Les formats des experts de Mistral 5 (Gulliver 9.23.0), comme common/gguf_dequantize.h, qui les décrit ; les nuanciers
+// viennent de common/gguf_grids.h, placé devant ce fichier.
+
+// Q2_K : blocs de 84 octets, 16 échelles et minimums sur 4 bits, 64 octets de valeurs sur 2 bits, puis d et dmin.
+static inline void dq8_q2_K(device const uchar* blk, uint v0, thread float* y)
+{
+    const uint sc = blk[v0 / 16], shift = 2 * ((v0 % 128) / 32);
+    const half2 dd = half2(*(device const half*)(blk + 80), *(device const half*)(blk + 82));
+    const float d = float(dd.x) * float(sc & 0xF), m = float(dd.y) * float(sc >> 4);
+    device const uchar* q = blk + 16 + 32 * (v0 / 128) + v0 % 32;
+    for (uint i = 0; i < 8; ++i) y[i] = d * float((q[i] >> shift) & 3) - m;
+}
+
+// Q3_K : blocs de 110 octets, 32 octets de troisièmes bits, 64 de valeurs sur 2 bits, 12 d'échelles sur 6 bits, puis d.
+static inline void dq8_q3_K(device const uchar* blk, uint v0, thread float* y)
+{
+    const uint sub = v0 / 16, quarter = (v0 % 128) / 32, bit = v0 / 32;
+    const uint low = (blk[96 + sub % 8] >> (sub < 8 ? 0 : 4)) & 0xF, high = (blk[104 + sub % 4] >> (2 * (sub / 4))) & 3;
+    const float d = float(*(device const half*)(blk + 108)) * float(int(low | (high << 4)) - 32);
+    device const uchar* hm = blk + v0 % 32;
+    device const uchar* q = blk + 32 + 32 * (v0 / 128) + v0 % 32;
+    for (uint i = 0; i < 8; ++i)
+        y[i] = d * float(int(((q[i] >> (2 * quarter)) & 3) | (((hm[i] >> bit) & 1) << 2)) - 4);
+}
+
+// Quatre valeurs d'une ligne de nuancier, avec leurs signes (un bit chacun).
+static inline float4 grid_signed(uint row, uint signs)
+{
+    const float4 v = float4(as_type<uchar4>(row));
+    return select(v, -v, (uint4(signs) & uint4(1, 2, 4, 8)) != 0u);
+}
+
+static inline void put8(thread float* y, float4 a, float4 b)
+{
+    for (uint i = 0; i < 4; ++i)
+    {
+        y[i] = a[i];
+        y[i + 4] = b[i];
+    }
+}
+
+// IQ3_XXS : blocs de 98 octets ; le mot de signes et d'échelle n'est aligné que sur 2 octets.
+static inline void dq8_iq3_xxs(device const uchar* blk, uint v0, thread float* y)
+{
+    const uint g = v0 / 32, l = (v0 % 32) / 8;
+    device const ushort* half_words = (device const ushort*)(blk + 66 + 4 * g);
+    const uint w = uint(half_words[0]) | (uint(half_words[1]) << 16);
+    const uint s7 = (w >> (7 * l)) & 127, signs = s7 | ((popcount(s7) & 1) << 7);
+    const float d = 0.25f * float(*(device const half*)blk) * float(2 * (w >> 28) + 1);
+    device const uchar* q = blk + 2 + v0 / 4;
+    put8(y, d * grid_signed(gguf_iq3xxs_grid[q[0]], signs), d * grid_signed(gguf_iq3xxs_grid[q[1]], signs >> 4));
+}
+
+static inline void dq8_iq3_s(device const uchar* blk, uint v0, thread float* y)
+{
+    const uint g = v0 / 32, l = (v0 % 32) / 8, high = uint(blk[66 + g]) >> (2 * l), signs = blk[74 + v0 / 8];
+    const float d = float(*(device const half*)blk) * float(2 * ((blk[106 + g / 2] >> (4 * (g % 2))) & 0xF) + 1);
+    device const uchar* q = blk + 2 + v0 / 4;
+    put8(y, d * grid_signed(gguf_iq3s_grid[q[0] | ((high & 1) << 8)], signs),
+        d * grid_signed(gguf_iq3s_grid[q[1] | (((high >> 1) & 1) << 8)], signs >> 4));
+}
+
+static inline void dq8_iq2_s(device const uchar* blk, uint v0, thread float* y)
+{
+    const uint g = v0 / 32, l = (v0 % 32) / 8, high = (uint(blk[66 + g]) >> (2 * l)) & 3, signs = blk[34 + v0 / 8];
+    const float d = 0.125f * float(*(device const half*)blk) * float(2 * ((blk[74 + g] >> (4 * (l / 2))) & 0xF) + 1);
+    const uint2 row = as_type<uint2>(gguf_iq2s_grid[blk[2 + v0 / 8] | (high << 8)]);
+    put8(y, d * grid_signed(row.x, signs), d * grid_signed(row.y, signs >> 4));
+}
+
+// MXFP4 : blocs de 32 valeurs en 17 octets, un exposant commun puis des quartets ; la table donne le double des valeurs,
+// l'échelle leur moitié (un exposant sous 2 donnerait un nombre dénormalisé, que le GPU met à zéro).
+constant float mxfp4_values[16] = { 0, 1, 2, 3, 4, 6, 8, 12, 0, -1, -2, -3, -4, -6, -8, -12 };
+
+static inline void dq8_mxfp4(device const uchar* blk, uint v0, thread float* y)
+{
+    const uint e = blk[0];
+    const float d = e < 2 ? 0.0f : as_type<float>((e - 1) << 23);
+    device const uchar* q = blk + 1 + v0 % 16;
+    for (uint i = 0; i < 8; ++i) y[i] = d * mxfp4_values[v0 < 16 ? q[i] & 0xF : q[i] >> 4];
+}
+
 // Les formats, pour les noyaux écrits une fois pour tous (values : valeurs d'un bloc, bytes : sa taille).
 struct fmt_q4_K { enum { values = 256, bytes = 144 }; static void dq8(device const uchar* b, uint v0, thread float* y) { dq8_q4_K(b, v0, y); } };
 struct fmt_q5_K { enum { values = 256, bytes = 176 }; static void dq8(device const uchar* b, uint v0, thread float* y) { dq8_q5_K(b, v0, y); } };
@@ -138,3 +220,9 @@ struct fmt_q8_0 { enum { values = 32, bytes = 34 }; static void dq8(device const
 struct fmt_q5_0 { enum { values = 32, bytes = 22 }; static void dq8(device const uchar* b, uint v0, thread float* y) { dq8_q5_0(b, v0, y); } };
 struct fmt_q5_1 { enum { values = 32, bytes = 24 }; static void dq8(device const uchar* b, uint v0, thread float* y) { dq8_q5_1(b, v0, y); } };
 struct fmt_iq4_xs { enum { values = 256, bytes = 136 }; static void dq8(device const uchar* b, uint v0, thread float* y) { dq8_iq4_xs(b, v0, y); } };
+struct fmt_q2_K { enum { values = 256, bytes = 84 }; static void dq8(device const uchar* b, uint v0, thread float* y) { dq8_q2_K(b, v0, y); } };
+struct fmt_q3_K { enum { values = 256, bytes = 110 }; static void dq8(device const uchar* b, uint v0, thread float* y) { dq8_q3_K(b, v0, y); } };
+struct fmt_iq3_xxs { enum { values = 256, bytes = 98 }; static void dq8(device const uchar* b, uint v0, thread float* y) { dq8_iq3_xxs(b, v0, y); } };
+struct fmt_iq3_s { enum { values = 256, bytes = 110 }; static void dq8(device const uchar* b, uint v0, thread float* y) { dq8_iq3_s(b, v0, y); } };
+struct fmt_iq2_s { enum { values = 256, bytes = 82 }; static void dq8(device const uchar* b, uint v0, thread float* y) { dq8_iq2_s(b, v0, y); } };
+struct fmt_mxfp4 { enum { values = 32, bytes = 17 }; static void dq8(device const uchar* b, uint v0, thread float* y) { dq8_mxfp4(b, v0, y); } };
