@@ -1,3 +1,11 @@
+## 2026-12-23 — Chercher par les mots quand le sens ne peut rien comparer (9.33.1)
+
+- **Quoi** : `rank_meaning` dit s'il a pu comparer des vecteurs ; sinon, `dense_engine::search` classe par les mots. `test_comptes` entre dans le test complet.
+- **Fichiers** : `host/rag_engine.cpp`, `tests/test_host.cpp`, `tools/test_macos.sh`, version, notes de version, manuel, différences, reprise.
+- **Pourquoi** : les six échecs de `test_comptes` étaient un vrai défaut, présent depuis la 9.3.0 : sans modèle de recherche, la recherche ne rendait rien, alors que la page promet le repli.
+- **Étapes** : trois contrôles neufs dans `test_host` ; `test_comptes` réussi en entier (six échecs avant) ; test complet : 147 étapes réussies, 0 échec, les quatre gros modèles sautés exprès (pas lancés).
+- **À savoir** : le test complet a saturé la mémoire et retardé le service à la 9.33.0 (une demande de plus de 60 s). Pour une version qui ne touche pas au moteur, les quatre modèles de plus de 16 Go sont sautés par leurs variables (`QWEN3MOE_MODEL`, `MIXTRAL_MODEL`, `QWEN36_BIG_MODEL`, `GEMMA4_MOE_MODEL`).
+
 ## 2026-12-23 — Passer le message système et la mesure du contexte au service (9.33.0)
 
 - **Quoi** : la page n'assemble plus le message système et ne mesure plus le contexte ; `/profile/prompt` accepte de quoi le composer, `/profile/context` (nouvelle) rend les parts et la décision de résumer.

@@ -629,6 +629,18 @@ int main(int argc, char** argv)
         auto dhits = dense->search(vps, "une question quelconque", dopt);
         check(!dhits.empty() && dhits[0].passages.front() == "v:1",
             "the dense engine ranks the passage closest by meaning first");
+        // Sans vecteur de question, ou avec des passages sans vecteur, le moteur dense cherche par les mots ; quand la
+        // comparaison par le sens a eu lieu et n'a rien trouvé, il ne rend rien.
+        const auto by_words = dense->search(ps, "comment bloquer le port du pare-feu ?", opt);
+        check(by_words.size() == hits.size() && !by_words.empty() && by_words[0].text == hits[0].text
+                && by_words[0].passages == hits[0].passages,
+            "the dense engine falls back to the words without a question vector");
+        const auto no_vectors = dense->search(ps, "comment bloquer le port du pare-feu ?", dopt);
+        check(!no_vectors.empty() && no_vectors[0].text == hits[0].text,
+            "the dense engine falls back to the words when no passage has a vector");
+        gulliver::rag_search_options far = dopt;
+        far.question_vector = { -0.6f, -0.6f, -0.5f };
+        check(dense->search(vps, "beta", far).empty(), "the dense engine returns nothing when no meaning is close");
 
         // Le moteur hybrid mêle mots et sens : il nomme bien son nom, et trouve aussi par le sens.
         auto hybrid = gulliver::engine_for("hybrid");

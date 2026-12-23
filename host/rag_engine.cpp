@@ -620,11 +620,12 @@ namespace gulliver
 
         // Les scores par le sens (cosinus du vecteur de la question), rangés sur les passages d'un
         // cosinus d'au moins min_meaning et à moins de meaning_spread du meilleur.  Sans vecteur de
-        // question, ne fait rien.
-        void rank_meaning(const std::vector<rag_passage>& all, const rag_search_options& options,
+        // question, ne fait rien.  Rend false quand aucun passage n'a pu être comparé (pas de vecteur de
+        // question, ou des passages sans vecteur de ce modèle) : à l'appelant de se rabattre sur les mots.
+        bool rank_meaning(const std::vector<rag_passage>& all, const rag_search_options& options,
                           std::vector<double>& fused)
         {
-            if (options.question_vector.empty()) return;
+            if (options.question_vector.empty()) return false;
             const size_t d = options.question_vector.size();
             std::vector<double> meaning(all.size(), -2.0);
             bool any = false;
@@ -634,11 +635,12 @@ namespace gulliver
                 meaning[i] = cosine(all[i].vector, options.question_vector);
                 any = true;
             }
-            if (!any) return;
+            if (!any) return false;
             double best = -1;
             for (double m : meaning) best = std::max(best, m);
-            if (best < min_meaning) return;
-            reciprocal_rank(meaning, std::max(min_meaning, best - meaning_spread) - 1e-9, fused);
+            if (best >= min_meaning)
+                reciprocal_rank(meaning, std::max(min_meaning, best - meaning_spread) - 1e-9, fused);
+            return true;
         }
 
         class lexical_engine : public rag_engine
@@ -666,7 +668,8 @@ namespace gulliver
             {
                 if (all.empty() || trim(question).empty()) return {};
                 std::vector<double> fused(all.size(), 0.0);
-                rank_meaning(all, options, fused);
+                // Sans modèle d'embedding, rien ne se compare par le sens : les mots, plutôt que rien (9.33.1).
+                if (!rank_meaning(all, options, fused)) rank_words(all, question, fused);
                 std::vector<rag_excerpt> out = assemble(all, fused, options, options.model);
                 if (options.rerank) rerank_excerpts(out, question);
                 return out;

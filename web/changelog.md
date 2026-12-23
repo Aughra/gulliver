@@ -2,6 +2,17 @@
 
 Gulliver, le service de chat local pour macOS sur puce Apple, dérivé d'Albireo Community Edition (Cydral Technology) et maintenu par papy cyber. Les numéros suivent la gestion sémantique des versions : majeur pour une rupture, mineur pour une fonction nouvelle, correctif pour une correction. Les versions sont présentées de la plus récente à la plus ancienne. (Les sections antérieures à la 6.0.0 nomment le service « Albireo », son nom avant le renommage.)
 
+## 9.33.1
+
+### Corrections
+
+- **La recherche dans les documents revient aux mots quand aucun modèle de recherche n'est installé.** Depuis la 9.3.0, où
+  la recherche par le sens est devenue le réglage par défaut, elle ne rendait rien dans ce cas, alors que la page
+  annonçait ce repli. Le repli sert aussi quand les documents n'ont pas encore de vecteurs. Avec un modèle de recherche,
+  rien ne change.
+
+---
+
 ## 9.33.0
 
 ### Plateforme

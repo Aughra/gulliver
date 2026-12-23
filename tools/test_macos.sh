@@ -166,6 +166,10 @@ if [ -x "$BUILD/tests/test_host" ]; then
   step "models folder and imports" "all checks passed" "$BUILD/tests/test_host" "$WORK" $((PORT + 1))
 else skip "models folder and imports" "no $BUILD/tests/test_host"
 fi
+if [ -x "$BUILD/tests/test_comptes" ]; then
+  step "accounts" "all checks passed" "$BUILD/tests/test_comptes" "$BUILD/bin/gulliver-service"
+else skip "accounts" "no $BUILD/tests/test_comptes"
+fi
 
 if [ ! -f "$ENGINE" ]; then skip "engine cpu" "no $ENGINE"
 elif [ ! -f "$MODEL" ]; then skip "engine cpu" "no $MODEL"

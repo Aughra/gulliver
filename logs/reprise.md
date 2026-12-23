@@ -17,6 +17,7 @@
   9.32.0 : outils de l'agent au service (morceau 14, `logs/plan-outils-service.md`).
   9.33.0 : message système et mesure du contexte au service (morceau 15, `logs/plan-arriere-plan-service.md`). Suite :
   morceau 16, la boucle de l'agent.
+  9.33.1 : sans modèle de recherche, les documents se cherchent par les mots ; `test_comptes` est dans le test complet.
   **Ne jamais arrêter le service** (humain, 2026-12-23) : Eux et Kate en dépendent. Si la mémoire manque, arrêter les essais.
   Étape 13 (`logs/plan-allegement.md`) : `atelier_eleve blocs` écrit et testé sur un petit modèle ; reste le vrai essai.
   **Fine-tuning sur les thèmes de l'humain** (cyber, IA, ville d'Eux), sa priorité pour LoRA : `logs/plan-themes.md`.

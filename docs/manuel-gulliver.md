@@ -2,7 +2,7 @@
 
 *Un assistant de discussion qui tourne sur le Mac lui-même : les modèles, les documents et les conversations restent à la maison.*
 
-Version décrite : **Gulliver 9.33.0**. Ce manuel dit comment se servir de Gulliver ; la façon dont il est construit est dans le [mémo du portage](memo-portage-macos-arm64.md), et son histoire dans le [blog](../blog/README.md).
+Version décrite : **Gulliver 9.33.1**. Ce manuel dit comment se servir de Gulliver ; la façon dont il est construit est dans le [mémo du portage](memo-portage-macos-arm64.md), et son histoire dans le [blog](../blog/README.md).
 
 ---
 
@@ -148,6 +148,8 @@ Formats lus : PDF (par PDFKit, le cadriciel de macOS), Word, Excel, PowerPoint e
 Chaque profil a son dossier de documents sur le Mac, à côté d'un **dossier commun** à tous. Le service indexe lui-même chaque document posé (texte découpé en passages, vecteurs du modèle de recherche) ; il repasse chaque minute, pour les fichiers déposés directement par le Finder ou changés depuis.
 
 À chaque question, si l'interrupteur « Bibliothèque » est allumé, Gulliver cherche dans vos documents et dans les documents communs. Un passage n'est joint que s'il est vraiment proche de la question : une question sans rapport ne reçoit rien.
+
+Sans modèle de recherche installé, ou tant que les documents n'ont pas de vecteurs, Gulliver cherche par les mots (depuis la 9.33.1 ; avant, il ne trouvait rien).
 
 Depuis la version 9.3.0, la recherche se fait **par le sens** (le modèle de recherche compare les idées, pas les mots), puis un **tri fin** remet devant le passage qui couvre le mieux les mots de la question. C'est le meilleur des réglages à la mesure, et de loin quand les documents ne sont pas dans la langue de la question : un référentiel en anglais ne partage presque aucun mot avec une question posée en français. Les deux autres façons de chercher (par les mots, ou les mots et le sens mêlés) restent dans l'onglet « Service », avec leurs chiffres.
 
