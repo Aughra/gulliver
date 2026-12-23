@@ -57,11 +57,48 @@ Chaque sous-étape compile et passe ses tests avant la suivante. 11a à 11e font
 3. **Changé** : le GPU passe en dernier et dans sa propre version, pour que lundi trouve un moteur complet même si
    ses noyaux ne sont pas finis ; l'essai PyTorch se fait service arrêté (27 Go en mémoire).
 
+## Le plan de 11f : Olala sur le GPU
+
+But vérifiable : `gpu_ready()` accepte Olala ; perplexité GPU à moins de 1 % de celle du processeur (512 positions, en
+paquets de 8 et en lecture d'un coup) ; écriture et lecture plus rapides, en mesures alternées ; les autres modèles
+gardent leurs chiffres au même nombre près.
+
+| Étape | Fichiers | Ce qui se fait | Vérification |
+|---|---|---|---|
+| f1 | `metal_kernels.metal`, `metal_device.{h,cpp}` | plafond doux des scores : champ `cap` en fin de `attention_args`, posé par `kv_layout::cap` (0 = aucun), appliqué avant le masque dans les trois noyaux d'attention | Qwen3-4B et Qwen3.5-4B au même chiffre |
+| f2 | les mêmes | noyaux neufs : `relu_square`, `turn_towards`, `mamba3`, `factor_rows`, `shift_rows`, `heat_queries`, `signal_gate` | chacun contre un calcul C++ simple, dans `test_runtime` |
+| f3 | `cpu_runtime_metal.cpp` | `set_gpu` (géométrie, matrices, vecteurs), `grow_gpu` (tampons), `run_gpu` (branche à part, sans norme finale) | petit modèle fabriqué : GPU contre processeur, pas à pas et d'un coup, deux séquences, reprise |
+| f4 | aucun | vrai modèle, service arrêté si la mémoire l'exige | perplexité, vitesse alternée, texte glouton |
+| f5 | `hub.cpp`, `model_assess.cpp`, tests, docs | `processor_architectures` vide, `model_on_gpu` vrai, version suivante | test complet |
+
+Les noyaux :
+
+- **`mamba3`** : un groupe par (tête, segment), un fil par ligne de mémoire (P) ; tokens l'un après l'autre. Les angles,
+  clés et lectures tournées sont préparés en commun (mémoire de groupe), puis chaque fil tient sa ligne de N canaux.
+  L'état se met à jour sur place, dans la même zone que le processeur et dans le même ordre.
+- **`shift_rows`** : une clé dépend de la clé non décalée d'avant : les lignes brutes restent dans un tampon à part, la
+  sortie va dans un autre ; la première du segment lit l'état, la dernière brute y est écrite, après la lecture.
+- **`heat_queries`** : `softmax_scaler[tête] × log(min(position + 1, fenêtre))`, avant la rotation du cache 8 bits.
+- **`signal_gate`** : après `restore_outputs`, retire la tête de bruit de chaque groupe, puis applique la porte.
+
+Trois relectures :
+
+1. **Retiré** : le détour par les tampons de copies du flux de Mistral ; Olala n'a qu'un courant, `x`. Retirée aussi
+   l'idée de glisser la chaleur par tête dans `rms_norm`, dont les poids servent à toutes les têtes.
+2. **Ajouté** : la borne de l'argument de `tanh`, qui déborde sur Metal pour les grandes valeurs ; deux séquences dans
+   une même passe ; la sauvegarde des lignes brutes avant l'écriture de l'état.
+3. **Changé** : le plafond passe en premier, seul, car il touche tous les modèles : sa non-régression se juge avant
+   d'ajouter le reste. Si f4 n'est pas juste dimanche soir, `set_gpu` garde son refus et lundi mesure le processeur.
+
 ## Avancement
 
 - 2026-12-23 : 11d fait. Format « channels » : six conversations (simple, raisonnement moyen et haut, consigne, outils
   avec et sans raisonnement) écrites mot pour mot comme par le gabarit jinja des auteurs. Effort de raisonnement « medium » par
   défaut, comme chez eux. Reste à voir de vraies réponses (11e).
+- 2026-12-23 : 11e fait (9.28.0). Essai dans un service isolé : import 5 s, réponse juste en français, appel d'outil et
+  retour d'outil corrects, raisonnement coupé ou réglé. Trouvé en essayant : nom interne à rallonge (remplacé par celui
+  du fichier au-delà de 60 lettres), raisonnement non annoncé, contexte annoncé à 100 000 au lieu de 32 768. Le banc du
+  lundi le mesure sans changement (processeur). Reste 11f : le GPU.
 - 2026-12-23 : 11a, 11b et 11c faits. Juge : le code PyTorch des auteurs (`tools/justesse_reference.py …
   --code-des-auteurs`, service arrêté). Sur 510 positions : perplexité 14,1618 contre 14,0561, même premier choix
   94,7 %, divergence 0,005 ; l'écart qui reste mêle l'arrondi du fichier Q6_K et le cache sur 8 bits. Petit modèle

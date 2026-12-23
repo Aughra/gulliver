@@ -2,6 +2,24 @@
 
 Gulliver, le service de chat local pour macOS sur puce Apple, dérivé d'Albireo Community Edition (Cydral Technology) et maintenu par papy cyber. Les numéros suivent la gestion sémantique des versions : majeur pour une rupture, mineur pour une fonction nouvelle, correctif pour une correction. Les versions sont présentées de la plus récente à la plus ancienne. (Les sections antérieures à la 6.0.0 nomment le service « Albireo », son nom avant le renommage.)
 
+## 9.28.0
+
+### Accès et documents
+
+- **Olala 1.0 mini** (OVHcloud, licence Apache 2.0, fichier Q6_K de 6,3 Go) s'installe et s'utilise, pour le texte
+  seulement : 6,8 milliards de paramètres, 29 couches Mamba-3 et 7 couches d'attention, appels d'outils et raisonnement
+  réglable compris. Le contexte est borné à 32 768 tokens, sa fenêtre d'attention.
+- Le modèle est calculé sur le processeur ; le GPU n'est pas encore pris en charge pour cette architecture. Relevés sur
+  un Mac occupé : écriture 29 tokens par seconde dans le service, lecture 143.
+- Justesse, sur 510 positions, contre le code PyTorch des auteurs : perplexité 14,162 contre 14,056, même premier choix
+  dans 94,7 % des cas. L'arrondi du fichier Q6_K et celui du cache sont compris dans cet écart.
+
+### Corrections
+
+- Un modèle dont le nom interne dépasse 60 caractères s'affiche sous le nom de son fichier.
+
+---
+
 ## 9.27.0
 
 ### Accès et documents

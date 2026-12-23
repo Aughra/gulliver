@@ -1143,7 +1143,7 @@ int main(int argc, char** argv)
         list.push_back(vision);
         // Une architecture que le moteur ne calcule pas (7.27.0) : écartée de la liste, téléchargement refusé.
         json mamba = catalog_entry("mamba", other, base_url + "/official/other.bin");
-        mamba["arch"] = "olala";
+        mamba["arch"] = "mamba2";
         list.push_back(mamba);
         catalog["models"] = list;
         db.set_value("catalog", catalog.dump());
@@ -1162,7 +1162,7 @@ int main(int argc, char** argv)
             bool listed = false;
             for (const auto& e : o["models"].elements()) listed = listed || e["id"].as_string() == "mamba";
             check(!listed && o["unreadable"].size() == 1
-                && o["unreadable"].elements().front()["arch"].as_string() == "olala",
+                && o["unreadable"].elements().front()["arch"].as_string() == "mamba2",
                 "it leaves the list of the models and is named among the unreadable ones");
         }
 
@@ -1303,6 +1303,29 @@ int main(int argc, char** argv)
                 const json seen = gulliver::describe_gguf(table);
                 check(seen["parameters"].as_int(0) == 72 && seen["quantization"].as_string() == "F32",
                     "a lookup table counts in the parameters, not in the format (" + seen.dump() + ")");
+            }
+            {
+                // Olala : un nom à rallonge cède la place à celui du fichier, le contexte se borne à la fenêtre glissante.
+                std::string g("GGUF");
+                auto number = [&](uint64_t x, int bytes) { for (int i = 0; i < bytes; ++i) g += static_cast<char>(x >> (8 * i)); };
+                auto text = [&](const std::string& s) { number(s.size(), 8); g += s; };
+                auto words = [&](const std::string& key, const std::string& value) { text(key); number(8, 4); text(value); };
+                auto count = [&](const std::string& key, uint32_t value) { text(key); number(4, 4); number(value, 4); };
+                number(3, 4); number(1, 8); number(5, 8);
+                words("general.architecture", "olala");
+                words("general.name", std::string(61, 'x'));
+                words("tokenizer.chat_template", "<|im_start|><|channel_start|>tools");
+                count("olala.context_length", 100000);
+                count("olala.attention.sliding_window", 32768);
+                text("output_norm.weight"); number(1, 4); number(8, 8); number(0, 4); number(0, 8);
+                while (g.size() % 32 != 0) g += '\0';
+                g.append(32, '\0');
+                const std::string file = gulliver::join_path(dir, "olala-petit.gguf");
+                std::ofstream(file, std::ios::binary) << g;
+                const json seen = gulliver::describe_gguf(file);
+                check(seen["name"].as_string() == "olala-petit" && seen["context"].as_int(0) == 32768
+                        && seen["reasoning"].as_bool(false) && !seen["reasoning_always"].as_bool(true) && seen["tools"].as_bool(false),
+                    "an Olala file is described by its own name, window and channels (" + seen.dump() + ")");
             }
             json v = m.verify("tome");
             check(v["local_match"].as_bool(false) && v["parts_match"].as_bool(false), "both parts verify (" + v.dump() + ")");

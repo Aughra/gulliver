@@ -1,3 +1,10 @@
+## 2026-12-23 — Servir Olala 1.0 mini sur le processeur (9.28.0)
+
+- **Quoi** : Olala s'installe, se valide et répond dans le service ; le nom affiché, le contexte et le raisonnement de sa fiche sont justes ; l'agent du lundi peut le proposer.
+- **Fichiers** : `host/{hub,models,model_assess}.cpp`, `tools/modeles_semaine.cpp`, `tests/{test_host,test_model_assess}.cpp`, version, notes de version, manuel, différences, `blog/97-olala-un-modele-qui-prend-des-notes.md`, `logs/plan-olala.md`, `logs/reprise.md`.
+- **Pourquoi** : étape 11e du plan, première livraison d'Olala.
+- **Étapes** : essai dans un service isolé (question, outil, retour d'outil, avec et sans raisonnement) ; mesure du banc hebdomadaire essayée sur le modèle ; test complet.
+
 ## 2026-12-23 — Écrire et lire les discussions d'Olala (préparation, sans changement de version)
 
 - **Quoi** : format « channels » (consigne, raisonnement, réponse et outils dans des canaux nommés) et son lecteur ; effort de raisonnement « medium » quand rien n'est demandé.

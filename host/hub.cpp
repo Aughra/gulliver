@@ -19,21 +19,21 @@ namespace gulliver
         // Les architectures que le moteur lit (model_config.cpp).
         const std::set<std::string> engine_architectures = { "llama", "mistral", "mistral3", "granite", "qwen2",
             "qwen3", "qwen3vl", "mixtral", "granitemoe", "qwen3moe", "qwen3vlmoe", "phi3", "qwen35", "qwen35moe", "qwen4exp",
-            "nemochonk", "gemma4",
+            "nemochonk", "olala", "gemma4",
             "gemma3", "lfm2", "lfm2moe" };
         const std::set<std::string> moe_architectures = { "mixtral", "granitemoe", "qwen3moe", "qwen3vlmoe", "qwen35moe", "qwen4exp",
-            "nemochonk", "lfm2moe" };
+            "nemochonk", "olala", "lfm2moe" };
         // Les architectures dont le moteur lit les images avec un projecteur : qwen3vl_merger pour Qwen3-VL, et
         // qwen35 depuis Gulliver 4.13.0 du fork, qwen35moe depuis Gulliver 6.5.0 (Qwen3.6-35B-A3B et son mmproj-F16 :
         // même description que llama.cpp, mot pour mot, sur une image PNG) ; gemma4v pour Gemma 4 depuis Gulliver 4.16.0
         // du fork, gemma3 pour Gemma 3 depuis Gulliver 4.28.0.
         const std::set<std::string> vision_architectures = { "qwen3vl", "qwen3vlmoe", "qwen35", "qwen35moe", "gemma4",
             "gemma3" };
-        // Les architectures dont les passes restent sur le processeur : aucune depuis Gulliver 4.26.0 du fork, où les
+        // Les architectures dont les passes restent sur le processeur : Olala. Aucune autre depuis Gulliver 4.26.0, où les
         // étapes de Gemma 4 vont au GPU (LFM2 depuis Gulliver 4.20.0, LFM2-MoE depuis 4.21.0, Gemma 3 depuis 4.22.0 ;
         // un modèle dont la largeur n'est pas un multiple de 256, comme Gemma 3 1B, reste sur le processeur, ce que le
         // moteur décide au chargement).
-        const std::set<std::string> processor_architectures = {};
+        const std::set<std::string> processor_architectures = { "olala" };
 
         std::string lower(std::string s)
         {

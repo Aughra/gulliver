@@ -397,7 +397,11 @@ namespace gulliver
         {
             gulliver::gguf_reader g(path);
             const std::string arch = g.get_str("general.architecture", "");
-            d["name"] = g.get_str("general.name", file_name(path));
+            // Un nom de plus de 60 lettres est le journal d'un entraînement (Olala 1.0 mini) : le nom du fichier dit mieux.
+            const std::string own_name = g.get_str("general.name", "");
+            const std::string file = file_name(path);
+            d["name"] = !own_name.empty() && own_name.size() <= 60 ? own_name
+                : file.ends_with(".gguf") ? file.substr(0, file.size() - 5) : file;
             d["gguf_name"] = g.get_str("general.name", "");
             d["arch"] = arch;
             // L'entreprise qui a fait le modèle, quand son en-tête la nomme.
@@ -462,6 +466,10 @@ namespace gulliver
                 return d;
             }
             d["context"] = static_cast<long long>(g.get_int(arch + ".context_length", 0));
+            // Olala n'a été entraîné qu'à voir une fenêtre glissante, plus courte que le contexte annoncé : le moteur s'y tient.
+            if (const auto window = static_cast<long long>(g.get_int("olala.attention.sliding_window", 0));
+                arch == "olala" && window > 0 && window < d["context"].as_int(0))
+                d["context"] = window;
             d["experts"] = static_cast<long long>(g.get_int(arch + ".expert_count", 0));
             /*
                 Un décodeur qui lit les images : Qwen3-VL, un décodeur LLaVA, dont le vocabulaire contient
@@ -498,7 +506,7 @@ namespace gulliver
                       ChatML qui décrivent des outils ; Phi-4-mini, Foundation-Sec et les autres formats
                       n'en appellent aucun ;
                     - raisonnement : les gabarits ChatML qui ouvrent le raisonnement ou le commutent,
-                      Granite 4.2, Foundation-Sec-8B-Reasoning et les gabarits avec [THINK] ;
+                      Granite 4.2, Olala (canaux nommés), Foundation-Sec-8B-Reasoning et les gabarits avec [THINK] ;
                     - raisonnement toujours : les variantes thinking de Qwen3 et Qwen3-VL, dont le gabarit
                       ouvre le raisonnement sans commutateur, et Foundation-Sec-8B-Reasoning, dont les
                       fichiers portent un gabarit sans <|end|> qui retire le raisonnement des réponses
@@ -511,7 +519,8 @@ namespace gulliver
             const bool switchable = chatml && holds("enable_thinking");
             const bool foundation_sec = !chatml && holds("<|assistant|>") && holds("'</think>' in content")
                 && !holds("<|end|>");
-            d["reasoning"] = !embedding && (granite4 || opens || switchable || foundation_sec || holds("[THINK]"));
+            const bool channels = chatml && holds("<|channel_start|>");
+            d["reasoning"] = !embedding && (channels || granite4 || opens || switchable || foundation_sec || holds("[THINK]"));
             d["reasoning_always"] = !embedding && ((opens && !switchable) || foundation_sec);
             d["tools"] = !embedding && (holds("[INST]") || holds("<|start_header_id|>")
                 || holds("<|start_of_role|>") || granite4 || (chatml && (holds("<tool_call>") || holds("tools"))));
