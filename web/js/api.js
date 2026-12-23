@@ -170,6 +170,11 @@ export function fitPrompt(body, signal) {
   return postJSON('/gulliver/v1/profile/prompt', body, signal);
 }
 
+// Le contexte d'une discussion mesuré par le service, sans rien raccourcir (host/prompt.h : measure_context).
+export function measureContext(body, signal) {
+  return postJSON('/gulliver/v1/profile/context', body, signal);
+}
+
 // Nombre de tokens d'une liste de messages pour le modèle d'un rôle, et son contexte.
 export function count(model, messages, tools) {
   const body = { model, messages };

@@ -3,15 +3,13 @@
 
 /*
     Le contexte de la prochaine question (fork pour macOS, demande de l'humain du 2026-11-15) : ce que la page
-    enverrait au modèle si l'on envoyait maintenant ce qui est tapé, assemblé comme le fait une vraie question
-    (systemPrompt, apiMessages, les outils de toolSet), compté par le service (POST /gulliver/v1/count), message par
-    message, dans une fenêtre.  Les images y sont nommées au lieu d'être envoyées.  À l'envoi, la page peut encore
+    enverrait au modèle si l'on envoyait maintenant ce qui est tapé, assemblé et compté par le service comme pour une
+    vraie question (POST /gulliver/v1/profile/context, avec les outils de toolSet), message par message, dans une fenêtre.  Les images y sont nommées au lieu d'être envoyées.  À l'envoi, la page peut encore
     ajouter des extraits de documents trouvés pour la question, et résumer les échanges les plus anciens si la place
     manque (generation.js) : la fenêtre le dit.
 */
 
-import * as api from './api.js';
-import { apiMessages, systemPrompt, tokenEstimate } from './context.js';
+import { measured } from './context.js';
 import { dialog } from './dialogs.js';
 import { formatNumber, h } from './dom.js';
 import { state, ui } from './state.js';
@@ -45,7 +43,6 @@ export async function contextPreview() {
   const view = Object.assign({}, c, {
     messages: c.messages.concat(typed ? [{ role: 'user', content: typed, id: 'preview' }] : [])
   });
-  const messages = apiMessages(view, systemPrompt(view, caps, set), null, { read: false, url: () => null });
   dialog((box, close) => {
     const head = h('p', { class: 'preview-head' }, 'Comptage par le service…');
     const list = h('div', { class: 'preview-list' });
@@ -56,8 +53,7 @@ export async function contextPreview() {
         'les échanges les plus anciens si la place manque.'), head, list,
       h('div', { class: 'actions' }, h('button', { class: 'button primary', type: 'button', onclick: () => close(true) },
         'Fermer')));
-    const show = (total, context) => {
-      const estimate = total ? tokenEstimate(messages, total, 'gulliver-' + role) : null;
+    const show = ({ messages, weights, tokens: total, context }) => {
       const parts = [model ? modelName(model) : 'aucun modèle'];
       if (total) parts.push(formatNumber(total) + ' jetons' + (context ? ' sur ' + formatNumber(context) + ' (' +
         Math.round(100 * total / context) + ' %)' : ''));
@@ -67,16 +63,17 @@ export async function contextPreview() {
       head.textContent = parts.join(' · ');
       list.replaceChildren(...messages.map((m, i) => {
         const text = textOf(m);
-        const tokens = estimate ? Math.round(estimate.of([m])) : 0;
+        const tokens = Math.round(weights[i] || 0);
         return h('details', { class: 'preview-item', open: i === messages.length - 1 ? true : null },
           h('summary', null, h('b', null, roles[m.role] || m.role), ' · ' + (tokens ? '≈ ' + formatNumber(tokens) +
             ' jetons · ' : '') + formatNumber(text.length) + ' caractères'),
           h('pre', { class: 'preview-text' }, text || '(vide)'));
       }));
     };
-    show(0, 0);
-    api.count('gulliver-' + role, messages, set.definitions).then((r) => {
-      if (r && typeof r.tokens === 'number') show(r.tokens, r.context || 0);
+    // Les images sont nommées dans la fenêtre, et ne comptent donc que par leur nom.
+    measured(view, role, caps, set, { images: false }).then((r) => {
+      show(r);
+      if (!r.context) head.textContent += ' · le service ne compte pas ce contexte maintenant';
     }).catch(() => { head.textContent = 'Le service ne compte pas ce contexte maintenant (modèle absent ou occupé).'; });
   });
 }

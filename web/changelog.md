@@ -2,6 +2,20 @@
 
 Gulliver, le service de chat local pour macOS sur puce Apple, dérivé d'Albireo Community Edition (Cydral Technology) et maintenu par papy cyber. Les numéros suivent la gestion sémantique des versions : majeur pour une rupture, mineur pour une fonction nouvelle, correctif pour une correction. Les versions sont présentées de la plus récente à la plus ancienne. (Les sections antérieures à la 6.0.0 nomment le service « Albireo », son nom avant le renommage.)
 
+## 9.33.0
+
+### Plateforme
+
+- **Le message système et la mesure du contexte sont calculés par le service** : la page n'envoie plus que les réglages,
+  la date et la discussion (`POST /gulliver/v1/profile/prompt`), et une nouvelle route, `POST /gulliver/v1/profile/context`,
+  donne le poids de chaque partie et dit si la discussion doit être résumée. Sur 4 000 discussions tirées au hasard, le
+  résultat est identique à celui de l'ancienne page.
+- La ligne du contexte, l'aperçu de la prochaine question, le résumé en arrière-plan et la préparation du modèle emploient
+  ces routes. Le JavaScript de la page perd environ 310 lignes.
+- La page garde le moment d'agir : quand résumer, quand préparer le modèle.
+
+---
+
 ## 9.32.0
 
 ### Plateforme

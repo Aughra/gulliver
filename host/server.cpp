@@ -3051,11 +3051,13 @@ namespace gulliver
         });
         /*
             Le prompt d'une discussion ajusté au contexte du modèle (9.3.1, host/prompt.h : fit_context), à la place de
-            la page.  Corps {model, conversation: {messages, contextStart, summary}, system, media: {read, urls},
-            measured: {image: tokens}, reserve, cuts, spare, tools, probe} ; réponse {messages, tokens, context,
-            cuts, trimmed, overflow, next_start, fits, scale}.  Elle ne fait que le calcul : écrire un résumé,
-            déplacer le début de la discussion et réindexer restent à la page, qui rappelle la route avec les coupes
-            rendues.  Avec probe, un seul compte : la liste rendue, et fits dit si elle tient.
+            la page.  Corps {model, conversation: {messages, contextStart, summary, day, memory, incognito,
+            knowledgeSearch}, system, media: {read, urls}, measured: {image: tokens}, reserve, cuts, spare, tools,
+            probe} ; réponse {messages, tokens, context, cuts, trimmed, overflow, next_start, fits, scale}.  system
+            est le texte du message système, ou ce qu'il faut pour le composer (system_from_json, 9.33.0).  Elle ne
+            fait que le calcul : écrire un résumé, déplacer le début de la discussion et réindexer restent à la page,
+            qui rappelle la route avec les coupes rendues.  Avec probe, un seul compte : la liste rendue, et fits dit
+            si elle tient.
         */
         srv.Post("/gulliver/v1/profile/prompt", [s](const httplib::Request& req, httplib::Response& res) {
             profile prof;
@@ -3070,7 +3072,7 @@ namespace gulliver
             }
             fit_request fit;
             fit.conversation = body["conversation"];
-            fit.system = body["system"].as_string();
+            fit.system = system_from_json(body["system"], fit.conversation);
             fit.media = media_from_json(body["media"]);
             fit.measured = measured_from_json(body["measured"]);
             fit.reserve = static_cast<long>(body["reserve"].as_double(0));
@@ -3098,6 +3100,35 @@ namespace gulliver
             out["fits"] = done.fits;
             out["scale"] = done.scale;
             send_json(res, 200, out);
+        });
+        /*
+            La mesure du contexte d'une discussion (9.33.0, host/prompt.h : measure_context), sans rien raccourcir : la
+            ligne du contexte sous la zone de saisie, l'aperçu de la prochaine question et la compression en
+            arrière-plan.  Corps {model, conversation, system, images, measured, reserve, compaction, tools} ; réponse
+            {messages, weights, tokens, estimated, context, room, scale, next_start}, context valant 0 quand le moteur
+            n'a pas pu compter.  Avec compaction, next_start dit où la discussion devrait commencer, ou -1.
+        */
+        srv.Post("/gulliver/v1/profile/context", [s](const httplib::Request& req, httplib::Response& res) {
+            profile prof;
+            if (!resolve_profile(*s, req, res, prof)) return;
+            json body;
+            if (!parse_body(req, res, body)) return;
+            if (!body["conversation"].is_object() || !body["conversation"]["messages"].is_array()
+                || !body["model"].is_string() || body["model"].as_string().empty())
+            {
+                send_error(res, 400, "invalid_request_error", "conversation (with messages) and model are required");
+                return;
+            }
+            const std::string model = body["model"].as_string();
+            const json tools = body["tools"].is_array() ? body["tools"] : json();
+            send_json(res, 200, context_reply(body, [&](const json& list) {
+                json one = json::object();
+                one["model"] = model;
+                one["messages"] = list;
+                if (tools.is_array()) one["tools"] = tools;
+                int status = 200;
+                return count_tokens(*s, one, status);
+            }));
         });
         /*
             L'accès au web du mode agent (web_access.h) : routes locales de l'application web, de

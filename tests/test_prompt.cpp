@@ -5,8 +5,7 @@
     Le prompt d'une discussion assemblé par le service (host/prompt.h).
 
         test_prompt                     quelques contrôles
-        test_prompt <dossier de la page>  les mêmes, et les consignes comparées aux fichiers de web/js/
-        test_prompt cas.json [dossier]  {tokens: [texte...], days: [jour...], modes: [[projet, working,
+        test_prompt cas.json            {tokens: [texte...], days: [jour...], modes: [[projet, working,
                                         read, discussion]...], web: [bool...],
                                         systems: [[discussion, projet, réglages, working, read, set,
                                         stopped, jour de secours]...],
@@ -18,9 +17,9 @@
                                         cible]...],
                                         ajust: [[discussion, système, coupes, images,
                                         [excédent...]]...]} -> les résultats en JSON sur la sortie, pour les
-                                        comparer aux fonctions de la page (web/js/context.js,
-                                        web/js/indexing.js, web/js/composer.js, web/js/tools.js,
-                                        web/js/web.js).  set et stopped sont [agent, web, search] ou null.
+                                        comparer aux fonctions qu'avait la page jusqu'à la 9.32.0
+                                        (web/js/context.js, composer.js, tools.js, web.js) et à
+                                        web/js/indexing.js.  set et stopped sont [agent, web, search] ou null.
 */
 
 #include <cstdio>
@@ -47,43 +46,6 @@ static std::string read_file(const std::string& path)
 {
     std::ifstream in(path, std::ios::binary);
     return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-}
-
-/*
-    Le JavaScript dont les littéraux voisins sont joints : une consigne de la page est écrite en
-    plusieurs morceaux ('…' + '…'), coupés où la ligne se terminait.  En retirant ces coupes, le texte
-    entier du C++ se cherche d'un seul coup, et non par morceaux dont les bords seraient arbitraires.
-    (Le test de la passerelle fait le même travail dans l'autre sens sur les littéraux du C++.)
-*/
-static std::string join_literals(const std::string& js)
-{
-    std::string out;
-    out.reserve(js.size());
-    for (size_t i = 0; i < js.size();)
-    {
-        if (js[i] == '\'')
-        {
-            // '  …espaces, retours…  +  …espaces, retours…  '  : la coupe est retirée en entier.
-            size_t j = i + 1;
-            while (j < js.size() && (js[j] == ' ' || js[j] == '\n' || js[j] == '\r' || js[j] == '\t')) ++j;
-            if (j < js.size() && js[j] == '+')
-            {
-                ++j;
-                while (j < js.size() && (js[j] == ' ' || js[j] == '\n' || js[j] == '\r' || js[j] == '\t')) ++j;
-                if (j < js.size() && js[j] == '\'') { i = j + 1; continue; }
-            }
-        }
-        out += js[i];
-        ++i;
-    }
-    return out;
-}
-
-static bool whole_in(const std::string& source, const std::string& text)
-{
-    if (source.find(text) != std::string::npos) return true;
-    std::printf("     texte absent de la page : %.70s…\n", text.c_str());
-    return false;
 }
 
 // Les coupes de l'ajustement, lues d'un cas : {texts, results, no_reasoning, summary, steps} ou null.
@@ -158,22 +120,6 @@ static prompt_tools tools_of(const json& v)
     t.web = v[static_cast<size_t>(1)].as_bool(false);
     t.search = v[static_cast<size_t>(2)].as_bool(false);
     return t;
-}
-
-// Les consignes du C++ sont-elles celles des fichiers de la page ?
-static void check_instructions(const std::string& folder)
-{
-    const std::string context = join_literals(read_file(folder + "/context.js"));
-    const std::string tools = join_literals(read_file(folder + "/tools.js"));
-    const std::string web = join_literals(read_file(folder + "/web.js"));
-    if (context.empty() || tools.empty() || web.empty())
-    {
-        std::printf("skip the instructions of the page: no js files in %s\n", folder.c_str());
-        return;
-    }
-    check(whole_in(context, data_rule), "the data rule is the one of web/js/context.js");
-    check(whole_in(tools, agent_instructions), "the agent instructions are those of web/js/tools.js");
-    check(whole_in(web, citation_instructions), "the citation instructions are those of web/js/web.js");
 }
 
 int main(int argc, char** argv)
@@ -288,6 +234,18 @@ int main(int argc, char** argv)
             one["cuts"] = cuts_dump(cuts);
             fits.push_back(one);
         }
+        // Ce qu'une discussion occupe (9.33.0) : [corps de la route, contexte], un token pour 3,5 caractères.
+        json contexts = json::array();
+        for (const auto& c : cases["contexts"].elements())
+            contexts.push_back(context_reply(c[static_cast<size_t>(0)], [&c](const json& list) {
+                double chars = 0;
+                for (const json& m : list.elements()) chars += static_cast<double>(js_json_length(m));
+                json r = json::object();
+                r["tokens"] = std::floor(chars / 3.5);
+                r["context"] = c[static_cast<size_t>(1)];
+                return r;
+            }));
+        out["contexts"] = contexts;
         out["poids"] = weights;
         out["kept"] = kept;
         out["next"] = starts;
@@ -1044,8 +1002,90 @@ int main(int argc, char** argv)
         check(!resumed.trimmed, "and a list that fits with them is not trimmed again");
     }
 
-    if (argc > 1 && !cases_mode) check_instructions(argv[1]);
-    else if (argc > 2) check_instructions(argv[2]);
+    // Le message système composé d'un objet, et ce qu'une discussion occupe (9.33.0).
+    {
+        json talk = json::object();
+        talk["day"] = "2026-12-23";
+        json& list = talk["messages"] = json::array();
+        for (int i = 0; i < 12; ++i)
+        {
+            json m = json::object();
+            m["id"] = "m" + std::to_string(i);
+            m["role"] = i % 2 ? "assistant" : "user";
+            m["content"] = std::string(400, 'a');
+            if (i % 2)
+            {
+                json step = json::object();
+                step["content"] = m["content"];
+                m["steps"] = json::array();
+                m["steps"].push_back(step);
+            }
+            list.push_back(m);
+        }
+        check(system_from_json(json("as is"), talk) == "as is", "a system text is kept as it is");
+        check(system_from_json(json(), talk).empty(), "no system gives an empty one");
+        json from = json::object();
+        from["settings"] = json::object();
+        from["settings"]["userName"] = "Zoe";
+        from["tools"] = json::object();
+        from["tools"]["agent"] = true;
+        prompt_tools set;
+        set.agent = true;
+        const std::string made = system_from_json(from, talk);
+        check(made == system_prompt(talk, json(), from["settings"], prompt_caps(), &set, nullptr, ""),
+            "a system object is composed as system_prompt does");
+        check(made.find("Zoe") != std::string::npos && made.find(agent_instructions) != std::string::npos,
+            "with the name and the tools");
+        from["tools"] = json();
+        from["caps"] = json("wrong");
+        check(system_from_json(from, talk).find(agent_instructions) == std::string::npos,
+            "no tools and wrong capacities are accepted");
+
+        // Un compteur d'un token pour quatre caractères du JSON.
+        int calls = 0;
+        long context = 1000;
+        auto counter = [&](const json& l) {
+            ++calls;
+            double chars = 0;
+            for (const json& m : l.elements()) chars += static_cast<double>(js_json_length(m));
+            json r = json::object();
+            r["tokens"] = std::floor(chars / 4);
+            r["context"] = static_cast<double>(context);
+            return r;
+        };
+        context_request ask;
+        ask.conversation = talk;
+        ask.system = "system";
+        context_result r = measure_context(ask, counter);
+        check(calls == 1 && r.next_start == -1, "without compaction, one count and no start");
+        check(r.messages.size() == 13 && r.weights.size() == 13, "each message has its weight");
+        double sum = 0;
+        for (double w : r.weights) sum += w;
+        check(std::fabs(sum - r.tokens) < 1e-6 && std::fabs(r.estimated - r.tokens) < 1e-6,
+            "the weights add up to the count");
+        ask.compaction = true;
+        r = measure_context(ask, counter);
+        check(r.next_start > 0 && r.next_start % 2 == 0, "a full discussion is cut at a question");
+        context = 100000;
+        check(measure_context(ask, counter).next_start == -1, "a discussion with room is not cut");
+        json picture = json::object();
+        picture["id"] = "p";
+        picture["name"] = "p.png";
+        picture["width"] = 320.0;
+        picture["height"] = 320.0;
+        json& last = ask.conversation["messages"].elements()[10];
+        last["images"] = json::array();
+        last["images"].push_back(picture);
+        ask.reads = true;
+        ask.measured["p"] = 5000;
+        r = measure_context(ask, counter);
+        check(r.estimated > r.tokens + 4900 && r.estimated < r.tokens + 5100, "an image counts once, by its tokens");
+        const context_result silent = measure_context(ask, [](const json&) { return json(); });
+        check(silent.context == 0 && silent.next_start == -1 && silent.messages.size() == 13,
+            "without a count, the messages only");
+        ask.conversation = json::object();
+        check(measure_context(ask, counter).next_start == -1, "an empty discussion has nothing to cut");
+    }
 
     std::printf(failures ? "%d check(s) failed\n" : "all checks passed\n", failures);
     return failures ? 1 : 0;

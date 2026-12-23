@@ -11,8 +11,7 @@ import * as tools from './tools.js';
 import * as web from './web.js';
 import { hintText, namePending, serviceReady } from './background.js';
 import { generations, renderComposerState } from './composer.js';
-import { apiMessages, estimateMedia, imageTokenCache, readRate, systemPrompt, tokenEstimate, workingContext,
-  writeRate } from './context.js';
+import { imageTokenCache, measured, readRate, workingContext, writeRate } from './context.js';
 import { dialog } from './dialogs.js';
 import { documentAccept } from './documents.js';
 import { fill, formatDecimal, formatNumber, h } from './dom.js';
@@ -438,7 +437,7 @@ export function renderStatusLine() {
 /*
     La part du contexte de son modèle qu'occupe la discussion affichée, sous la ligne d'état (repris de l'original,
     Albireo 1.0.14 et 1.0.17) : les tokens de l'historique que porte la question suivante, message système et outils
-    compris, tels que le service les compte, ses images par leurs tokens (tokenEstimate), sur le contexte que le moteur
+    compris, tels que le service les compte, ses images par leurs tokens (context.js : measured), sur le contexte que le moteur
     donne au modèle, qui est la fenêtre de la discussion.  La discussion est mesurée de nouveau quand elle, sa
     fonction, son modèle ou ses boutons changent, une fois la réponse en cours terminée ; la ligne garde entre-temps la
     dernière mesure de la discussion.  Une mesure qui échoue, service absent ou modèle en chargement, est retentée pour
@@ -463,13 +462,9 @@ async function measureContext(c, key) {
   try {
     const role = chatRole(c);
     const caps = roleCapabilities(role);
-    const set = toolSet(c, caps);
-    const system = systemPrompt(c, caps, set);
-    const model = 'gulliver-' + role;
-    const text = apiMessages(c, system, null, { read: false, url: () => null });
-    const r = await api.count(model, text, set.definitions);
-    if (r && typeof r.tokens === 'number' && r.context) {
-      tokens = Math.round(tokenEstimate(text, r.tokens, model).of(apiMessages(c, system, null, estimateMedia(role))));
+    const r = await measured(c, role, caps, toolSet(c, caps));
+    if (r && r.context) {
+      tokens = Math.round(r.estimated);
       context = r.context;
     }
   } catch (e) {

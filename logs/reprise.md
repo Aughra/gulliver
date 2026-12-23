@@ -14,7 +14,10 @@
   entier fini (élève 9) : les moyennes gagnent 0,001 de perte, dans le bruit ; elles restent éteintes.
   9.31.0 : LoRA, base compressée dépliée couche par couche, Qwen3 dense, écriture en Q8_0 (`logs/plan-lora.md`). **Reste** : un
   entraînement LoRA entier ; R7 (adaptateur dans le moteur) seulement après la mesure du lundi. Puis étape 13, amincissement.
-  9.32.0 : outils de l'agent au service (morceau 14, `logs/plan-outils-service.md`). Suite : morceaux 15 et 16.
+  9.32.0 : outils de l'agent au service (morceau 14, `logs/plan-outils-service.md`).
+  9.33.0 : message système et mesure du contexte au service (morceau 15, `logs/plan-arriere-plan-service.md`). Suite :
+  morceau 16, la boucle de l'agent.
+  **Ne jamais arrêter le service** (humain, 2026-12-23) : Eux et Kate en dépendent. Si la mémoire manque, arrêter les essais.
   Étape 13 (`logs/plan-allegement.md`) : `atelier_eleve blocs` écrit et testé sur un petit modèle ; reste le vrai essai.
   **Fine-tuning sur les thèmes de l'humain** (cyber, IA, ville d'Eux), sa priorité pour LoRA : `logs/plan-themes.md`.
   Prévu : un épisode de blog après le résultat du lundi, avec les chiffres de m8.

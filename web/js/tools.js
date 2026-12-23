@@ -130,12 +130,6 @@ export const definitions = [
   }
 ];
 
-export const agentInstructions = 'You can call tools. Call a tool when it gives a more reliable or more precise result ' +
-  'than answering directly: arithmetic with the calculator, computations and data processing with run_javascript, ' +
-  'facts from the user documents with search_documents, document_outline and read_document (to go through a whole ' +
-  'document, list its parts, then read them one after the other), earlier work with search_discussions. ' +
-  'After the tool results, answer the user directly.';
-
 // Le nombre de recherches d'un même outil dans une réponse, comme agent_search_budget du service (host/agent_tools.h).
 export const searchBudget = 8;
 

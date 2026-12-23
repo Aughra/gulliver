@@ -11,8 +11,8 @@ import * as tools from './tools.js';
 import * as web from './web.js';
 import { cancelWarmup, compactLater, errorText, nameConversation, needsTitle, warmBeginning } from './background.js';
 import { generationOf, generations, prepareQuestion, searchDocumentsOf, unread } from './composer.js';
-import { answerReserve, apiMessages, compact, documentsOf, imageTokenCache, keptShare, measureImages, requestMedia,
-  systemPrompt } from './context.js';
+import { answerReserve, compact, conversationParts, documentsOf, imageTokensOf, measureImages, requestMedia,
+  systemParts } from './context.js';
 import { deleted, persist } from './conversations.js';
 import { toast } from './dom.js';
 import { contextImages } from './files.js';
@@ -99,41 +99,6 @@ function untilDone(promise, signal) {
   });
 }
 
-/*
-    Le début d'une discussion qui ramène la conversation construite par build à target tokens au plus, ses tokens donnés
-    par estimate : la première question après le début actuel pour laquelle elle tient, la dernière question au plus.
-    Renvoie -1 quand aucune question ne peut partir.
-*/
-export function nextStart(c, build, estimate, target) {
-  const from = c.contextStart || 0;
-  const users = [];
-  for (let i = from + 1; i < c.messages.length; ++i) if (c.messages[i].role === 'user') users.push(i);
-  // La question qui reçoit une réponse reste : la dernière des messages, ou celle d'avant la
-  // réponse en cours.
-  const lastUser = c.messages.map((m) => m.role).lastIndexOf('user');
-  const candidates = users.filter((i) => i <= lastUser);
-  if (!candidates.length) return -1;
-  const saved = c.contextStart;
-  let next = candidates[candidates.length - 1];
-  for (const i of candidates) {
-    c.contextStart = i;
-    if (estimate(build()) <= target) {
-      next = i;
-      break;
-    }
-  }
-  c.contextStart = saved;
-  return next;
-}
-
-/*
-    Les tokens qu'une conversation garde une fois ses échanges les plus anciens partis : le message système et les
-    outils (fixes), et keptShare de la place qu'ils laissent aux échanges.
-*/
-export function keptTokens(fixed, room) {
-  return fixed + keptShare * Math.max(0, room - fixed);
-}
-
 // Des coupes vides, telles que la route de l'ajustement les rend (host/prompt.h : cuts_to_json).
 export function emptyCuts() {
   return { texts: {}, results: {}, no_reasoning: [], summary: -1, steps: 0 };
@@ -143,7 +108,7 @@ export function emptyCuts() {
     Ajuste la conversation au contexte du modèle.  Le calcul (construire la liste, la faire compter, raccourcir les
     textes les plus anciens jusqu'à ce qu'elle tienne) est celui du service, la route /gulliver/v1/profile/prompt ;
     ce qui touche à la discussion reste ici.  Quand la conversation ne tient plus, les échanges les plus anciens partent
-    d'un seul coup, jusqu'à ce qu'ils prennent keptShare de la place que leur laissent le message système et les
+    d'un seul coup, jusqu'à ce qu'ils prennent kept_share (host/prompt.h) de la place que leur laissent le message système et les
     outils, et le point où elle commence désormais reste avec la conversation : les questions suivantes partent de ce
     même point, pour que le moteur réutilise ce qu'il a déjà lu, et la coupe suivante ne vient qu'après plusieurs
     questions.  Les échanges qui partent sont compressés dans le résumé de la discussion, que le modèle reçoit avec la
@@ -153,8 +118,8 @@ export function emptyCuts() {
     question restent toujours.  onCompact signale le démarrage d'une compression, et model nomme le modèle pour
     lequel les tokens sont comptés.  Renvoie {messages, trimmed, compacted, context, tokens}.
 
-    turn est la réponse en cours d'écriture, dont la dernière étape est celle qu'on demande, et system le message
-    système, media les images (requestMedia).  La réponse de l'agent s'ajuste à son contexte avant chacune de ses
+    turn est la réponse en cours d'écriture, dont la dernière étape est celle qu'on demande, et system de quoi
+    composer le message système (systemParts), caps les capacités du modèle, media les images (requestMedia).  La réponse de l'agent s'ajuste à son contexte avant chacune de ses
     étapes, avec les coupes de ses étapes précédentes (kept, qu'une compression vide), pour que le début du prompt reste
     d'une étape à la suivante ; une fois ses étapes coupées, un quart de la place des échanges est libéré au-delà du
     nécessaire, pour que les étapes suivantes tiennent sans nouvelle coupe.
@@ -164,7 +129,7 @@ export function emptyCuts() {
     s'applique alors ; un résumé en cours de réécriture après une suppression (rewriteSummary) est attendu dans tous les
     cas.  signal met fin à ces attentes aussi.
 */
-async function fitContext(c, turn, system, media, toolDefs, reserve, signal, onCompact, model, kept) {
+async function fitContext(c, turn, caps, system, media, toolDefs, reserve, signal, onCompact, model, kept) {
   let trimmed = false;
   let compacted = false;
   const waited = new Set();
@@ -186,32 +151,22 @@ async function fitContext(c, turn, system, media, toolDefs, reserve, signal, onC
   // Les images lues par le modèle, par leur URL de données ; une image que ce navigateur ne contient pas est absente.
   const urls = {};
   for (const [id, url] of media.urls || []) if (url) urls[id] = url;
-  const ask = (probe) => {
-    const measured = imageTokenCache.get(counted);
-    return api.fitPrompt({
-      model: counted,
-      conversation: {
-        messages: c.messages.slice(0, -1).concat([Object.assign({}, turn, { steps: turn.steps.slice(0, -1) })]),
-        contextStart: c.contextStart || 0,
-        summary: c.summary || undefined
-      },
-      system,
-      media: { read: media.read, urls },
-      measured: measured ? Object.fromEntries(measured) : {},
-      reserve,
-      cuts,
-      spare,
-      tools: toolDefs || undefined,
-      probe
-    }, signal);
-  };
+  const messages = () => c.messages.slice(0, -1).concat([Object.assign({}, turn, { steps: turn.steps.slice(0, -1) })]);
+  const ask = (probe) => api.fitPrompt({
+    model: counted,
+    conversation: conversationParts(c, caps, messages()),
+    system,
+    media: { read: media.read, urls },
+    measured: imageTokensOf(counted),
+    reserve,
+    cuts,
+    spare,
+    tools: toolDefs || undefined,
+    probe
+  }, signal);
   // Les images que le service n'a pas encore mesurées pour ce modèle, une fois : mesurées sur la liste telle que le
   // modèle la reçoit, avant le premier compte.
-  if (media.read && contextImages(c)) {
-    await measureImages(counted, apiMessages(Object.assign({}, c, {
-      messages: c.messages.slice(0, -1).concat([Object.assign({}, turn, { steps: turn.steps.slice(0, -1) })])
-    }), system, null, media));
-  }
+  if (media.read && contextImages(c)) await measureImages(counted, messages().slice(c.contextStart || 0), media);
   let last = null;
   for (let attempt = 0; attempt < 12; ++attempt) {
     let r = await ask(true);
@@ -390,9 +345,9 @@ export async function runTurn(c, abort, turn) {
       const s = { reasoning: '', content: '', toolCalls: [] };
       turn.steps.push(s);
       const stepTools = closing ? null : toolDefs;
-      const system = closing ? systemPrompt(c, caps, null, set) : systemPrompt(c, caps, set);
+      const system = closing ? systemParts(c, caps, null, set) : systemParts(c, caps, set);
       // La conversation, avec les étapes de cette réponse déjà faites (celles de l'agent), que fitContext envoie au service.
-      const fitted = await fitContext(c, turn, system, media, stepTools, answerReserve(caps, reasoning), signal, () => {
+      const fitted = await fitContext(c, turn, caps, system, media, stepTools, answerReserve(caps, reasoning), signal, () => {
         turn.compacting = true;
         scheduleRender(c);
       }, 'gulliver-' + role, cuts);

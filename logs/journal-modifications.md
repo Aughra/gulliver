@@ -1,3 +1,11 @@
+## 2026-12-23 — Passer le message système et la mesure du contexte au service (9.33.0)
+
+- **Quoi** : la page n'assemble plus le message système et ne mesure plus le contexte ; `/profile/prompt` accepte de quoi le composer, `/profile/context` (nouvelle) rend les parts et la décision de résumer.
+- **Fichiers** : `host/prompt.{h,cpp}`, `host/server.cpp`, `web/openapi.json`, `web/js/{api,context,status,background,preview,generation,tools,web,composer}.js`, `tests/test_prompt.cpp`, `tests/test_comptes.cpp`, `tools/test_macos.sh`, version, notes de version, manuel, différences, inventaire du JavaScript, feuille de route, plan, reprise.
+- **Pourquoi** : morceau 15 du chantier « vider le JavaScript » ; la boucle de l'agent au service (16) en a besoin.
+- **Étapes** : 4 000 discussions au hasard comparées à l'ancienne page, aucune différence ; ESLint, routes de Cloudflare, banc de la page (180 contrôles) ; service relancé ; test complet.
+- **À savoir** : `test_prompt` ne compare plus les consignes à celles de la page, qui ne les a plus. Six contrôles de recherche de `test_comptes` échouent, avec la 9.32.0 comme avec la 9.33.0 : défaut ancien, déjà noté en 9.3.1. Un passage du banc a rendu « code 1 » pour un conflit 409 que le scénario prévoit ; le passage suivant était propre.
+
 ## 2026-12-23 — Laisser les moyennes de l'atelier éteintes
 
 - **Quoi** : résultat de l'affinage entier avec moyennes glissantes (élève 9) ; aucun réglage changé.

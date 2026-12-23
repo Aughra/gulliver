@@ -316,15 +316,6 @@ export function today() {
   return new Date().toLocaleDateString('en-CA');
 }
 
-// Un jour tel que le modèle le reçoit, en anglais comme le reste des consignes : "2026-11-01 (Sunday)".
-export function dayText(day) {
-  const at = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(day || ''));
-  if (!at) return String(day || '');
-  const weekday = new Intl.DateTimeFormat('en-US', { weekday: 'long', timeZone: 'UTC' })
-    .format(new Date(Date.UTC(Number(at[1]), Number(at[2]) - 1, Number(at[3]))));
-  return day + ' (' + weekday + ')';
-}
-
 // Le dernier jour donné au modèle de c : celui de la question la plus récente qui en porte un, sinon celui de c.
 function lastDay(c) {
   for (let i = c.messages.length - 1; i >= 0; --i) if (c.messages[i].day) return c.messages[i].day;

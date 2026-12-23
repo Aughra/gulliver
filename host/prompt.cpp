@@ -1036,6 +1036,91 @@ namespace gulliver
         return out;
     }
 
+    std::string system_from_json(const json& value, const json& conversation)
+    {
+        if (!value.is_object()) return value.as_string();
+        prompt_caps caps;
+        const double working = value["caps"]["working"].as_double(0), read = value["caps"]["read"].as_double(0);
+        // Hors de ces bornes, un nombre n'est pas une capacité, et sa conversion en entier serait indéfinie.
+        if (working >= 1 && working <= 1e9) caps.working = static_cast<long>(working);
+        if (read > 0) caps.read = read;
+        auto tools_in = [](const json& v) {
+            prompt_tools t;
+            t.agent = v["agent"].as_bool(false);
+            t.web = v["web"].as_bool(false);
+            t.search = v["search"].as_bool(false);
+            return t;
+        };
+        const prompt_tools set = tools_in(value["tools"]), stopped = tools_in(value["stopped"]);
+        return system_prompt(conversation, value["project"], value["settings"], caps,
+            value["tools"].is_object() ? &set : nullptr, value["stopped"].is_object() ? &stopped : nullptr,
+            value["today"].as_string());
+    }
+
+    context_result measure_context(const context_request& request,
+        const std::function<json(const json& list)>& count)
+    {
+        context_result out;
+        prompt_media names, weighed;
+        weighed.read = request.reads;
+        weighed.placeholders = true;
+        prompt_image_map none;
+        out.messages = api_messages(request.conversation, request.system, nullptr, names, &none);
+        const json counted = count(out.messages);
+        if (!counted.is_object() || !counted["tokens"].is_number()) return out;
+        out.tokens = counted["tokens"].as_double(0);
+        out.context = static_cast<long>(std::max(0.0, counted["context"].as_double(0)));
+        out.scale = token_scale(weigh(out.messages, &none, request.measured), out.tokens);
+        auto one_of = [](const json& message) {
+            json one = json::array();
+            one.push_back(message);
+            return one;
+        };
+        for (const json& m : out.messages.elements())
+            out.weights.push_back(estimated_tokens(weigh(one_of(m), nullptr, request.measured), out.scale));
+        // Les tokens de la requête construite avec un début donné (-1 : le début actuel), images comprises.
+        auto tokens_at = [&](long start) {
+            json c = request.conversation;
+            if (start >= 0) c["contextStart"] = static_cast<double>(start);
+            prompt_image_map images;
+            const json list = api_messages(c, request.system, nullptr, weighed, &images);
+            return estimated_tokens(weigh(list, &images, request.measured), out.scale);
+        };
+        out.estimated = tokens_at(-1);
+        if (out.context <= 0) return out;
+        out.room = out.context - std::min(static_cast<double>(request.reserve), std::floor(out.context / 2.0));
+        if (!request.compaction || out.messages.elements().empty()) return out;
+        const json based = count(one_of(out.messages[static_cast<size_t>(0)]));
+        const double fixed = based.is_object() && based["tokens"].is_number() ? based["tokens"].as_double(0)
+            : out.weights.front();
+        if (out.estimated - fixed < compact_share * std::max(0.0, out.room - fixed)) return out;
+        out.next_start = next_start(request.conversation, tokens_at, kept_tokens(fixed, out.room));
+        return out;
+    }
+
+    json context_reply(const json& body, const std::function<json(const json& list)>& count)
+    {
+        context_request ask;
+        ask.conversation = body["conversation"];
+        ask.system = system_from_json(body["system"], ask.conversation);
+        ask.reads = body["images"].as_bool(false);
+        ask.measured = measured_from_json(body["measured"]);
+        ask.reserve = static_cast<long>(std::clamp(body["reserve"].as_double(0), 0.0, 1e9));
+        ask.compaction = body["compaction"].as_bool(false);
+        const context_result r = measure_context(ask, count);
+        json out = json::object();
+        out["messages"] = r.messages;
+        json& weights = out["weights"] = json::array();
+        for (double w : r.weights) weights.push_back(w);
+        out["tokens"] = r.tokens;
+        out["estimated"] = r.estimated;
+        out["context"] = static_cast<double>(r.context);
+        out["room"] = r.room;
+        out["scale"] = r.scale;
+        out["next_start"] = static_cast<double>(r.next_start);
+        return out;
+    }
+
     prompt_media media_from_json(const json& value)
     {
         prompt_media m;

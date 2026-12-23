@@ -2,7 +2,7 @@
  "openapi": "3.0.3",
  "info": {
   "title": "Interface locale d'Gulliver Community Edition",
-  "version": "9.32.0",
+  "version": "9.33.0",
   "description": "L'interface du service Gulliver, servie sur https://localhost (port 8443 sauf changement dans l'onglet « Service » de l'application web) et, une fois l'accès réseau activé, en HTTP simple sur chaque adresse du Mac, à son port réseau (8444 par défaut). Les routes sous /v1 suivent l'interface d'OpenAI, pour que ses bibliothèques clientes fonctionnent avec base_url https://localhost:8443/v1 et n'importe quelle clé d'API. Les fonctions gulliver-general, gulliver-code et gulliver-security désignent les modèles activés pour chaque fonction, gulliver-background le modèle livré avec Gulliver, que l'application web utilise pour son travail en arrière-plan, et gulliver-embedding le modèle d'embedding de la recherche dans les documents.\n\nUne version personnelle pour macOS. Les données d'un profil demandent sa session (en-tête X-Gulliver-Session, ouverte par /gulliver/v1/login puis /gulliver/v1/login/code). Les actions qui changent le service (modèles, réglages, redémarrage, mesures, journal) sont libres depuis le Mac lui-même ; depuis le port réseau, elles demandent la session de l'administrateur (401 session_required, 403 admin_required) ; par la passerelle de Cloudflare, elles sont refusées. Les autres routes (discussion, état, catalogue) sont ouvertes.\n\nLes requêtes portent des corps JSON de 64 Mo et 524 288 valeurs au plus, avec leur longueur : un corps sans longueur est refusé avec 411, un plus long avec 413, un autre type avec 415. GET, HEAD, DELETE et OPTIONS ne prennent pas de corps (400). Tant que les corps JSON lus en même temps occupent les valeurs de leur budget, une route qui en lit un répond 503 avec le code busy et un Retry-After de 2 secondes. Une réponse en cours d'écriture dont le modèle n'a plus de mémoire pour ses clés et valeurs se termine par le code d'erreur out_of_memory.\n\nAvant toute route, le serveur refuse, en texte simple, un corps de plus de 8 Mo pendant que quatre corps de cette taille sont en cours de lecture (503, avec un en-tête Retry-After).",
   "license": {
    "name": "Boost Software License 1.0",
@@ -7985,6 +7985,211 @@
     }
    }
   },
+  "/gulliver/v1/profile/context": {
+   "post": {
+    "tags": [
+     "Profils"
+    ],
+    "summary": "Mesure le contexte d'une discussion sans rien raccourcir",
+    "description": "Construit la liste de messages de la discussion comme /gulliver/v1/profile/prompt et la fait compter par le moteur, les images comptées par leurs tokens. Avec compaction, next_start dit où la discussion devrait commencer pour que ses échanges occupent de nouveau 30 % de leur place, ou -1 quand ils en occupent moins de la moitié. context vaut 0 quand le moteur n'a pas pu compter.",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/ProfileHeader"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "model",
+         "conversation"
+        ],
+        "properties": {
+         "model": {
+          "type": "string",
+          "description": "Le modèle dont les tokens sont comptés (gulliver-<rôle>)"
+         },
+         "conversation": {
+          "type": "object",
+          "properties": {
+           "messages": {
+            "type": "array",
+            "items": {
+             "type": "object"
+            }
+           },
+           "contextStart": {
+            "type": "integer"
+           },
+           "summary": {
+            "type": "object"
+           },
+           "day": {
+            "type": "string",
+            "description": "Le jour de la discussion, AAAA-MM-JJ"
+           },
+           "memory": {
+            "description": "La mémoire que la discussion a reçue à son début"
+           },
+           "incognito": {
+            "type": "boolean"
+           },
+           "knowledgeSearch": {
+            "type": "boolean",
+            "description": "Vrai quand les documents du projet sont cherchés, au lieu d'être lus en entier"
+           }
+          }
+         },
+         "system": {
+          "description": "Le message système : son texte, ou de quoi le composer (projet, réglages du profil, capacités du modèle, outils de la question, jour)",
+          "oneOf": [
+           {
+            "type": "string"
+           },
+           {
+            "type": "object",
+            "properties": {
+             "project": {
+              "type": "object",
+              "nullable": true
+             },
+             "settings": {
+              "type": "object"
+             },
+             "caps": {
+              "type": "object"
+             },
+             "tools": {
+              "type": "object",
+              "nullable": true
+             },
+             "stopped": {
+              "type": "object",
+              "nullable": true
+             },
+             "today": {
+              "type": "string"
+             }
+            }
+           }
+          ]
+         },
+         "images": {
+          "type": "boolean",
+          "description": "Vrai quand le modèle lit les images"
+         },
+         "measured": {
+          "type": "object",
+          "additionalProperties": {
+           "type": "number"
+          },
+          "description": "Les tokens des images déjà mesurées, par identifiant"
+         },
+         "reserve": {
+          "type": "integer",
+          "description": "La place laissée à la réponse"
+         },
+         "compaction": {
+          "type": "boolean"
+         },
+         "tools": {
+          "type": "array",
+          "items": {
+           "$ref": "#/components/schemas/Tool"
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Le contexte mesuré",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "messages": {
+           "type": "array",
+           "items": {
+            "type": "object"
+           },
+           "description": "La liste, images nommées ou vides"
+          },
+          "weights": {
+           "type": "array",
+           "items": {
+            "type": "number"
+           },
+           "description": "Les tokens estimés de chaque message"
+          },
+          "tokens": {
+           "type": "number",
+           "description": "Le texte, tel que le moteur le compte"
+          },
+          "estimated": {
+           "type": "number",
+           "description": "Le tout, images comprises"
+          },
+          "context": {
+           "type": "integer",
+           "description": "Le contexte du modèle, ou 0"
+          },
+          "room": {
+           "type": "number",
+           "description": "Le contexte, moins la place de la réponse"
+          },
+          "scale": {
+           "type": "number",
+           "description": "Les tokens du moteur par token estimé"
+          },
+          "next_start": {
+           "type": "integer",
+           "description": "Où la discussion devrait commencer, ou -1"
+          }
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "conversation ou model manquant",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Pas de session valable (code session_required)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "X-Gulliver-Profile nomme un autre profil que celui de la session (code profile_mismatch)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/gulliver/v1/profile/prompt": {
    "post": {
     "tags": [
@@ -8026,12 +8231,56 @@
            },
            "summary": {
             "type": "object"
+           },
+           "day": {
+            "type": "string",
+            "description": "Le jour de la discussion, AAAA-MM-JJ"
+           },
+           "memory": {
+            "description": "La mémoire que la discussion a reçue à son début"
+           },
+           "incognito": {
+            "type": "boolean"
+           },
+           "knowledgeSearch": {
+            "type": "boolean",
+            "description": "Vrai quand les documents du projet sont cherchés, au lieu d'être lus en entier"
            }
           }
          },
          "system": {
-          "type": "string",
-          "description": "Le message système, déjà calculé"
+          "description": "Le message système : son texte, ou de quoi le composer (projet, réglages du profil, capacités du modèle, outils de la question, jour)",
+          "oneOf": [
+           {
+            "type": "string"
+           },
+           {
+            "type": "object",
+            "properties": {
+             "project": {
+              "type": "object",
+              "nullable": true
+             },
+             "settings": {
+              "type": "object"
+             },
+             "caps": {
+              "type": "object"
+             },
+             "tools": {
+              "type": "object",
+              "nullable": true
+             },
+             "stopped": {
+              "type": "object",
+              "nullable": true
+             },
+             "today": {
+              "type": "string"
+             }
+            }
+           }
+          ]
          },
          "media": {
           "type": "object",

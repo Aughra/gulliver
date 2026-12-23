@@ -7,11 +7,10 @@
 
 import * as api from './api.js';
 import { generations, renderComposerState } from './composer.js';
-import { answerReserve, apiMessages, compact, compactShare, estimateMedia, keepStart, requestMedia, systemPrompt,
-  tokenEstimate } from './context.js';
+import { compact, conversationParts, imageTokensOf, keepStart, measured, requestMedia, systemParts } from './context.js';
 import { deleted, persist } from './conversations.js';
 import { markOutside } from './files.js';
-import { compactions, currentVersion, keptTokens, nextStart, settleCompaction } from './generation.js';
+import { compactions, currentVersion, settleCompaction } from './generation.js';
 import { t } from './i18n.js';
 import { state } from './state.js';
 import { backgroundModel, backgroundTimeout, chatRole, roleCapabilities, roleModel, toolSet } from './status.js';
@@ -185,8 +184,9 @@ export async function namePending() {
 }
 
 /*
-    Compresse en arrière-plan les échanges les plus anciens d'une discussion une fois qu'ils prennent compactShare de la
-    place que leur laissent le message système et les outils, tels que la question suivante les recevra : après une
+    Compresse en arrière-plan les échanges les plus anciens d'une discussion une fois qu'ils prennent trop de la place
+    (compact_share, host/prompt.h) que leur laissent le message système et les outils, tels que la question suivante
+    les recevra : après une
     réponse, et quand la discussion est ouverte.  La tâche prend aussitôt sa place dans compactions, avec son propre
     AbortController, dont se sert la suppression de la discussion (cancelCompaction) ; une question qui arrive avant que
     le résumé soit écrit ne l'attend que si elle ne tient pas sans lui (fitContext).  Un seul onglet compresse une
@@ -204,38 +204,23 @@ export function compactLater(c) {
 }
 
 /*
-    Le travail de compactLater, sur les messages de c tels qu'ils sont à son démarrage.  Le service mesure le texte de
-    la conversation, et à part le message système avec les outils ; les images comptent par leurs tokens (imageTokens).
-    Les échanges qui partent sont ceux qui ramènent la conversation à keptTokens.  Le résumé va à la discussion telle
+    Le travail de compactLater, sur les messages de c tels qu'ils sont à son démarrage.  Le service mesure la
+    conversation et dit où elle devrait commencer (host/prompt.h : measure_context), ou -1 quand ses échanges tiennent
+    encore au large ; la dernière question reste avec sa réponse, qu'une nouvelle réponse peut remplacer (regenerate).
+    Le résumé va à la discussion telle
     qu'elle est une fois écrit, quand les échanges qu'il a compressés sont encore là ; une réponse en cours d'écriture
     dans la discussion garde le début de son prompt, et le résumé s'applique à sa fin.
 */
 async function compactInBackground(c, signal) {
   const view = Object.assign({}, c, { messages: c.messages.slice() });
   const role = view.role;
-  const model = 'gulliver-' + role;
   const caps = roleCapabilities(role);
-  const set = toolSet(view, caps);
-  const toolDefs = set.definitions;
-  const system = systemPrompt(view, caps, set);
-  const text = apiMessages(view, system, null, { read: false, url: () => null });
-  const [all, base] = await Promise.all([api.count(model, text, toolDefs),
-    api.count(model, text.slice(0, 1), toolDefs).catch(() => null)]);
-  if (signal.aborted || !all || typeof all.tokens !== 'number' || !all.context) return;
-  const reserve = answerReserve(caps, !!(view.reasoning && caps.reasoning));
-  // La place du contexte du modèle, la fenêtre de la discussion.
-  const context = all.context;
-  const room = context - Math.min(reserve, Math.floor(context / 2));
-  const estimate = tokenEstimate(text, all.tokens, model);
-  const media = estimateMedia(role);
-  const build = () => apiMessages(view, system, null, media);
-  const fixed = base && typeof base.tokens === 'number' ? base.tokens : estimate.of(text.slice(0, 1));
-  if (estimate.of(build()) - fixed < compactShare * Math.max(0, room - fixed)) return;
-  // La dernière question reste avec sa réponse, qu'une nouvelle réponse peut remplacer (regenerate).
-  const next = nextStart(view, build, estimate.of, keptTokens(fixed, room));
+  const use = await measured(view, role, caps, toolSet(view, caps), { compaction: true }, signal);
+  if (signal.aborted || !use || !use.context) return;
+  const next = use.next_start;
   if (next <= (view.contextStart || 0)) return;
   cancelWarmup(c.id);
-  const r = await compact(view, view.contextStart || 0, next, room, estimate.scale, signal);
+  const r = await compact(view, view.contextStart || 0, next, use.room, use.scale, signal);
   const now = await currentVersion(c);
   if (!now) return;
   const g = generations.get(now.id);
@@ -273,7 +258,7 @@ export function cancelWarmup(id) {
 
 /*
     Lit d'avance, en arrière-plan, le début du prompt de la question suivante de c une fois qu'un résumé l'a changé : le
-    message système, le résumé et les échanges gardés, tels que le code d'une question les construit (apiMessages),
+    message système, le résumé et les échanges gardés, tels que le service les assemble pour une question (fitPrompt),
     suivis d'une question d'un caractère, pour que le moteur rende la dernière réponse comme un tour de l'historique,
     comme le fera la question suivante.  La requête va au modèle d'arrière-plan, que le service sert derrière les
     réponses, sans raisonnement et pour un token ; le moteur garde les clés et valeurs qu'il a lues, que la question
@@ -299,9 +284,13 @@ export async function warmBeginning(c) {
     const set = toolSet(c, caps);
     const media = await requestMedia(c, c.role);
     if (abort.signal.aborted) return;
-    const next = Object.assign({}, c, { messages: c.messages.concat([{ id: 'next', role: 'user', content: '.' }]) });
-    const body = { model: backgroundModel, reasoning: false, max_tokens: 1, stream: false,
-      messages: apiMessages(next, systemPrompt(c, caps, set), null, media) };
+    const counted = 'gulliver-' + c.role;
+    const built = await api.fitPrompt({ model: counted,
+      conversation: conversationParts(c, caps, c.messages.concat([{ id: 'next', role: 'user', content: '.' }])),
+      system: systemParts(c, caps, set), media: { read: media.read, urls: Object.fromEntries(media.urls || []) },
+      measured: imageTokensOf(counted), tools: set.definitions || undefined, probe: true }, abort.signal);
+    if (abort.signal.aborted) return;
+    const body = { model: backgroundModel, reasoning: false, max_tokens: 1, stream: false, messages: built.messages };
     if (set.definitions) body.tools = set.definitions;
     limit = api.limitedSignal(abort.signal, backgroundTimeout);
     await api.postJSON('/v1/chat/completions', body, limit.signal);

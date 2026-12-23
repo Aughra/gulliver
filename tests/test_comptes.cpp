@@ -654,6 +654,18 @@ namespace
             && listed_messages[size_t(1)]["content"].as_string() == "Bonjour" && r.body["cuts"]["summary"].as_double(0) == -1
             && r.body["next_start"].as_double(0) == -1 && !r.body["overflow"].as_bool(true),
             "l'ajustement rend le message système et la question, sans coupe, quand le moteur ne compte pas");
+        // La mesure du contexte (9.33.0) : le message système composé par le service, rien de raccourci.
+        const json gauge = obj({{"model", "gulliver-general"}, {"system", obj({{"settings", obj({{"systemPrompt",
+            "Sois bref."}})}, {"today", "2026-12-24"}})}, {"conversation", obj({{"messages", asked}})}});
+        check(call("POST", "/gulliver/v1/profile/context", gauge).status == 401, "sans session, pas de mesure du contexte");
+        check(call("POST", "/gulliver/v1/profile/context", obj({{"model", "gulliver-general"}}), lui).status == 400,
+            "une mesure sans discussion est refusée");
+        r = call("POST", "/gulliver/v1/profile/context", gauge, lui);
+        check(r.status == 200 && r.body["messages"].size() == 2 && r.body["context"].as_double(-1) == 0
+            && r.body["next_start"].as_double(0) == -1
+            && has(r.body["messages"][size_t(0)]["content"].as_string(), "Sois bref.")
+            && has(r.body["messages"][size_t(0)]["content"].as_string(), "2026-12-24"),
+            "la mesure rend le message système composé et la question, contexte à 0 sans moteur");
         const int s4 = put_doc("rhino.txt", "Compte rendu. Le mot secret de ce document est RHINOCEROS.", lui).status;
         check(s4 == 200 && indexed(lui, {"rhino.txt", false}) && !has(found(lui, "Quelle est la capitale de l'Espagne ? Un mot."), "RHINOCEROS")
             && has(found(lui, "Quel est le mot secret du compte rendu ?"), "RHINOCEROS"),

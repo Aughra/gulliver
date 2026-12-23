@@ -21,6 +21,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <vector>
 
 #include "../common/json.h"
 
@@ -57,10 +58,10 @@ namespace gulliver
     // Un jour « AAAA-MM-JJ » suivi de son nom en anglais ; le texte tel quel s'il n'a pas cette forme.
     std::string day_text(const std::string& day);
 
-    // Les consignes du message système, mot pour mot celles de la page.
-    extern const char* const data_rule;              // dataRule de web/js/context.js
-    extern const char* const agent_instructions;     // agentInstructions de web/js/tools.js
-    extern const char* const citation_instructions;  // citationInstructions de web/js/web.js
+    // Les consignes du message système : le contenu des documents, les outils de l'agent, la citation du web.
+    extern const char* const data_rule;
+    extern const char* const agent_instructions;
+    extern const char* const citation_instructions;
     // Les consignes des outils web, avec ou sans recherche (instructions de web/js/web.js).
     std::string web_instructions(bool search);
 
@@ -305,6 +306,54 @@ namespace gulliver
         Au plus douze essais, comme la page.
     */
     fit_result fit_context(const fit_request& request, const std::function<json(const json& list)>& count);
+
+    /*
+        Le message système d'une requête de la page (9.33.0).  Un texte est rendu tel quel : c'est ce qu'envoie une
+        page plus ancienne, encore déployée.  Un objet {project, settings, caps: {working, read}, tools, stopped,
+        today} est composé ici par system_prompt ; tools et stopped sont {agent, web, search}, ou nuls.  Une
+        capacité absente ou nulle prend sa valeur par défaut, comme dans la page (8 192 tokens, 128 par seconde).
+    */
+    std::string system_from_json(const json& value, const json& conversation);
+
+    // La part de la place laissée aux échanges qui fait compresser les plus anciens en arrière-plan.
+    constexpr double compact_share = 0.5;
+
+    struct context_request
+    {
+        json conversation;
+        std::string system;
+        bool reads = false;                     // le modèle lit les images : elles comptent par leurs tokens
+        std::map<std::string, long> measured;   // les tokens des images déjà mesurées
+        long reserve = 0;                       // la place laissée à la réponse
+        bool compaction = false;                // dire aussi où couper la discussion (un compte de plus)
+    };
+
+    struct context_result
+    {
+        json messages;                  // la liste de la requête, les images par leur nom
+        std::vector<double> weights;    // les tokens estimés de chaque message de cette liste
+        double tokens = 0;              // ses tokens comptés ; 0 quand le compteur n'a pas répondu
+        double estimated = 0;           // les tokens de la requête, images comprises
+        long context = 0;               // le contexte du modèle ; 0 quand il est inconnu
+        double room = 0;                // la place des messages, réserve de la réponse retirée
+        double scale = 0;               // les tokens par caractère de ses textes
+        long next_start = -1;           // le début à prendre en compressant ; -1 : rien à compresser
+    };
+
+    /*
+        Ce qu'une discussion occupe dans le contexte de son modèle (9.33.0), pour la ligne de contexte, l'aperçu et
+        la compression en arrière-plan de la page.  Le compteur, celui de fit_context, ne reçoit que du texte ; les
+        images s'ajoutent par leurs tokens.  Avec compaction, next_start dit quels échanges résumer quand ils
+        prennent compact_share de leur place : ceux qui ramènent la discussion à kept_tokens.
+    */
+    context_result measure_context(const context_request& request,
+        const std::function<json(const json& list)>& count);
+
+    /*
+        La réponse de POST /gulliver/v1/profile/context : le corps {conversation, system, images, measured, reserve,
+        compaction} lu, mesuré, et rendu en {messages, weights, tokens, estimated, context, room, scale, next_start}.
+    */
+    json context_reply(const json& body, const std::function<json(const json& list)>& count);
 
     size_t js_json_length(const json& value);
 }
