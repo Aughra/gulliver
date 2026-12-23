@@ -108,7 +108,7 @@ namespace gulliver
                 y[t * y_stride + r] = alpha * sum_i W[r][i] x[t * x_stride + i] + beta * y[...],
                 r < rows, t < tokens (au plus max_tokens), W dans la disposition GGUF de type, des
                 lignes de cols valeurs.  Renvoie false, sans rien encoder, pour un type sans noyau
-                (Q4_K, Q5_K, Q6_K et Q8_0 en ont un).
+                (Q4_K, Q5_K, Q6_K, Q8_0, Q5_0 et IQ4_XS en ont un).
             !*/
             bool matvec(gulliver::ggml_type type, metal_view W, long rows, long cols, metal_view x, unsigned tokens,
                 unsigned x_stride, metal_view y, unsigned y_stride, float alpha = 1.0f, float beta = 0.0f);

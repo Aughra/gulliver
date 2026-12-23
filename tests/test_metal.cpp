@@ -62,7 +62,7 @@ namespace
         const bool small = type == gulliver::ggml_type::Q8_0 || type == gulliver::ggml_type::Q5_0;
         const long nb = cols / (small ? 32 : 256);
         const size_t block = type == gulliver::ggml_type::Q4_K ? 144 : type == gulliver::ggml_type::Q5_K ? 176
-            : type == gulliver::ggml_type::Q6_K ? 210 : type == gulliver::ggml_type::Q8_0 ? 34 : 22;
+            : type == gulliver::ggml_type::Q6_K ? 210 : type == gulliver::ggml_type::Q8_0 ? 34 : type == gulliver::ggml_type::IQ4_XS ? 136 : 22;
         for (long r = 0; r < rows; ++r)
             for (long b = 0; b < nb; ++b)
             {
@@ -186,7 +186,10 @@ namespace
             };
             compare(w, rows, static_cast<const float*>(Y.contents()), y_stride);
             compare(w2, rows2, static_cast<const float*>(Y2.contents()), y2_stride);
-            const bool half = tokens > 2 && gpu.neural_accelerators();
+            // Deux tokens restent en pleine précision en Q4_K et Q6_K seulement (mv_*_e2) ; les autres formats y prennent
+            // déjà les accélérateurs, en demi-précision.
+            const bool e2 = type == gulliver::ggml_type::Q4_K || type == gulliver::ggml_type::Q6_K;
+            const bool half = tokens > (e2 ? 2u : 1u) && gpu.neural_accelerators();
             check(encoded && worst < (half ? 1e-3 : 1e-5), std::string(name) + " double, " + std::to_string(tokens)
                 + " tokens: largest error " + sci(worst));
         }
@@ -209,7 +212,7 @@ namespace
         const long values = small ? 32 : 256;
         const size_t block = type == gulliver::ggml_type::Q4_K ? 144 : type == gulliver::ggml_type::Q5_K ? 176
             : type == gulliver::ggml_type::Q6_K ? 210 : type == gulliver::ggml_type::Q8_0 ? 34
-            : type == gulliver::ggml_type::Q5_1 ? 24 : 22;
+            : type == gulliver::ggml_type::Q5_1 ? 24 : type == gulliver::ggml_type::IQ4_XS ? 136 : 22;
         const size_t rb = qk_row_bytes(type, cols), expert_bytes = rb * rows;
         std::vector<uint8_t> w(expert_bytes * E);
         for (auto& b : w) b = static_cast<uint8_t>(rng());
@@ -850,31 +853,37 @@ int main()
     test_matvec(*gpu, gulliver::ggml_type::Q5_K, "mv_q5_K", 1024);
     test_matvec(*gpu, gulliver::ggml_type::Q8_0, "mv_q8_0", 1024);
     test_matvec(*gpu, gulliver::ggml_type::Q5_0, "mv_q5_0", 1024);
+    test_matvec(*gpu, gulliver::ggml_type::IQ4_XS, "mv_iq4_xs", 1024);
     // 4 096 lignes et 4 096 colonnes : mv_nax4_* (8.2.0).
     test_matvec(*gpu, gulliver::ggml_type::Q4_K, "mv_q4_K", 4096, 4096);
     test_matvec(*gpu, gulliver::ggml_type::Q6_K, "mv_q6_K", 4096, 4096);
     test_matvec(*gpu, gulliver::ggml_type::Q8_0, "mv_q8_0", 4096, 4096);
+    test_matvec(*gpu, gulliver::ggml_type::IQ4_XS, "mv_iq4_xs", 4096, 4096);
     test_matvec2(*gpu, gulliver::ggml_type::Q4_K, "mv_q4_K");
     test_matvec2(*gpu, gulliver::ggml_type::Q6_K, "mv_q6_K");
+    test_matvec2(*gpu, gulliver::ggml_type::IQ4_XS, "mv_iq4_xs");
     test_dequantize_gemm(*gpu, gulliver::ggml_type::Q4_K, "q4_K");
     test_dequantize_gemm(*gpu, gulliver::ggml_type::Q6_K, "q6_K");
+    test_dequantize_gemm(*gpu, gulliver::ggml_type::IQ4_XS, "iq4_xs");
     test_half_gemm(*gpu, gulliver::ggml_type::Q4_K, "q4_K");
     test_half_gemm(*gpu, gulliver::ggml_type::Q5_K, "q5_K");
     test_half_gemm(*gpu, gulliver::ggml_type::Q6_K, "q6_K");
     test_half_gemm(*gpu, gulliver::ggml_type::Q8_0, "q8_0");
     test_half_gemm(*gpu, gulliver::ggml_type::Q5_0, "q5_0");
+    test_half_gemm(*gpu, gulliver::ggml_type::IQ4_XS, "iq4_xs");
     test_matmul_id(*gpu, gulliver::ggml_type::Q4_K, "q4_K");
     test_matmul_id(*gpu, gulliver::ggml_type::Q5_K, "q5_K");
     test_matmul_id(*gpu, gulliver::ggml_type::Q6_K, "q6_K");
     test_matmul_id(*gpu, gulliver::ggml_type::Q8_0, "q8_0");
     test_matmul_id(*gpu, gulliver::ggml_type::Q5_0, "q5_0");
+    test_matmul_id(*gpu, gulliver::ggml_type::IQ4_XS, "iq4_xs");
     // Q5_1, les experts « down » de Gemma 4 26B-A4B : produits groupés (et ceux des accélérateurs) et par case, sur
     // 704 colonnes comme les siens.
     test_matmul_id(*gpu, gulliver::ggml_type::Q5_1, "q5_1", false, 704);
     test_matmul_id(*gpu, gulliver::ggml_type::Q5_1, "q5_1", true, 704);
     for (auto f : { std::make_pair(gulliver::ggml_type::Q4_K, "q4_K"), std::make_pair(gulliver::ggml_type::Q5_K, "q5_K"),
              std::make_pair(gulliver::ggml_type::Q6_K, "q6_K"), std::make_pair(gulliver::ggml_type::Q8_0, "q8_0"),
-             std::make_pair(gulliver::ggml_type::Q5_0, "q5_0") })
+             std::make_pair(gulliver::ggml_type::Q5_0, "q5_0"), std::make_pair(gulliver::ggml_type::IQ4_XS, "iq4_xs") })
         test_matmul_id(*gpu, f.first, f.second, true);
     // Les rangées longues gardent une ligne par simdgroup ; jusqu'à 1 024 colonnes, deux (mv_*_idn2).
     test_matmul_id(*gpu, gulliver::ggml_type::Q4_K, "q4_K", true, 1280);

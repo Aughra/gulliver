@@ -3637,6 +3637,31 @@ n'est pas déjà disponible sur un calculateur ancien : le processeur ne perdait
 bande passante fait sur le papier, à partir d'un plafond mesuré pour un seul consommateur, ne dit rien de
 deux consommateurs : ici il annonçait une contention qui n'existe pas.
 
+### Changement 91 : le format IQ4_XS sur le GPU, et sa table rangée au plus près du calcul (Gulliver 9.19.0)
+
+IQ4_XS range chaque poids sur 4 bits, qui désignent l'une de 16 valeurs inégalement espacées. Chaque poids lu demande
+donc un coup d'œil dans une petite table.
+
+- **Quoi** : `mv_iq4_xs_body` et ses variantes (un ou plusieurs tokens, par expert) dans `engine/metal_kernels.metal` ;
+  la lecture par les accélérateurs du M5 dans `engine/metal_kernels_nax.metal`. Le partage du travail et la table
+  suivent `kernel_mul_mv_iq4_xs_f32` de llama.cpp (licence MIT).
+- **Première version** : la table lue en mémoire `constant`. **Version gardée** : la table copiée dans la mémoire du
+  groupe de calcul (`threadgroup`), comme chez llama.cpp.
+- **Exactitude** : perplexité de Qwen3-VL 2B converti en IQ4_XS, 4 morceaux de 512 tokens : 20,7331 sur le processeur,
+  20,7315 sur le GPU, 20,7306 avec llama.cpp. Perplexité de Qwen3 4B (Q4_K_M et Q8_0) inchangée.
+
+| Mac mini M5 Pro, Qwen3-VL 2B en IQ4_XS, clés et valeurs en 8 bits | Lecture de 512 tokens | Écriture |
+|---|---|---|
+| Table en mémoire constante (6 passes, ordre inversé une fois sur deux) | 5 631 à 6 038 tokens/s | 136 à 152 tokens/s |
+| Table en mémoire de groupe (mêmes tours) | 5 784 à 6 045 | 140 à 159 (moyenne : +4,6 %) |
+| Version gardée, séance suivante | 6 108 à 6 199 | 169 à 173 |
+| llama.cpp, même séance que la ligne précédente | 6 004 à 6 057 | 160 à 166 |
+
+La première série de mesures donnait une lecture plus lente de 2 à 7 % avec la nouvelle table, alors que la lecture ne
+passe pas par ce noyau : c'était l'ordre des passes. En l'inversant, l'écart disparaît.
+
+**Mac ou Windows** : propre au Mac.
+
 ### Bilan
 
 | Sur le M2, 8 fils, modèle 2B | Moteur d'origine | Avec les noyaux du fork |

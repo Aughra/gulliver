@@ -124,6 +124,7 @@ Relectures :
 - 10f faite (9.18.1) : découpage du texte, 30 textes sur 31 identiques à llama.cpp (le dernier : accents décomposés,
   que Gulliver recompose, llama.cpp non) ; format de discussion `qwen4`, 14 prompts sur 14 identiques ; réglages
   d'écriture ; un petit `qwen4exp` fabriqué pour les tests de coupure, de copie et de reprise.
+- 10g, étape g1 faite (9.19.0) : IQ4_XS sur le GPU, table en mémoire de groupe, devant llama.cpp sur un modèle 2B.
 
 ## Mémo de reprise
 
@@ -132,8 +133,8 @@ Relectures :
 1. **Finir 10e** : une réponse gloutonne face à `llama-completion`, un moteur à la fois. (Mémoire sur 8 bits :
    7,8629, fait.)
 2. Regarder sur le vrai modèle le type et le nombre de paramètres affichés.
-3. **10g, le GPU.** `gpu_format` et `step_format` (`engine/cpu_runtime_metal.cpp`) ne lisent ni IQ4_XS, ni IQ4_NL, ni
-   BF16. Ne donner au GPU que la première partie du fichier, sans la table de 11,5 Go.
+3. **10g, le GPU.** `gpu_format` et `step_format` (`engine/cpu_runtime_metal.cpp`) lisent IQ4_XS (g1, 9.19.0), ni IQ4_NL ni
+   BF16. Suite : g2, les noyaux du flux et des suites de mots. Ne donner au GPU que la première partie du fichier, sans la table de 11,5 Go.
 4. **10h, le service**, puis l'épisode de blog (première réponse de Qwen 4 dans Gulliver) ; images ensuite.
 
 À savoir :

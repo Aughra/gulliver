@@ -285,6 +285,54 @@ static inline void mv_q6_K_body(device const uchar* W0, device const float* x, d
     store_rows(m, a, lane, acc);
 }
 
+// IQ4_XS (Gulliver 9.19.0) : chaque voie lit un groupe de 32 valeurs d'un bloc sur quatre, comme mv_q5_K_body ; la
+// table et le partage du travail suivent le noyau de llama.cpp (kernel_mul_mv_iq4_xs_f32, licence MIT).
+template <uint NT>
+static inline void mv_iq4_xs_body(device const uchar* W0, device const float* x, device float* y0, constant mv_args& a,
+    device const uchar* W2, device float* y2, uint tg, uint sg, uint lane, threadgroup float* table)
+{
+    // La table des 16 valeurs, copiée dans la mémoire du groupe, plus rapide à lire que la mémoire constante ; la
+    // barrière vient avant tout retour, que tous les simdgroups la passent.
+    table[lane] = iq4_values[lane % 16];
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    const mv_target m = mv_select<NT>(W0, y0, W2, y2, a, tg, sg);
+    if (m.r0 >= m.rows) return;
+    const long nb = a.cols / 256;
+    const long row_bytes = nb * 136;
+    const uint j = lane % 8;
+    float acc[ROWS][NT];
+    for (int r = 0; r < ROWS; ++r)
+        for (uint t = 0; t < NT; ++t) acc[r][t] = 0.0f;
+    for (long b = lane / 8; b < nb; b += 4)
+        for (uint t = 0; t < NT; ++t)
+        {
+            if (NT > 1 && t >= a.tokens) break;
+            device const float4* xl = (device const float4*)(x + t * a.x_stride + b * 256 + 32 * j);
+            float4 vl[4], vh[4];
+            for (int i = 0; i < 4; ++i)
+            {
+                vl[i] = xl[i];
+                vh[i] = xl[i + 4];
+            }
+            for (int r = 0; r < ROWS; ++r)
+            {
+                const long row = m.r0 + r;
+                if (row >= m.rows) break;
+                device const uchar* blk = m.W + row * row_bytes + b * 136;
+                device const uchar4* qv = (device const uchar4*)(blk + 8 + 16 * j);
+                float sum = 0;
+                for (int i = 0; i < 4; ++i)
+                {
+                    const uchar4 q = qv[i], l = q & uchar(0xF), h = q >> uchar(4);
+                    sum += dot(float4(table[l.x], table[l.y], table[l.z], table[l.w]), vl[i])
+                        + dot(float4(table[h.x], table[h.y], table[h.z], table[h.w]), vh[i]);
+                }
+                acc[r][t] += float(*(device const half*)blk) * iq4_xs_scale(blk, j) * sum;
+            }
+        }
+    store_rows(m, a, lane, acc);
+}
+
 // Q5_K (fork pour macOS, qwen35) : comme Q4_K, avec le cinquième bit de chaque valeur dans qh (32 octets) :
 // la valeur l du morceau j prend le bit 2j (quartet bas) ou 2j + 1 (quartet haut) de qh[l].  Blocs de 176
 // octets : d, dmin, 12 octets d'échelles, qh, puis 128 octets de quartets.
@@ -1019,6 +1067,30 @@ kernel void mv_q5_K_id(device const uchar* W0 [[buffer(0)]], device const float*
 }
 
 template <uint NT>
+kernel void mv_iq4_xs(device const uchar* W0 [[buffer(0)]], device const float* x [[buffer(1)]],
+    device float* y0 [[buffer(2)]], constant mv_args& a [[buffer(3)]], device const uchar* W2 [[buffer(4)]],
+    device float* y2 [[buffer(5)]], uint tg [[threadgroup_position_in_grid]],
+    uint sg [[simdgroup_index_in_threadgroup]], uint lane [[thread_index_in_simdgroup]])
+{
+    threadgroup float table[32];
+    mv_iq4_xs_body<NT>(W0, x, y0, a, W2, y2, tg, sg, lane, table);
+}
+
+// La variante par expert (mélange d'experts) : la case tg.y du lot lit les poids de l'expert ids[tg.y], ses
+// activations à la ligne tg.y / x_div de x, et écrit sa ligne de y.
+kernel void mv_iq4_xs_id(device const uchar* W0 [[buffer(0)]], device const float* x [[buffer(1)]],
+    device float* y0 [[buffer(2)]], constant mv_args& a [[buffer(3)]], device const int* ids [[buffer(4)]],
+    constant moe_args& m [[buffer(5)]], uint2 tg [[threadgroup_position_in_grid]],
+    uint sg [[simdgroup_index_in_threadgroup]], uint lane [[thread_index_in_simdgroup]])
+{
+    const uint slot = tg.y;
+    device const uchar* W = W0 + ulong(ids[slot]) * m.expert_bytes;
+    device float* y = y0 + ulong(slot) * a.y_stride;
+    threadgroup float table[32];
+    mv_iq4_xs_body<1>(W, x + ulong(slot / m.x_div) * a.x_stride, y, a, W, y, tg.x, sg, lane, table);
+}
+
+template <uint NT>
 kernel void mv_q8_0(device const uchar* W0 [[buffer(0)]], device const float* x [[buffer(1)]],
     device float* y0 [[buffer(2)]], constant mv_args& a [[buffer(3)]], device const uchar* W2 [[buffer(4)]],
     device float* y2 [[buffer(5)]], uint tg [[threadgroup_position_in_grid]],
@@ -1052,7 +1124,11 @@ template [[host_name("mv_q6_K_n")]] kernel void mv_q6_K<8>(device const uchar*, 
     constant mv_args&, device const uchar*, device float*, uint, uint, uint);
 template [[host_name("mv_q5_K_1")]] kernel void mv_q5_K<1>(device const uchar*, device const float*, device float*,
     constant mv_args&, device const uchar*, device float*, uint, uint, uint);
+template [[host_name("mv_iq4_xs_1")]] kernel void mv_iq4_xs<1>(device const uchar*, device const float*, device float*,
+    constant mv_args&, device const uchar*, device float*, uint, uint, uint);
 template [[host_name("mv_q5_K_n")]] kernel void mv_q5_K<8>(device const uchar*, device const float*, device float*,
+    constant mv_args&, device const uchar*, device float*, uint, uint, uint);
+template [[host_name("mv_iq4_xs_n")]] kernel void mv_iq4_xs<8>(device const uchar*, device const float*, device float*,
     constant mv_args&, device const uchar*, device float*, uint, uint, uint);
 template [[host_name("mv_q5_0_1")]] kernel void mv_q5_0<1>(device const uchar*, device const float*, device float*,
     constant mv_args&, device const uchar*, device float*, uint, uint, uint);
@@ -1111,6 +1187,7 @@ template [[host_name("dequant_h_q6_K")]] kernel void dequant_h<fmt_q6_K>(device 
 template [[host_name("dequant_h_q5_K")]] kernel void dequant_h<fmt_q5_K>(device const uchar*, device half*, constant dequant_args&, uint2);
 template [[host_name("dequant_h_q8_0")]] kernel void dequant_h<fmt_q8_0>(device const uchar*, device half*, constant dequant_args&, uint2);
 template [[host_name("dequant_h_q5_0")]] kernel void dequant_h<fmt_q5_0>(device const uchar*, device half*, constant dequant_args&, uint2);
+template [[host_name("dequant_h_iq4_xs")]] kernel void dequant_h<fmt_iq4_xs>(device const uchar*, device half*, constant dequant_args&, uint2);
 
 // Des lignes de floats copiées en demi-précision : grille (colonnes / 4, lignes).
 struct to_half_args
@@ -1137,6 +1214,8 @@ template [[host_name("dequant_q5_K")]] kernel void dequant<fmt_q5_K>(device cons
 template [[host_name("dequant_q8_0")]] kernel void dequant<fmt_q8_0>(device const uchar*, device float*,
     constant dequant_args&, uint2);
 template [[host_name("dequant_q5_0")]] kernel void dequant<fmt_q5_0>(device const uchar*, device float*,
+    constant dequant_args&, uint2);
+template [[host_name("dequant_iq4_xs")]] kernel void dequant<fmt_iq4_xs>(device const uchar*, device float*,
     constant dequant_args&, uint2);
 
 // ---------------------------------------------------------------------------------------------
@@ -2712,3 +2791,4 @@ MM_ID(q6_K, fmt_q6_K);
 MM_ID(q8_0, fmt_q8_0);
 MM_ID(q5_0, fmt_q5_0);
 MM_ID(q5_1, fmt_q5_1);
+MM_ID(iq4_xs, fmt_iq4_xs);

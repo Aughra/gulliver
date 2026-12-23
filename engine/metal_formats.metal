@@ -111,6 +111,25 @@ static inline void dq8_q5_1(device const uchar* blk, uint v0, thread float* y)
     }
 }
 
+// IQ4_XS (Gulliver 9.19.0) : blocs de 136 octets, d en demi-flottant, deux bits de poids fort par groupe de 32 valeurs
+// (16 bits), quatre de poids faible (4 octets), puis 128 octets de quartets, chacun un rang dans la table ; valeur
+// d * échelle du groupe (de -32 à 31) * table.
+constant float iq4_values[16] = { -127, -104, -83, -65, -49, -35, -22, -10, 1, 13, 25, 38, 53, 69, 89, 113 };
+
+static inline float iq4_xs_scale(device const uchar* blk, uint j)
+{
+    const uint high = uint(*(device const ushort*)(blk + 2));
+    return float(int(((blk[4 + j / 2] >> (4 * (j % 2))) & 0xF) | (((high >> (2 * j)) & 3) << 4)) - 32);
+}
+
+static inline void dq8_iq4_xs(device const uchar* blk, uint v0, thread float* y)
+{
+    const uint j = v0 / 32, p = v0 % 32;
+    const float s = float(*(device const half*)blk) * iq4_xs_scale(blk, j);
+    device const uchar* qs = blk + 8 + 16 * j + p % 16;
+    for (uint i = 0; i < 8; ++i) y[i] = s * iq4_values[p < 16 ? qs[i] & 0xF : qs[i] >> 4];
+}
+
 // Les formats, pour les noyaux écrits une fois pour tous (values : valeurs d'un bloc, bytes : sa taille).
 struct fmt_q4_K { enum { values = 256, bytes = 144 }; static void dq8(device const uchar* b, uint v0, thread float* y) { dq8_q4_K(b, v0, y); } };
 struct fmt_q5_K { enum { values = 256, bytes = 176 }; static void dq8(device const uchar* b, uint v0, thread float* y) { dq8_q5_K(b, v0, y); } };
@@ -118,3 +137,4 @@ struct fmt_q6_K { enum { values = 256, bytes = 210 }; static void dq8(device con
 struct fmt_q8_0 { enum { values = 32, bytes = 34 }; static void dq8(device const uchar* b, uint v0, thread float* y) { dq8_q8_0(b, v0, y); } };
 struct fmt_q5_0 { enum { values = 32, bytes = 22 }; static void dq8(device const uchar* b, uint v0, thread float* y) { dq8_q5_0(b, v0, y); } };
 struct fmt_q5_1 { enum { values = 32, bytes = 24 }; static void dq8(device const uchar* b, uint v0, thread float* y) { dq8_q5_1(b, v0, y); } };
+struct fmt_iq4_xs { enum { values = 256, bytes = 136 }; static void dq8(device const uchar* b, uint v0, thread float* y) { dq8_iq4_xs(b, v0, y); } };

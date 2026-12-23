@@ -1,3 +1,11 @@
+## 2026-12-23 — Calculer le format IQ4_XS sur le GPU (9.19.0)
+
+- **Quoi** : les noyaux Metal du format IQ4_XS (un token, plusieurs, par expert, accélérateurs du M5) ; le moteur accepte ce format sur le GPU.
+- **Fichiers** : `engine/metal_formats.metal`, `engine/metal_kernels.metal`, `engine/metal_kernels_nax.metal`, `engine/metal_device.{h,cpp}`, `engine/cpu_runtime_metal.cpp`, `tests/test_metal.cpp`, documents.
+- **Pourquoi** : étape g1 du GPU de Qwen 4, dont les experts sont dans ce format ; sert aussi aux autres modèles publiés ainsi.
+- **Étapes** : `test_metal` passe ; perplexité 20,7315 (processeur 20,7331, llama.cpp 20,7306) ; Qwen3 4B inchangé en Q4_K_M et Q8_0 ; table passée de la mémoire constante à celle du groupe, +4,6 % en écriture ; devant llama.cpp en lecture et en écriture (changement 91). Test complet : en cours au moment du commit, résultat ajouté ici au commit suivant.
+- **Pas fait** : pas d'essai par le service ; Qwen 4 lui-même est encore refusé par le GPU.
+
 ## 2026-12-23 — Parler à Qwen 4 dans son format (9.18.1)
 
 - **Quoi** : un format de discussion `qwen4` : premier tour système avec l'effort de raisonnement et les outils, raisonnement gardé dans les réponses passées, appels en XML collés à la réponse, résultats rangés dans l'ordre des appels. Réglages d'écriture du fichier. Type et nombre de paramètres sans la table des suites de mots.

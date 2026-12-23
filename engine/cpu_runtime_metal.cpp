@@ -149,11 +149,11 @@ namespace gulliver
             return W.type == gulliver::ggml_type::Q4_K || W.type == gulliver::ggml_type::Q6_K;
         }
 
-        // Les formats des produits d'une étape : Q5_K et Q8_0 en plus, qu'emploient les modèles qwen35.
+        // Les formats des produits d'une étape : Q5_K et Q8_0 en plus, qu'emploient les modèles qwen35, et IQ4_XS (9.19.0).
         bool step_format(const weight_matrix& W)
         {
             return gpu_format(W) || W.type == gulliver::ggml_type::Q5_K || W.type == gulliver::ggml_type::Q8_0
-                || W.type == gulliver::ggml_type::Q5_0;
+                || W.type == gulliver::ggml_type::Q5_0 || W.type == gulliver::ggml_type::IQ4_XS;
         }
 
         metal_buffer need(metal_device& d, size_t bytes)
@@ -202,7 +202,7 @@ namespace gulliver
             restait sur le processeur pour cette seule raison.
         */
         auto formats = [&](const weight_matrix& W) { return step_format(W); };
-        const std::string formats_why = "weights in other formats than Q4_K, Q5_K, Q6_K, Q5_0 and Q8_0";
+        const std::string formats_why = "weights in other formats than Q4_K, Q5_K, Q6_K, IQ4_XS, Q5_0 and Q8_0";
         // Les formats en blocs de 32 valeurs, dont les colonnes vont par 32 ; les autres par 256.
         auto small_blocks = [](const weight_matrix& W) {
             return W.type == gulliver::ggml_type::Q8_0 || W.type == gulliver::ggml_type::Q5_0

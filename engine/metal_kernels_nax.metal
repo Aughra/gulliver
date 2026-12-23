@@ -843,10 +843,10 @@ kernel void mm_id_nax(device const uchar* W [[buffer(0)]], device const float* x
     device const uchar*, device const float*, device float*, device const int*, device const int*, device const int2*, \
     constant mm_args&, uint2, ushort, ushort, ushort);
 MM_ID_NAX(q4_K, fmt_q4_K, 64) MM_ID_NAX(q5_K, fmt_q5_K, 64) MM_ID_NAX(q6_K, fmt_q6_K, 64) MM_ID_NAX(q8_0, fmt_q8_0, 64)
-MM_ID_NAX(q5_0, fmt_q5_0, 64) MM_ID_NAX(q5_1, fmt_q5_1, 64)
+MM_ID_NAX(q5_0, fmt_q5_0, 64) MM_ID_NAX(q5_1, fmt_q5_1, 64) MM_ID_NAX(iq4_xs, fmt_iq4_xs, 64)
 MM_ID_NAX(q4_K, fmt_q4_K, 128) MM_ID_NAX(q5_K, fmt_q5_K, 128) MM_ID_NAX(q6_K, fmt_q6_K, 128)
 MM_ID_NAX(q8_0, fmt_q8_0, 128) MM_ID_NAX(q5_0, fmt_q5_0, 128)
-MM_ID_NAX(q5_1, fmt_q5_1, 128)
+MM_ID_NAX(q5_1, fmt_q5_1, 128) MM_ID_NAX(iq4_xs, fmt_iq4_xs, 128)
 
 // ---------------------------------------------------------------------------------------------
 // Les produits des petits lots (2 à 16 tokens : les étapes de plusieurs séquences, les brouillons) sur les
@@ -990,3 +990,4 @@ kernel void mv_nax(device const uchar* W0 [[buffer(0)]], device const float* x [
     template [[host_name("mv_nax4_" #N)]] kernel void mv_nax<F, 4>(device const uchar*, \
     device const float*, device float*, constant mv_args&, device const uchar*, device float*, uint, ushort, ushort, ushort);
 MV_NAX(q4_K, fmt_q4_K) MV_NAX(q5_K, fmt_q5_K) MV_NAX(q6_K, fmt_q6_K) MV_NAX(q8_0, fmt_q8_0) MV_NAX(q5_0, fmt_q5_0)
+MV_NAX(iq4_xs, fmt_iq4_xs)
