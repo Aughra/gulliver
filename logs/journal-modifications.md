@@ -1,9 +1,16 @@
+## 2026-12-23 — Écrire les noyaux du GPU pour Qwen 4 (9.19.1)
+
+- **Quoi** : noyaux Metal du flux élargi (`hyper_*`), des suites de mots (`ngram_*`) et de l'attention par groupes choisis (`index_*`, `attention_groups`) ; aucun modèle ne les emploie encore.
+- **Fichiers** : `engine/metal_kernels.metal`, `engine/metal_device.{h,cpp}`, `tests/test_metal.cpp`.
+- **Pourquoi** : étapes g2 et g3 du plan `logs/plan-qwen4.md`, à juger seules avant le branchement (g4).
+- **Étapes** : `test_metal` passe : choix des groupes identique à la référence, égalités comprises ; écarts des calculs de 4e-7 au plus en attention, de 9,8e-7 au plus pour le flux et les suites de mots.
+
 ## 2026-12-23 — Calculer le format IQ4_XS sur le GPU (9.19.0)
 
 - **Quoi** : les noyaux Metal du format IQ4_XS (un token, plusieurs, par expert, accélérateurs du M5) ; le moteur accepte ce format sur le GPU.
 - **Fichiers** : `engine/metal_formats.metal`, `engine/metal_kernels.metal`, `engine/metal_kernels_nax.metal`, `engine/metal_device.{h,cpp}`, `engine/cpu_runtime_metal.cpp`, `tests/test_metal.cpp`, documents.
 - **Pourquoi** : étape g1 du GPU de Qwen 4, dont les experts sont dans ce format ; sert aussi aux autres modèles publiés ainsi.
-- **Étapes** : `test_metal` passe ; perplexité 20,7315 (processeur 20,7331, llama.cpp 20,7306) ; Qwen3 4B inchangé en Q4_K_M et Q8_0 ; table passée de la mémoire constante à celle du groupe, +4,6 % en écriture ; devant llama.cpp en lecture et en écriture (changement 91). Test complet : en cours au moment du commit, résultat ajouté ici au commit suivant.
+- **Étapes** : `test_metal` passe ; perplexité 20,7315 (processeur 20,7331, llama.cpp 20,7306) ; Qwen3 4B inchangé en Q4_K_M et Q8_0 ; table passée de la mémoire constante à celle du groupe, +4,6 % en écriture ; devant llama.cpp en lecture et en écriture (changement 91). Test complet : 150 contrôles réussis, aucun échec.
 - **Pas fait** : pas d'essai par le service ; Qwen 4 lui-même est encore refusé par le GPU.
 
 ## 2026-12-23 — Parler à Qwen 4 dans son format (9.18.1)

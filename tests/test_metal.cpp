@@ -458,6 +458,314 @@ namespace
             + " tokens: largest error " + sci(worst));
     }
 
+    // Le flux élargi et les suites de mots de Qwen 4, contre les formules de cpu_qwen4.cpp en double précision.
+    void test_hyper(metal_device& gpu, unsigned d)
+    {
+        const unsigned T = 11, H = 4, rank = 24, lw = rank + H, S = H * d, taps = 4, dil = 3, kept = (taps - 1) * dil;
+        const double eps = 1e-6;
+        metal_device::commands::hyper_layout l{ d, H, rank, lw, static_cast<float>(eps) };
+        const metal_device::commands::ngram_layout n{ S, taps, dil, 0 };
+        auto fill = [&](size_t count, float a) {
+            metal_buffer b = gpu.allocate(sizeof(float) * count);
+            float* p = static_cast<float*>(b.contents());
+            for (size_t i = 0; i < count; ++i) p[i] = uniform(-a, a);
+            return b;
+        };
+        auto at = [](metal_buffer& b) { return static_cast<float*>(b.contents()); };
+        metal_buffer X = fill(T * S, 3), W = fill(S, 1.5f), HN = fill(T * S, 1), LO = fill(T * lw, 20),
+            INJ = fill(T * H, 1), MIX = fill(T * S, 4), Y = fill(T * d, 1), KEY = fill(T * S, 1), V = fill(T * d, 2),
+            G = fill(T * S, 1), HIST = fill(kept * S, 1), CONV = fill(S * taps, 1), K1 = fill(kept * S, 1),
+            K2 = fill(kept * S, 1);
+        // Une copie nulle, dont la porte n'a pas de signe, et une autre très petite.
+        for (unsigned i = 0; i < d; ++i) at(KEY)[i] = 0, at(X)[d + i] *= 1e-4f;
+        const std::vector<float> x(at(X), at(X) + T * S), lo(at(LO), at(LO) + T * lw);
+        const float *w = at(W), *mix = at(MIX), *key = at(KEY), *v = at(V), *hist = at(HIST), *conv = at(CONV);
+        auto c = gpu.begin();
+        c->hyper_norm(X, W, HN, T, l);
+        c->hyper_act(LO, INJ, T, l);
+        c->hyper_mix(HN, MIX, Y, T, l);
+        c->ngram_gate(KEY, HN, V, G, T, l);
+        c->hyper_write(X, INJ, Y, T, l);
+        c->ngram_conv(X, G, HIST, HN, CONV, T, n);
+        c->ngram_keep(HIST, HN, K1, 2, n);
+        c->ngram_keep(HIST, HN, K2, T, n);
+        c->finish();
+
+        double e_norm = 0, e_act = 0, e_mix = 0, e_gate = 0, e_x = 0;
+        bool keeps = true;
+        // Écrit de sorte qu'une erreur qui n'est pas un nombre reste et fasse échouer le test.
+        auto worse = [](double& worst, double got, double want, double scale) {
+            const double e = std::fabs(got - want) / scale;
+            if (!(e <= worst)) worst = e;
+        };
+        auto sig = [](double a) { return 1.0 / (1.0 + std::exp(-a)); };
+        std::vector<double> hn(T * S), inj(T * H), y(T * d), g(T * S);
+        for (unsigned t = 0; t < T; ++t)
+        {
+            for (unsigned s = 0; s < H; ++s)
+            {
+                const size_t o = t * S + s * d;
+                double ss = 0;
+                for (unsigned i = 0; i < d; ++i) ss += static_cast<double>(x[o + i]) * x[o + i];
+                const double scale = 1.0 / std::sqrt(ss / d + eps);
+                for (unsigned i = 0; i < d; ++i)
+                {
+                    hn[o + i] = x[o + i] * scale * w[s * d + i];
+                    worse(e_norm, at(HN)[o + i], hn[o + i], std::fabs(hn[o + i]) + 1e-3);
+                }
+            }
+            for (unsigned k = 0; k < rank; ++k)
+            {
+                const double a = lo[t * lw + k] / static_cast<double>(H);
+                worse(e_act, at(LO)[t * lw + k], a * sig(a), std::fabs(a * sig(a)) + 1e-3);
+            }
+            for (unsigned s = 0; s < H; ++s)
+            {
+                inj[t * H + s] = 2 * sig(lo[t * lw + rank + s] / static_cast<double>(H));
+                worse(e_act, at(INJ)[t * H + s], inj[t * H + s], 1);
+            }
+            for (unsigned i = 0; i < d; ++i)
+            {
+                double a = 0;
+                for (unsigned s = 0; s < H; ++s) a += sig(mix[t * S + s * d + i]) * hn[t * S + s * d + i];
+                y[t * d + i] = a / H;
+                worse(e_mix, at(Y)[t * d + i], y[t * d + i], 1);
+            }
+            for (unsigned s = 0; s < H; ++s)
+            {
+                const size_t o = t * S + s * d;
+                double dot = 0;
+                for (unsigned i = 0; i < d; ++i) dot += key[o + i] * hn[o + i];
+                dot /= std::sqrt(static_cast<double>(d));
+                const double mag = std::sqrt(std::max(std::fabs(dot), 1e-6));
+                const double p = sig(dot > 0 ? mag : dot < 0 ? -mag : 0.0);
+                for (unsigned i = 0; i < d; ++i)
+                {
+                    g[o + i] = p * v[t * d + i];
+                    worse(e_gate, at(G)[o + i], g[o + i], 1);
+                }
+            }
+        }
+        auto window = [&](unsigned r, unsigned i) -> double { return r < kept ? hist[r * S + i] : hn[(r - kept) * S + i]; };
+        for (unsigned t = 0; t < T; ++t)
+            for (unsigned i = 0; i < S; ++i)
+            {
+                double a = 0;
+                for (unsigned k = 0; k < taps; ++k) a += conv[i * taps + k] * window(t + k * dil, i);
+                const double want = x[t * S + i] + inj[t * H + i / d] * y[t * d + i % d] + g[t * S + i] + a * sig(a);
+                worse(e_x, at(X)[t * S + i], want, 1);
+            }
+        for (unsigned r = 0; r < kept; ++r)
+            for (unsigned i = 0; i < S; ++i)
+                keeps = keeps && std::fabs(at(K1)[r * S + i] - window(r + 2, i)) < 1e-4
+                    && std::fabs(at(K2)[r * S + i] - window(r + T, i)) < 1e-4;
+        const std::string of = " of 4 copies of " + std::to_string(d) + ": largest error ";
+        check(e_norm < 1e-5, "hyper_norm" + of + sci(e_norm));
+        check(e_act < 1e-5, "hyper_act" + of + sci(e_act));
+        check(e_mix < 1e-5, "hyper_mix" + of + sci(e_mix));
+        check(e_gate < 1e-4, "ngram_gate" + of + sci(e_gate));
+        check(e_x < 1e-4, "hyper_write and ngram_conv" + of + sci(e_x));
+        check(keeps, "ngram_keep of rows of " + std::to_string(S) + ", after 2 and " + std::to_string(T) + " tokens");
+    }
+
+    /*
+        L'attention à index de Qwen 4 (9.19.1) : une séquence de L positions dont une passe calcule les T dernières, à
+        partir d'une position qui n'est pas forcément le début d'un groupe.  La référence suit cpu_qwen4.cpp, en double
+        précision pour l'attention.
+    */
+    void test_index_attention(metal_device& gpu, kv_format format, long hd, unsigned rep, long L, unsigned T,
+        unsigned budget, bool ties)
+    {
+        const bool q8 = format == kv_format::q8;
+        const long heads = 2, B = 16, ID = 128, IH = 4, G = 4, layer = 1, P0 = L - T;
+        const unsigned H = static_cast<unsigned>(heads) * rep;
+        const std::string of = std::string(q8 ? " q8" : " f16") + ", heads of " + std::to_string(hd) + ", rep "
+            + std::to_string(rep) + ", " + std::to_string(T) + " tokens up to " + std::to_string(L) + ", "
+            + std::to_string(budget) + " groups" + (ties ? ", ties" : "");
+
+        // Les clés de l'index : la moyenne des groupes achevés et les dernières lignes gardées.
+        std::vector<float> index_keys(static_cast<size_t>(L * ID));
+        for (auto& v : index_keys) v = uniform(-1.0f, 1.0f);
+        metal_buffer TAIL = gpu.allocate(sizeof(float) * G * ID), IK = gpu.allocate(sizeof(float) * T * ID);
+        const long done = L / G - P0 / G;
+        metal_buffer MEAN = gpu.allocate(sizeof(float) * std::max(1L, done) * ID);
+        for (long p = std::max(0L, P0 - G); p < P0; ++p)
+            std::copy_n(index_keys.data() + p * ID, ID, static_cast<float*>(TAIL.contents()) + p % G * ID);
+        std::copy_n(index_keys.data() + P0 * ID, T * ID, static_cast<float*>(IK.contents()));
+
+        // Les clés des groupes, déjà normalisées, et les requêtes ; ties : beaucoup de groupes de même clé.
+        const long nb = L / G;
+        metal_buffer GK = gpu.allocate(sizeof(float) * nb * ID), IQ = gpu.allocate(sizeof(float) * T * IH * ID);
+        float* gk = static_cast<float*>(GK.contents());
+        float* iq = static_cast<float*>(IQ.contents());
+        for (long i = 0; i < nb * ID; ++i) gk[i] = uniform(-1.0f, 1.0f);
+        if (ties)
+            for (long b = 7; b < nb; ++b) std::copy_n(gk + b % 7 * ID, ID, gk + b * ID);
+        for (long i = 0; i < T * IH * ID; ++i) iq[i] = uniform(-1.0f, 1.0f);
+
+        metal_device::commands::index_layout x;
+        x.width = ID;
+        x.heads = IH;
+        x.group = G;
+        x.budget = budget;
+        x.first = static_cast<uint32_t>(P0);
+        x.count = T;
+        x.stride = static_cast<uint32_t>(nb);
+
+        // Le cache des clés et valeurs, écrit par le processeur.
+        kv_pool pool(2, heads, hd, B, 64 * 1024 * 1024, format);
+        std::vector<int> blocks;
+        for (long p = 0; p < L; p += B) blocks.push_back(pool.allocate());
+        size_t region_offset = 0;
+        metal_buffer region = gpu.wrap(pool.region(), pool.region_bytes(), region_offset);
+        check(region.valid() && region_offset == 0, "the region of the pool of the indexed attention");
+        if (!region.valid()) return;
+        std::vector<float> row(static_cast<size_t>(hd)), kd(static_cast<size_t>(L * heads * hd)), vd(kd.size());
+        for (long p = 0; p < L; ++p)
+            for (long h = 0; h < heads; ++h)
+                for (const bool value : { false, true })
+                {
+                    const int b = blocks[static_cast<size_t>(p / B)];
+                    const long r = p % B;
+                    auto* slab = value ? pool.values(b, layer, h) : pool.keys(b, layer, h);
+                    float* back = (value ? vd : kd).data() + (p * heads + h) * hd;
+                    for (auto& v : row) v = uniform(-2.0f, 2.0f);
+                    if (q8)
+                    {
+                        uint16_t* s = (value ? pool.value_scales(b, layer, h) : pool.key_scales(b, layer, h)) + r * (hd / 32);
+                        int8_t* to = reinterpret_cast<int8_t*>(slab) + r * hd;
+                        qk_float_to_q8_row(row.data(), to, s, hd);
+                        qk_q8_to_float_row(to, s, back, hd);
+                    }
+                    else
+                    {
+                        uint16_t* to = reinterpret_cast<uint16_t*>(slab) + r * hd;
+                        qk_float_to_half_row(row.data(), to, hd);
+                        qk_half_to_float_row(to, back, hd);
+                    }
+                }
+        metal_device::commands::kv_layout layout;
+        layout.hd = hd;
+        layout.heads = heads;
+        layout.positions = B;
+        layout.q8 = q8;
+        layout.block_stride = pool.block_offset(1);
+        layout.k_slab = pool.slab_offset(false, layer, 0);
+        layout.v_slab = pool.slab_offset(true, layer, 0);
+        layout.head_stride = pool.slab_offset(false, layer, 1) - pool.slab_offset(false, layer, 0);
+        layout.scales = pool.scales_offset(false, layer, 0) - pool.slab_offset(false, layer, 0);
+
+        const unsigned q_stride = H * static_cast<unsigned>(hd) + 32, table_stride = static_cast<unsigned>(blocks.size());
+        metal_buffer Q = gpu.allocate(sizeof(float) * q_stride * T), LEN = gpu.allocate(sizeof(int) * T);
+        metal_buffer TABLE = gpu.allocate(sizeof(int) * table_stride * T);
+        metal_buffer SCORES = gpu.allocate(sizeof(float) * nb * T), PICKED = gpu.allocate(sizeof(int) * budget * T);
+        metal_buffer C1 = gpu.allocate(sizeof(float) * q_stride * T), CN = gpu.allocate(sizeof(float) * q_stride * T);
+        float* q = static_cast<float*>(Q.contents());
+        for (size_t i = 0; i < static_cast<size_t>(q_stride) * T; ++i) q[i] = uniform(-0.1f, 0.1f);
+        for (unsigned t = 0; t < T; ++t)
+        {
+            static_cast<int*>(LEN.contents())[t] = static_cast<int>(P0 + t + 1);
+            std::copy(blocks.begin(), blocks.end(), static_cast<int*>(TABLE.contents()) + t * table_stride);
+        }
+        const unsigned most = budget * G + G - 1;
+        const unsigned parts = (most + metal_device::attention_part - 1) / metal_device::attention_part;
+        metal_buffer PART = gpu.allocate(sizeof(float) * T * H * parts * (hd + 2));
+        {
+            auto c = gpu.begin();
+            c->index_groups(TAIL, IK, MEAN, x);
+            c->index_keep(TAIL, IK, TAIL, x);
+            c->index_select(IQ, GK, LEN, SCORES, PICKED, T, x);
+            c->attention_groups(Q, region, TABLE, LEN, PICKED, table_stride, T, rep, 1, q_stride, PART, C1, layout, x, most);
+            c->attention_groups(Q, region, TABLE, LEN, PICKED, table_stride, T, rep, parts, q_stride, PART, CN, layout, x);
+            c->finish();
+        }
+
+        double e_mean = 0;
+        for (long g = 0; g < done; ++g)
+            for (long e = 0; e < ID; ++e)
+            {
+                float sum = 0;
+                for (long m = 0; m < G; ++m) sum += index_keys[static_cast<size_t>(((P0 / G + g) * G + m) * ID + e)];
+                e_mean = std::max(e_mean, std::fabs(static_cast<double>(static_cast<float*>(MEAN.contents())[g * ID + e]) - sum / G));
+            }
+        check(e_mean < 1e-6, "index_groups" + of + ": " + std::to_string(done) + " groups, largest error " + sci(e_mean));
+        bool kept = true;
+        for (long p = std::max(0L, L - G); p < L; ++p)
+            kept = kept && std::equal(index_keys.begin() + p * ID, index_keys.begin() + (p + 1) * ID,
+                static_cast<float*>(TAIL.contents()) + p % G * ID);
+        check(kept, "index_keep" + of);
+
+        // Le choix, d'après les notes du GPU : les deux calculs arrondissent autrement, et l'ordre seul se juge ici.
+        double e_score = 0, e_one = 0, e_parts = 0;
+        long wrong = 0;
+        for (unsigned t = 0; t < T; ++t)
+        {
+            const long length = P0 + t + 1, complete = length / G, k = std::min<long>(budget, complete);
+            const float* s = static_cast<const float*>(SCORES.contents()) + t * nb;
+            for (long b = 0; b < complete; ++b)
+            {
+                double sum = 0, mag = 0;
+                for (long h = 0; h < IH; ++h)
+                {
+                    double d = 0;
+                    for (long e = 0; e < ID; ++e)
+                    {
+                        const double m = static_cast<double>(iq[(t * IH + h) * ID + e]) * gk[b * ID + e];
+                        d += m;
+                        mag += std::fabs(m);
+                    }
+                    sum += std::max(0.0, d);
+                }
+                e_score = std::max(e_score, std::fabs(s[b] - sum) / mag);
+            }
+            std::vector<long> order(static_cast<size_t>(complete));
+            for (long b = 0; b < complete; ++b) order[static_cast<size_t>(b)] = b;
+            std::stable_sort(order.begin(), order.end(), [&](long a, long b) { return s[a] > s[b]; });
+            order.resize(static_cast<size_t>(k));
+            std::sort(order.begin(), order.end());
+            const int* picked = static_cast<const int*>(PICKED.contents()) + t * budget;
+            for (long i = 0; i < k; ++i) wrong += picked[i] != order[static_cast<size_t>(i)];
+
+            std::vector<long> seen;
+            for (long b : order)
+                for (long m = 0; m < G; ++m) seen.push_back(b * G + m);
+            for (long p = complete * G; p < length; ++p) seen.push_back(p);
+            std::vector<double> w(seen.size());
+            for (unsigned hq = 0; hq < H; ++hq)
+            {
+                const long h = hq / rep;
+                const float* qr = q + t * q_stride + hq * hd;
+                double mx = -1e300, sum = 0;
+                for (size_t i = 0; i < seen.size(); ++i)
+                {
+                    double d = 0;
+                    for (long e = 0; e < hd; ++e)
+                        d += static_cast<double>(qr[e]) * kd[static_cast<size_t>((seen[i] * heads + h) * hd + e)];
+                    mx = std::max(mx, w[i] = d);
+                }
+                for (auto& v : w) sum += v = std::exp(v - mx);
+                std::vector<double> o(static_cast<size_t>(hd)), mag(static_cast<size_t>(hd));
+                for (size_t i = 0; i < seen.size(); ++i)
+                    for (long e = 0; e < hd; ++e)
+                    {
+                        const double v = w[i] / sum * vd[static_cast<size_t>((seen[i] * heads + h) * hd + e)];
+                        o[static_cast<size_t>(e)] += v;
+                        mag[static_cast<size_t>(e)] += std::fabs(v);
+                    }
+                for (long e = 0; e < hd; ++e)
+                {
+                    const size_t at = static_cast<size_t>(t) * q_stride + hq * hd + e, i = static_cast<size_t>(e);
+                    e_one = std::max(e_one, std::fabs(static_cast<const float*>(C1.contents())[at] - o[i]) / (mag[i] + 1e-6));
+                    e_parts = std::max(e_parts, std::fabs(static_cast<const float*>(CN.contents())[at] - o[i]) / (mag[i] + 1e-6));
+                }
+            }
+        }
+        check(e_score < 1e-6, "index_scores" + of + ": largest error " + sci(e_score));
+        check(wrong == 0, "index_select" + of + ": " + std::to_string(wrong) + " groups apart");
+        check(e_one < 1e-4, "attention_groups" + of + ", in one part: largest error " + sci(e_one));
+        check(e_parts < 1e-4, "attention_groups" + of + ", in " + std::to_string(parts) + " parts: largest error " + sci(e_parts));
+    }
+
     void test_norm_rope_gate(metal_device& gpu)
     {
         // Des lignes de 2560 valeurs, puis des têtes de 128 normalisées sur place.
@@ -893,6 +1201,14 @@ int main()
     for (bool ta : { false, true })
         for (bool tb : { false, true }) test_gemm_transposes(*gpu, ta, tb);
     test_norm_rope_gate(*gpu);
+    test_hyper(*gpu, 2048);
+    test_hyper(*gpu, 100);
+    // Un début de passe au milieu d'un groupe, moins de groupes que le budget, des notes égales, le vrai budget de 512.
+    test_index_attention(*gpu, kv_format::q8, 256, 8, 303, 6, 20, false);
+    test_index_attention(*gpu, kv_format::f16, 256, 8, 303, 6, 20, true);
+    test_index_attention(*gpu, kv_format::q8, 128, 4, 30, 30, 5, false);
+    test_index_attention(*gpu, kv_format::f16, 64, 2, 41, 1, 20, false);
+    test_index_attention(*gpu, kv_format::q8, 256, 8, 3001, 5, 512, true);
     test_attention(*gpu, kv_format::q8);
     test_attention(*gpu, kv_format::f16);
     test_attention(*gpu, kv_format::q8, 512, 8);

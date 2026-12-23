@@ -2792,3 +2792,373 @@ MM_ID(q8_0, fmt_q8_0);
 MM_ID(q5_0, fmt_q5_0);
 MM_ID(q5_1, fmt_q5_1);
 MM_ID(iq4_xs, fmt_iq4_xs);
+
+// ---------------------------------------------------------------------------------------------
+// Les copies du flux et les suites de mots de Qwen 4 (fork pour macOS, 9.19.1), comme cpu_qwen4.cpp.
+
+// Un token porte streams copies de width valeurs, rangées l'une après l'autre.
+struct hyper_args
+{
+    uint width;
+    uint streams;
+    uint rank;
+    uint lo_width;
+    float eps;
+};
+
+// La somme d'une valeur par thread sur tout le threadgroup, rendue à chacun.
+static inline float group_sum(float v, threadgroup float* part, uint sg, uint lane, uint sgs)
+{
+    v = simd_sum(v);
+    if (lane == 0) part[sg] = v;
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    if (sg == 0)
+    {
+        const float s = simd_sum(lane < sgs ? part[lane] : 0.0f);
+        if (lane == 0) part[0] = s;
+    }
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    return part[0];
+}
+
+// Chaque copie normalisée à part, avec ses propres poids : un threadgroup par copie et par token (y peut être x).
+kernel void hyper_norm(device const float* x [[buffer(0)]], device const float* w [[buffer(1)]],
+    device float* y [[buffer(2)]], constant hyper_args& a [[buffer(3)]],
+    uint2 g [[threadgroup_position_in_grid]], uint tid [[thread_index_in_threadgroup]],
+    uint2 size [[threads_per_threadgroup]], uint sg [[simdgroup_index_in_threadgroup]],
+    uint lane [[thread_index_in_simdgroup]], uint sgs [[simdgroups_per_threadgroup]])
+{
+    threadgroup float part[32];
+    const uint threads = size.x;
+    const ulong at = (ulong(g.y) * a.streams + g.x) * a.width;
+    device const float* xr = x + at;
+    device const float* wr = w + g.x * a.width;
+    device float* yr = y + at;
+    float s = 0;
+    for (uint i = tid; i < a.width; i += threads) s += xr[i] * xr[i];
+    s = group_sum(s, part, sg, lane, sgs);
+    const float scale = 1.0f / sqrt(s / float(a.width) + a.eps);
+    for (uint i = tid; i < a.width; i += threads) yr[i] = xr[i] * scale * wr[i];
+}
+
+// L'étage étroit du mélange : silu(lo / copies) sur rank valeurs ; au-delà, la force d'écriture de chaque copie.
+kernel void hyper_act(device float* lo [[buffer(0)]], device float* inject [[buffer(1)]],
+    constant hyper_args& a [[buffer(2)]], uint2 p [[thread_position_in_grid]])
+{
+    device float* v = lo + ulong(p.y) * a.lo_width + p.x;
+    const float x = *v / float(a.streams);
+    const float s = 1.0f / (1.0f + exp(-x));
+    if (p.x < a.rank)
+        *v = x * s;
+    else
+        inject[ulong(p.y) * a.streams + p.x - a.rank] = 2.0f * s;
+}
+
+// La moyenne des copies, chaque valeur pesée par la sigmoïde de son mélange.
+kernel void hyper_mix(device const float* x [[buffer(0)]], device const float* m [[buffer(1)]],
+    device float* y [[buffer(2)]], constant hyper_args& a [[buffer(3)]], uint2 p [[thread_position_in_grid]])
+{
+    const ulong row = ulong(p.y) * a.streams * a.width + p.x;
+    float acc = 0;
+    for (uint s = 0; s < a.streams; ++s)
+    {
+        const ulong at = row + s * a.width;
+        acc += x[at] / (1.0f + exp(-m[at]));
+    }
+    y[ulong(p.y) * a.width + p.x] = acc / float(a.streams);
+}
+
+// La sortie d'un bloc ajoutée à chaque copie, avec sa force.
+kernel void hyper_write(device float* x [[buffer(0)]], device const float* inject [[buffer(1)]],
+    device const float* y [[buffer(2)]], constant hyper_args& a [[buffer(3)]],
+    uint3 p [[thread_position_in_grid]])
+{
+    const ulong copy = ulong(p.z) * a.streams + p.y;
+    x[copy * a.width + p.x] += inject[copy] * y[ulong(p.z) * a.width + p.x];
+}
+
+// La valeur des suites de mots, passée par la porte de chaque copie : l'accord de sa clé et de sa requête.
+kernel void ngram_gate(device const float* k [[buffer(0)]], device const float* q [[buffer(1)]],
+    device const float* v [[buffer(2)]], device float* y [[buffer(3)]], constant hyper_args& a [[buffer(4)]],
+    uint2 g [[threadgroup_position_in_grid]], uint tid [[thread_index_in_threadgroup]],
+    uint2 size [[threads_per_threadgroup]], uint sg [[simdgroup_index_in_threadgroup]],
+    uint lane [[thread_index_in_simdgroup]], uint sgs [[simdgroups_per_threadgroup]])
+{
+    threadgroup float part[32];
+    const uint threads = size.x;
+    const ulong at = (ulong(g.y) * a.streams + g.x) * a.width;
+    float s = 0;
+    for (uint i = tid; i < a.width; i += threads) s += k[at + i] * q[at + i];
+    s = group_sum(s, part, sg, lane, sgs) / sqrt(float(a.width));
+    const float mag = sqrt(max(fabs(s), 1e-6f));
+    const float gate = s > 0.0f ? mag : s < 0.0f ? -mag : 0.0f;
+    const float w = 1.0f / (1.0f + exp(-gate));
+    device const float* vr = v + ulong(g.y) * a.width;
+    for (uint i = tid; i < a.width; i += threads) y[at + i] = w * vr[i];
+}
+
+// La fenêtre d'une séquence : kept lignes d'avant la passe, puis les siennes, lues sans les recopier.
+struct ngram_args
+{
+    uint width;
+    uint taps;
+    uint dilation;
+    uint first;
+};
+
+static inline float ngram_window(device const float* history, device const float* rows, uint kept, uint width, uint r,
+    uint c)
+{
+    return r < kept ? history[ulong(r) * width + c] : rows[ulong(r - kept) * width + c];
+}
+
+// x += valeurs de la porte + silu(convolution dilatée de la fenêtre), taps poids par colonne.
+kernel void ngram_conv(device float* x [[buffer(0)]], device const float* gated [[buffer(1)]],
+    device const float* history [[buffer(2)]], device const float* rows [[buffer(3)]],
+    device const float* w [[buffer(4)]], constant ngram_args& a [[buffer(5)]], uint2 p [[thread_position_in_grid]])
+{
+    const uint kept = (a.taps - 1) * a.dilation;
+    float acc = 0;
+    for (uint k = 0; k < a.taps; ++k)
+        acc += w[p.x * a.taps + k] * ngram_window(history, rows, kept, a.width, p.y + k * a.dilation, p.x);
+    const ulong at = ulong(p.y) * a.width + p.x;
+    x[at] += gated[at] + acc / (1.0f + exp(-acc));
+}
+
+// Les kept lignes de la fenêtre à partir de first : ce que la passe suivante lira (out n'est pas history).
+kernel void ngram_keep(device const float* history [[buffer(0)]], device const float* rows [[buffer(1)]],
+    device float* out [[buffer(2)]], constant ngram_args& a [[buffer(3)]], uint2 p [[thread_position_in_grid]])
+{
+    const uint kept = (a.taps - 1) * a.dilation;
+    out[ulong(p.y) * a.width + p.x] = ngram_window(history, rows, kept, a.width, a.first + p.y, p.x);
+}
+
+// L'attention par index de Qwen 4 (9.19.1), comme cpu_runtime::indexed_attention() : les positions vont par groupes
+// de group, chacun avec une clé (la moyenne des clés de ses tokens), et un token ne lit que les groupes dont la clé
+// lui convient le mieux.  Une séquence à la fois : tail garde ses group dernières clés, celle de la position p à la
+// ligne p % group.
+struct index_args
+{
+    uint width;    // les valeurs d'une clé
+    uint heads;    // les têtes de requête de l'index
+    uint group;
+    uint budget;   // les groupes qu'un token lit au plus
+    uint first;    // la position du premier token de la passe
+    uint count;    // ses tokens
+    uint stride;   // les notes d'un token
+};
+
+// La moyenne des clés de chaque groupe que la passe achève ; qk_norm_rope la normalise et la tourne ensuite.
+kernel void index_groups(device const float* tail [[buffer(0)]], device const float* keys [[buffer(1)]],
+    device float* out [[buffer(2)]], constant index_args& a [[buffer(3)]], uint2 p [[thread_position_in_grid]])
+{
+    const uint start = (a.first / a.group + p.y) * a.group;
+    float sum = 0;
+    for (uint m = 0; m < a.group; ++m)
+    {
+        const uint at = start + m;
+        sum += at < a.first ? tail[m * a.width + p.x] : keys[ulong(at - a.first) * a.width + p.x];
+    }
+    out[ulong(p.y) * a.width + p.x] = sum / float(a.group);
+}
+
+// Les group dernières clés après les count premiers tokens de la passe ; out peut être tail.
+kernel void index_keep(device const float* tail [[buffer(0)]], device const float* keys [[buffer(1)]],
+    device float* out [[buffer(2)]], constant index_args& a [[buffer(3)]], uint2 p [[thread_position_in_grid]])
+{
+    // Combien de positions séparent la dernière de celle, la plus proche avant elle, que garde la ligne p.y.
+    const uint last = a.first + a.count - 1;
+    const uint back = (last % a.group + a.group - p.y) % a.group;
+    out[p.y * a.width + p.x] = back < a.count ? keys[ulong(a.count - 1 - back) * a.width + p.x]
+                                              : tail[p.y * a.width + p.x];
+}
+
+// La note de chaque groupe complet d'avant le token : la somme, sur les têtes, des parties positives des produits.
+kernel void index_scores(device const float* q [[buffer(0)]], device const float* groups [[buffer(1)]],
+    device const int* lengths [[buffer(2)]], device float* scores [[buffer(3)]], constant index_args& a [[buffer(4)]],
+    uint2 p [[thread_position_in_grid]])
+{
+    if (p.x >= uint(lengths[p.y]) / a.group) return;
+    device const float4* key = (device const float4*)(groups + ulong(p.x) * a.width);
+    float sum = 0;
+    for (uint h = 0; h < a.heads; ++h)
+    {
+        device const float4* r = (device const float4*)(q + (ulong(p.y) * a.heads + h) * a.width);
+        float s = 0;
+        for (uint e = 0; e < a.width / 4; ++e) s += dot(r[e], key[e]);
+        sum += max(0.0f, s);
+    }
+    // Sans signe, même pour un résultat qui n'est pas un nombre : index_select() compare les bits.
+    scores[ulong(p.y) * a.stride + p.x] = fabs(sum);
+}
+
+// Les budget groupes de meilleure note de chaque token, dans l'ordre des positions, le plus ancien l'emportant à
+// égalité.  Une note est positive : ses bits se comparent comme un entier, et la plus petite note retenue se trouve
+// en fixant ses 31 bits un à un, chaque essai comptant les notes qui l'atteignent.  Un threadgroup par token, chaque
+// fil prenant une plage de groupes qui se suivent.
+kernel void index_select(device const uint* scores [[buffer(0)]], device const int* lengths [[buffer(1)]],
+    device int* picked [[buffer(2)]], constant index_args& a [[buffer(3)]], uint t [[threadgroup_position_in_grid]],
+    uint tid [[thread_index_in_threadgroup]], uint threads [[threads_per_threadgroup]],
+    uint sg [[simdgroup_index_in_threadgroup]], uint nsg [[simdgroups_per_threadgroup]])
+{
+    // Deux jeux de sommes, un essai sur deux chacun : une seule barrière par essai suffit.
+    threadgroup uint part[2][32];
+    threadgroup uint2 before[32];
+    const uint n = uint(lengths[t]) / a.group;
+    const uint k = min(a.budget, n);
+    const uint chunk = (n + threads - 1) / threads;
+    const uint b0 = min(n, tid * chunk), b1 = min(n, b0 + chunk);
+    device const uint* s = scores + ulong(t) * a.stride;
+    uint limit = 0;
+    for (int bit = 30; bit >= 0; --bit)
+    {
+        const uint tried = limit | (1u << bit);
+        uint c = 0;
+        for (uint b = b0; b < b1; ++b) c += s[b] >= tried ? 1 : 0;
+        part[bit & 1][sg] = simd_sum(c);
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+        uint total = 0;
+        for (uint i = 0; i < nsg; ++i) total += part[bit & 1][i];
+        if (total >= k) limit = tried;
+    }
+    // Les notes au-dessus de la limite passent toutes, celles qui l'égalent jusqu'au compte.
+    uint2 c = 0;
+    for (uint b = b0; b < b1; ++b) c += uint2(s[b] > limit ? 1 : 0, s[b] == limit ? 1 : 0);
+    uint2 rank = uint2(simd_prefix_exclusive_sum(c.x), simd_prefix_exclusive_sum(c.y));
+    before[sg] = uint2(simd_sum(c.x), simd_sum(c.y));
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    uint above = 0;
+    for (uint i = 0; i < nsg; ++i)
+    {
+        above += before[i].x;
+        if (i < sg) rank += before[i];
+    }
+    const uint ties = k - above;
+    device int* out = picked + ulong(t) * a.budget;
+    for (uint b = b0; b < b1; ++b)
+    {
+        const bool over = s[b] > limit, equal = s[b] == limit;
+        if (over || (equal && rank.y < ties)) out[rank.x + min(rank.y, ties)] = int(b);
+        rank += uint2(over ? 1 : 0, equal ? 1 : 0);
+    }
+}
+
+// L'attention d'un token sur les groupes choisis par index_select(), puis sur celui que la séquence n'a pas achevé :
+// attention_dec(), dont la position est lue dans la liste.  lengths[t] reste la longueur de la séquence ; les parties,
+// réunies par merge_attention(), découpent la liste.
+template <uint REP, uint HD>
+kernel void attention_groups(device const float* q [[buffer(0)]], device const uchar* region [[buffer(1)]],
+    device const int* blocks [[buffer(2)]], device const int* lengths [[buffer(3)]],
+    device float* partial [[buffer(4)]], constant attention_args& a [[buffer(5)]], device float* ctx [[buffer(6)]],
+    device const int* picked [[buffer(7)]], constant index_args& x [[buffer(8)]],
+    uint3 tg [[threadgroup_position_in_grid]], uint sg [[simdgroup_index_in_threadgroup]],
+    uint lane [[thread_index_in_simdgroup]])
+{
+    constexpr uint PER = HD / 32;
+    threadgroup float qs[REP * HD];
+    threadgroup float tm[ATT_SG][REP], tl[ATT_SG][REP];
+    threadgroup float to[ATT_SG][REP][HD];
+    const uint part = tg.x, kvh = tg.y, t = tg.z, e0 = lane * PER;
+    const uint length = uint(lengths[t]), complete = length / x.group;
+    const uint chosen = min(x.budget, complete) * x.group;
+    const uint listed = chosen + length % x.group;
+    const uint p0 = part * a.part_len, p1 = min(listed, p0 + a.part_len);
+    device const int* table = blocks + ulong(t) * a.table_stride;
+    device const int* list = picked + ulong(t) * x.budget;
+    device const uchar* head = region + ulong(kvh / a.kv_div) * a.head_stride;
+    for (uint i = sg * 32 + lane; i < REP * HD; i += ATT_SG * 32)
+        qs[i] = q[ulong(t) * a.q_stride + kvh * REP * HD + i];
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+
+    float m[REP], l[REP], o[REP][PER];
+    for (uint i = 0; i < REP; ++i)
+    {
+        m[i] = -INFINITY;
+        l[i] = 0.0f;
+        for (uint e = 0; e < PER; ++e) o[i][e] = 0.0f;
+    }
+    for (uint pb = p0 + sg * 32; pb < p1; pb += ATT_SG * 32)
+    {
+        const uint j = pb + lane;
+        const bool ok = j < p1;
+        uint block = 0, row = 0;
+        float sc[REP];
+        for (uint i = 0; i < REP; ++i) sc[i] = 0.0f;
+        if (ok)
+        {
+            const uint p = j < chosen ? uint(list[j / x.group]) * x.group + j % x.group : complete * x.group + (j - chosen);
+            block = uint(table[p / a.positions]);
+            row = p % a.positions;
+            device const uchar* ks = head + ulong(block) * a.block_stride + a.k_slab;
+            device const ushort* kd = (device const ushort*)(ks + a.scales + ulong(row) * (HD / 32) * 2);
+            for (uint e = 0; e < HD; e += 4)
+            {
+                const float4 kv = a.q8
+                    ? float(as_type<half>(kd[e / 32])) * float4(*(device const char4*)(ks + ulong(row) * HD + e))
+                    : float4(*(device const half4*)((device const half*)ks + ulong(row) * HD + e));
+                for (uint i = 0; i < REP; ++i) sc[i] += dot(kv, *(threadgroup const float4*)(qs + i * HD + e));
+            }
+        }
+        float pk[REP];
+        for (uint i = 0; i < REP; ++i)
+        {
+            const float s = ok ? sc[i] : -INFINITY;
+            const float mn = max(m[i], simd_max(s));
+            const float shrink = exp(m[i] - mn);
+            pk[i] = ok ? exp(s - mn) : 0.0f;
+            l[i] = l[i] * shrink + simd_sum(pk[i]);
+            m[i] = mn;
+            for (uint e = 0; e < PER; ++e) o[i][e] *= shrink;
+        }
+        const uint n = min(32u, p1 - pb);
+        for (uint u = 0; u < n; ++u)
+        {
+            float vf[PER];
+            load_row<PER>(head + ulong(simd_shuffle(block, ushort(u))) * a.block_stride + a.v_slab,
+                simd_shuffle(row, ushort(u)), e0, a, vf);
+            for (uint i = 0; i < REP; ++i)
+            {
+                const float w = simd_shuffle(pk[i], ushort(u));
+                for (uint e = 0; e < PER; ++e) o[i][e] += w * vf[e];
+            }
+        }
+    }
+    // Les simdgroups réunis, comme dans attention_dec().
+    if (lane == 0)
+        for (uint i = 0; i < REP; ++i) tm[sg][i] = m[i], tl[sg][i] = l[i];
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    float jm[REP], jl[REP];
+    for (uint i = 0; i < REP; ++i)
+    {
+        jm[i] = -INFINITY;
+        for (uint s = 0; s < ATT_SG; ++s) jm[i] = max(jm[i], tm[s][i]);
+        jl[i] = 0;
+        for (uint s = 0; s < ATT_SG; ++s)
+            if (tl[s][i] > 0.0f) jl[i] += tl[s][i] * exp(tm[s][i] - jm[i]);
+        const float f = l[i] > 0.0f ? exp(m[i] - jm[i]) : 0.0f;
+        for (uint e = 0; e < PER; ++e) to[sg][i][e0 + e] = o[i][e] * f;
+    }
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    if (sg != 0) return;
+    device float* out = partial + ((ulong(t) * a.kv_heads + kvh) * a.parts + part) * (REP * (HD + 2));
+    for (uint i = 0; i < REP; ++i)
+        for (uint e = lane; e < HD; e += 32)
+        {
+            float sum = 0;
+            for (uint s = 0; s < ATT_SG; ++s) sum += to[s][i][e];
+            if (a.parts == 1) ctx[ulong(t) * a.q_stride + (kvh * REP + i) * HD + e] = sum / jl[i];
+            else out[i * HD + e] = sum;
+        }
+    if (a.parts > 1 && lane == 0)
+        for (uint i = 0; i < REP; ++i)
+        {
+            out[REP * HD + i] = jm[i];
+            out[REP * HD + REP + i] = jl[i];
+        }
+}
+
+#define ATT_GROUPS(R, H) template [[host_name("attention_groups_" #R "_" #H)]] kernel void attention_groups<R, H>( \
+    device const float*, device const uchar*, device const int*, device const int*, device float*, \
+    constant attention_args&, device float*, device const int*, constant index_args&, uint3, uint, uint);
+ATT_GROUPS(1, 64) ATT_GROUPS(2, 64) ATT_GROUPS(4, 64) ATT_GROUPS(1, 128) ATT_GROUPS(2, 128) ATT_GROUPS(4, 128)
+ATT_GROUPS(1, 256) ATT_GROUPS(2, 256) ATT_GROUPS(4, 256)

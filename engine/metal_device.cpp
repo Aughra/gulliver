@@ -146,7 +146,11 @@ namespace gulliver
             "attention_dec_1_256", "attention_dec_2_256", "attention_dec_4_256", "qk_norm_rope", "mv_q4_K_1l", "mv_q6_K_1l", "mv_q4_K_idl", "mv_q6_K_idl",
             "silu_mul_half", "mv_q4_K_idn2", "mv_q6_K_idn2", "mv_f32_v4", "copy_rows", "mv_q5_1_id",
             "mv_q4_K_e2", "mv_q6_K_e2", "queries_half",
-            "mv_iq4_xs_1", "mv_iq4_xs_n", "mv_iq4_xs_id", "dequant_iq4_xs", "dequant_h_iq4_xs" };
+            "mv_iq4_xs_1", "mv_iq4_xs_n", "mv_iq4_xs_id", "dequant_iq4_xs", "dequant_h_iq4_xs",
+            "hyper_norm", "hyper_act", "hyper_mix", "hyper_write", "ngram_gate", "ngram_conv", "ngram_keep",
+            "index_groups", "index_keep", "index_scores", "index_select",
+            "attention_groups_1_64", "attention_groups_2_64", "attention_groups_4_64", "attention_groups_1_128", "attention_groups_2_128", "attention_groups_4_128",
+            "attention_groups_1_256", "attention_groups_2_256", "attention_groups_4_256" };
         enum kernel_index
         {
             k_mv_q4_K, k_mv_q6_K, k_mv_q4_K_n, k_mv_q6_K_n, k_rms_norm, k_add_bias, k_silu_mul, k_rope, k_kv_store, k_prepare_queries,
@@ -164,7 +168,9 @@ namespace gulliver
             k_qk_norm_rope = k_attention_dec + 11, k_mv_q4_K_1l, k_mv_q6_K_1l, k_mv_q4_K_idl, k_mv_q6_K_idl,
             k_silu_mul_half, k_mv_q4_K_idn2, k_mv_q6_K_idn2, k_mv_f32_v4, k_copy_rows, k_mv_q5_1_id,
             k_mv_q4_K_e2, k_mv_q6_K_e2, k_queries_half,
-            k_mv_iq4_xs, k_mv_iq4_xs_n, k_mv_iq4_xs_id, k_dequant_iq4_xs, k_dequant_h_iq4_xs, k_count
+            k_mv_iq4_xs, k_mv_iq4_xs_n, k_mv_iq4_xs_id, k_dequant_iq4_xs, k_dequant_h_iq4_xs,
+            k_hyper_norm, k_hyper_act, k_hyper_mix, k_hyper_write, k_ngram_gate, k_ngram_conv, k_ngram_keep,
+            k_index_groups, k_index_keep, k_index_scores, k_index_select, k_attention_groups, k_count = k_attention_groups + 9
         };
 
         // La variante de l'attention pour rep têtes de requête par tête de clés et valeurs et des têtes de hd
@@ -832,6 +838,142 @@ namespace gulliver
         impl_->grid(n, 1, 1);
     }
 
+    // Les copies du flux et les suites de mots de Qwen 4 (9.19.1)
+
+    namespace
+    {
+        // Les threads d'une réduction sur width valeurs, comme rms_norm.
+        unsigned reduction_threads(unsigned width) { return std::min(256u, (width + 31) / 32 * 32); }
+    }
+
+    void metal_device::commands::hyper_norm(metal_view x, metal_view gamma, metal_view y, unsigned tokens,
+        const hyper_layout& l)
+    {
+        if (tokens == 0) return;
+        impl_->use(k_hyper_norm);
+        impl_->bind(x, 0);
+        impl_->bind(gamma, 1);
+        impl_->bind(y, 2);
+        impl_->args(l, 3);
+        impl_->groups(l.streams, tokens, 1, reduction_threads(l.width));
+    }
+
+    void metal_device::commands::hyper_act(metal_view lo, metal_view inject, unsigned tokens, const hyper_layout& l)
+    {
+        if (tokens == 0) return;
+        impl_->use(k_hyper_act);
+        impl_->bind(lo, 0);
+        impl_->bind(inject, 1);
+        impl_->args(l, 2);
+        impl_->grid(l.lo_width, tokens, 1);
+    }
+
+    void metal_device::commands::hyper_mix(metal_view x, metal_view mix, metal_view y, unsigned tokens,
+        const hyper_layout& l)
+    {
+        if (tokens == 0) return;
+        impl_->use(k_hyper_mix);
+        impl_->bind(x, 0);
+        impl_->bind(mix, 1);
+        impl_->bind(y, 2);
+        impl_->args(l, 3);
+        impl_->grid(l.width, tokens, 1);
+    }
+
+    void metal_device::commands::hyper_write(metal_view x, metal_view inject, metal_view y, unsigned tokens,
+        const hyper_layout& l)
+    {
+        if (tokens == 0) return;
+        impl_->use(k_hyper_write);
+        impl_->bind(x, 0);
+        impl_->bind(inject, 1);
+        impl_->bind(y, 2);
+        impl_->args(l, 3);
+        impl_->grid(l.width, l.streams, tokens);
+    }
+
+    void metal_device::commands::ngram_gate(metal_view keys, metal_view queries, metal_view values, metal_view y,
+        unsigned tokens, const hyper_layout& l)
+    {
+        if (tokens == 0) return;
+        impl_->use(k_ngram_gate);
+        impl_->bind(keys, 0);
+        impl_->bind(queries, 1);
+        impl_->bind(values, 2);
+        impl_->bind(y, 3);
+        impl_->args(l, 4);
+        impl_->groups(l.streams, tokens, 1, reduction_threads(l.width));
+    }
+
+    void metal_device::commands::ngram_conv(metal_view x, metal_view gated, metal_view history, metal_view rows,
+        metal_view weights, unsigned tokens, const ngram_layout& l)
+    {
+        if (tokens == 0) return;
+        impl_->use(k_ngram_conv);
+        impl_->bind(x, 0);
+        impl_->bind(gated, 1);
+        impl_->bind(history, 2);
+        impl_->bind(rows, 3);
+        impl_->bind(weights, 4);
+        impl_->args(l, 5);
+        impl_->grid(l.width, tokens, 1);
+    }
+
+    void metal_device::commands::ngram_keep(metal_view history, metal_view rows, metal_view out, unsigned first,
+        const ngram_layout& l)
+    {
+        impl_->use(k_ngram_keep);
+        impl_->bind(history, 0);
+        impl_->bind(rows, 1);
+        impl_->bind(out, 2);
+        ngram_layout a = l;
+        a.first = first;
+        impl_->args(a, 3);
+        impl_->grid(l.width, (l.taps - 1) * l.dilation, 1);
+    }
+
+    void metal_device::commands::index_groups(metal_view tail, metal_view keys, metal_view out, const index_layout& l)
+    {
+        const unsigned done = (l.first + l.count) / l.group - l.first / l.group;
+        if (done == 0) return;
+        impl_->use(k_index_groups);
+        impl_->bind(tail, 0);
+        impl_->bind(keys, 1);
+        impl_->bind(out, 2);
+        impl_->args(l, 3);
+        impl_->grid(l.width, done, 1);
+    }
+
+    void metal_device::commands::index_keep(metal_view tail, metal_view keys, metal_view out, const index_layout& l)
+    {
+        if (l.count == 0) return;
+        impl_->use(k_index_keep);
+        impl_->bind(tail, 0);
+        impl_->bind(keys, 1);
+        impl_->bind(out, 2);
+        impl_->args(l, 3);
+        impl_->grid(l.width, l.group, 1);
+    }
+
+    void metal_device::commands::index_select(metal_view q, metal_view groups, metal_view lengths, metal_view scores,
+        metal_view picked, unsigned tokens, const index_layout& l)
+    {
+        if (tokens == 0) return;
+        impl_->use(k_index_scores);
+        impl_->bind(q, 0);
+        impl_->bind(groups, 1);
+        impl_->bind(lengths, 2);
+        impl_->bind(scores, 3);
+        impl_->args(l, 4);
+        impl_->grid(l.stride, tokens, 1);
+        impl_->use(k_index_select);
+        impl_->bind(scores, 0);
+        impl_->bind(lengths, 1);
+        impl_->bind(picked, 2);
+        impl_->args(l, 3);
+        impl_->groups(tokens, 1, 1, 256);
+    }
+
     namespace
     {
         struct moe_args
@@ -1270,6 +1412,46 @@ namespace gulliver
         impl_->bind(ctx, 2);
         impl_->args(a, 3);
         impl_->groups(l.heads * rep, tokens, 1, l.hd);
+    }
+
+    void metal_device::commands::attention_groups(metal_view q, metal_view region, metal_view blocks,
+        metal_view lengths, metal_view picked, unsigned table_stride, unsigned tokens, unsigned rep0, unsigned parts,
+        unsigned q_stride, metal_view partial, metal_view ctx, const kv_layout& l0, const index_layout& x,
+        unsigned part_len)
+    {
+        if (tokens == 0) return;
+        grouping gr = regroup(rep0, l0);
+        // Quatre têtes de requête par threadgroup au plus : huit têtes de 256 valeurs dépasseraient sa mémoire.
+        if (gr.rep == 8)
+        {
+            gr.kv_div *= 2;
+            gr.l.heads *= 2;
+            gr.rep = 4;
+        }
+        const kv_layout& l = gr.l;
+        const int h = l.hd == 64 ? 0 : l.hd == 128 ? 1 : l.hd == 256 ? 2 : -1;
+        if (h < 0 || l.window != 0)
+            throw std::invalid_argument("metal_device: an attention over groups of other heads than its kernels take");
+        const attention_args a = { l.hd, gr.rep, l.heads, l.q8 ? 1u : 0u, l.positions, part_len, parts, q_stride,
+            table_stride, 0, l.block_stride, l.k_slab, l.v_slab, l.head_stride, scales_at(l), gr.kv_div, att_wide };
+        impl_->use(k_attention_groups + 3 * h + (gr.rep == 1 ? 0 : gr.rep == 2 ? 1 : 2));
+        impl_->bind(q, 0);
+        impl_->bind(region, 1);
+        impl_->bind(blocks, 2);
+        impl_->bind(lengths, 3);
+        impl_->bind(partial, 4);
+        impl_->args(a, 5);
+        impl_->bind(ctx, 6);
+        impl_->bind(picked, 7);
+        impl_->args(x, 8);
+        impl_->groups(parts, l.heads, tokens, attention_threads);
+        if (parts == 1) return;
+        impl_->use(k_merge_attention);
+        impl_->bind(partial, 0);
+        impl_->bind(lengths, 1);
+        impl_->bind(ctx, 2);
+        impl_->args(a, 3);
+        impl_->groups(l.heads * gr.rep, tokens, 1, l.hd);
     }
 
     bool metal_device::neural_accelerators() const { return !impl_->nax.empty(); }

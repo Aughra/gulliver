@@ -287,6 +287,74 @@ namespace gulliver
             // x[i] *= sigmoid(gate[i]), i < n.
             void sigmoid_mul(metal_view x, metal_view gate, unsigned n);
 
+            // Les copies du flux de Qwen 4, et la fenêtre de ses suites de mots, disposées comme hyper_args et ngram_args.
+            struct hyper_layout
+            {
+                uint32_t width = 0;
+                uint32_t streams = 0;
+                uint32_t rank = 0;
+                uint32_t lo_width = 0;
+                float eps = 0;
+            };
+            struct ngram_layout
+            {
+                uint32_t width = 0;
+                uint32_t taps = 0;
+                uint32_t dilation = 0;
+                uint32_t first = 0;
+            };
+
+            /*!
+                Le flux élargi de Qwen 4 (9.19.1), comme cpu_runtime::hyper_read() et hyper_write() : streams copies de
+                width valeurs par token.  hyper_norm normalise chaque copie à part ; hyper_act passe l'étage étroit
+                (lo_width valeurs par token : rank, puis une par copie quand le bloc écrira) et range les forces
+                d'écriture dans inject ; hyper_mix fait la moyenne pesée des copies ; hyper_write ajoute y à chacune.
+            !*/
+            void hyper_norm(metal_view x, metal_view gamma, metal_view y, unsigned tokens, const hyper_layout& l);
+            void hyper_act(metal_view lo, metal_view inject, unsigned tokens, const hyper_layout& l);
+            void hyper_mix(metal_view x, metal_view mix, metal_view y, unsigned tokens, const hyper_layout& l);
+            void hyper_write(metal_view x, metal_view inject, metal_view y, unsigned tokens, const hyper_layout& l);
+            /*!
+                Les suites de mots de Qwen 4, comme cpu_runtime::ngram_embedding() : la porte de chaque copie, puis la
+                convolution dilatée des tokens d'une séquence, dont history garde les (taps - 1) * dilation lignes
+                d'avant.  ngram_keep écrit dans out, qui n'est pas history, celles que lira la suite après first tokens.
+            !*/
+            void ngram_gate(metal_view keys, metal_view queries, metal_view values, metal_view y, unsigned tokens,
+                const hyper_layout& l);
+            void ngram_conv(metal_view x, metal_view gated, metal_view history, metal_view rows, metal_view weights,
+                unsigned tokens, const ngram_layout& l);
+            void ngram_keep(metal_view history, metal_view rows, metal_view out, unsigned first, const ngram_layout& l);
+
+            // L'index de l'attention de Qwen 4, disposé comme index_args (metal_kernels.metal).
+            struct index_layout
+            {
+                uint32_t width = 0;    // les valeurs d'une clé
+                uint32_t heads = 0;    // les têtes de requête de l'index
+                uint32_t group = 0;    // les positions d'un groupe
+                uint32_t budget = 0;   // les groupes qu'un token lit au plus
+                uint32_t first = 0;    // la position du premier token de la passe
+                uint32_t count = 0;    // ses tokens
+                uint32_t stride = 0;   // les notes d'un token : autant que de groupes complets, au moins
+            };
+            /*!
+                L'attention à index de Qwen 4 (9.19.1), comme cpu_runtime::indexed_attention() et sparse_attention(),
+                une séquence à la fois.  tail garde les group dernières clés de l'index, celle de la position p à la
+                ligne p % group.  index_groups écrit la moyenne des clés de chaque groupe que la passe achève (à
+                normaliser et tourner par qk_norm_rope) ; index_keep avance tail (out peut être tail) ; index_select
+                note les groupes complets d'avant chaque token (scores, stride par token) et range les budget
+                meilleurs, dans l'ordre des positions, dans picked ; attention_groups fait l'attention de chaque
+                token sur ces groupes et sur les positions du groupe inachevé.  parts couvre budget * group +
+                group - 1 positions au plus par tranches de part_len.
+            !*/
+            void index_groups(metal_view tail, metal_view keys, metal_view out, const index_layout& l);
+            void index_keep(metal_view tail, metal_view keys, metal_view out, const index_layout& l);
+            void index_select(metal_view q, metal_view groups, metal_view lengths, metal_view scores,
+                metal_view picked, unsigned tokens, const index_layout& l);
+            void attention_groups(metal_view q, metal_view region, metal_view blocks, metal_view lengths,
+                metal_view picked, unsigned table_stride, unsigned tokens, unsigned rep, unsigned parts,
+                unsigned q_stride, metal_view partial, metal_view ctx, const kv_layout& layout,
+                const index_layout& index, unsigned part_len = attention_part);
+
             /*!
                 Le mélange d'experts (fork pour macOS), comme cpu_runtime::moe_ffn() :
                 matvec_id calcule, pour chaque case s < slots, la ligne s de y avec l'expert

@@ -5,9 +5,9 @@
 ## État actuel
 
 - **2026-12-23 : pause levée par l'humain, service relancé.** Partie C, étape 10, Qwen4 35B A3B, en cours. Faites :
-  10a, 10b (9.17.0), 10c, 10d (9.18.0), 10f (9.18.1), g1 du GPU (9.19.0 : IQ4_XS). Le modèle répond sur le processeur, avec la même justesse que
+  10a, 10b (9.17.0), 10c, 10d (9.18.0), 10f (9.18.1), g1 du GPU (9.19.0 : IQ4_XS), g2 et g3 (9.19.1 : noyaux). Le modèle répond sur le processeur, avec la même justesse que
   llama.cpp ; ni GPU, ni images, ni essai par le service. Reste de 10e : la réponse gloutonne face à llama.cpp.
-  **Prochain : 10g, étape g2 (GPU)**, puis 10h (service, blog). Détail : `logs/plan-qwen4.md`.
+  **Prochain : 10g, étape g4 (branchement sur le GPU)**, puis 10h (service, blog). Détail : `logs/plan-qwen4.md`.
   Mémoire : ne jamais charger Qwen4 dans deux moteurs à la fois, ni à côté du gros modèle du service sans regarder
   `sysctl vm.swapusage` (le 23 décembre, le Mac a débordé de 34 Go sur le SSD).
   Ensuite : Olala ; 11, l'atelier (garder le meilleur élève) ; 12, LoRA puis QLoRA ; 13, amincissement ;
