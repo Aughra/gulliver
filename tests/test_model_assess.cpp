@@ -62,8 +62,10 @@ int main(int argc, char** argv)
         "a mixture of experts is told by -a<n>b as a whole word, or moe in its architecture");
     check(model_on_gpu("qwen3", "Q4_K_M", false) && !model_on_gpu("qwen3", "Q8_0", false)
         && model_on_gpu("qwen35", "Q8_0", false) && !model_on_gpu("gemma4", "Q4_K_M", true)
-        && !model_on_gpu("qwen4exp", "Q4_K_M", true),
-        "the Metal kernels take Q4_K and Q6_K, more for Qwen 3.5, LFM2 and the experts, not Gemma 4 experts nor Qwen 4");
+        && model_on_gpu("qwen4exp", "Q4_K_M", true) && model_on_gpu("qwen4exp", "IQ4_XS", true)
+        && model_on_gpu("nemochonk", "IQ3_XXS", true) && !model_on_gpu("nemochonk", "IQ1_S", true)
+        && !model_on_gpu("qwen3moe", "IQ3_XXS", true) && model_is_moe("mistral 5", "nemochonk"),
+        "the Metal kernels take Q4_K and Q6_K, more for Qwen 3.5, Qwen 4, LFM2, Mistral 5 and the experts, not Gemma 4 experts");
     check(gib_text(64.0 * 1073741824) == "64 Go" && gib_text(23.5 * 1073741824) == "23,5 Go",
         "sizes are written the French way");
 

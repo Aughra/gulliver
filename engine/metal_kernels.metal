@@ -2571,7 +2571,7 @@ struct route_args
     uint experts;
     uint top_k;
     uint norm;
-    uint sigmoid;
+    uint sigmoid;  // 1 : le biais s'ajoute à la sigmoïde ; 2 : au logit
     uint scaled;   // Gemma 4 26B-A4B : le poids de chaque expert choisi multiplié par scale[e], après la renormalisation
 };
 kernel void moe_route(device const float* logits [[buffer(0)]], device int* ids [[buffer(1)]],
@@ -2595,7 +2595,7 @@ kernel void moe_route(device const float* logits [[buffer(0)]], device int* ids 
         uint best_e = 0xFFFFFFFFu;
         for (uint e = lane, j = 0; e < a.experts; e += 32, ++j)
         {
-            const float score = a.sigmoid != 0 ? 1.0f / (1.0f + exp(-l[e])) + bias[e] : l[e];
+            const float score = a.sigmoid == 1 ? 1.0f / (1.0f + exp(-l[e])) + bias[e] : a.sigmoid == 2 ? l[e] + bias[e] : l[e];
             if (!(taken & (1u << j)) && (score > best || (score == best && e < best_e)))
             {
                 best = score;
@@ -2911,6 +2911,168 @@ kernel void hyper_write(device float* x [[buffer(0)]], device const float* injec
 {
     const ulong copy = ulong(p.z) * a.streams + p.y;
     x[copy * a.width + p.x] += inject[copy] * y[ulong(p.z) * a.width + p.x];
+}
+
+// Les copies du courant de Mistral 5 (Gulliver 9.24.0), disposées comme commands::streams_layout.
+struct streams_args
+{
+    uint width;
+    uint streams;
+    float eps;
+    float read[4];
+    float write[4];
+    float mix[16];
+};
+
+// La somme pesée des copies, puis sa norme RMS : un threadgroup par token (cpu_runtime::streams_read).
+kernel void streams_read(device const float* x [[buffer(0)]], device const float* w [[buffer(1)]],
+    device float* y [[buffer(2)]], constant streams_args& a [[buffer(3)]],
+    uint t [[threadgroup_position_in_grid]], uint tid [[thread_index_in_threadgroup]],
+    uint threads [[threads_per_threadgroup]], uint sg [[simdgroup_index_in_threadgroup]],
+    uint lane [[thread_index_in_simdgroup]], uint sgs [[simdgroups_per_threadgroup]])
+{
+    threadgroup float part[32];
+    device const float* xr = x + ulong(t) * a.streams * a.width;
+    device float* yr = y + ulong(t) * a.width;
+    float s = 0;
+    for (uint i = tid; i < a.width; i += threads)
+    {
+        float v = 0;
+        for (uint c = 0; c < a.streams; ++c) v += a.read[c] * xr[c * a.width + i];
+        yr[i] = v;
+        s += v * v;
+    }
+    s = group_sum(s, part, sg, lane, sgs);
+    const float scale = 1.0f / sqrt(s / float(a.width) + a.eps);
+    for (uint i = tid; i < a.width; i += threads) yr[i] *= scale * w[i];
+}
+
+// Les copies mélangées entre elles, plus la sortie du bloc pesée pour chacune (cpu_runtime::streams_write).
+kernel void streams_write(device float* x [[buffer(0)]], device const float* u [[buffer(1)]],
+    constant streams_args& a [[buffer(2)]], uint2 p [[thread_position_in_grid]])
+{
+    device float* xr = x + ulong(p.y) * a.streams * a.width + p.x;
+    const float v = u[ulong(p.y) * a.width + p.x];
+    float before[4];
+    for (uint c = 0; c < a.streams; ++c) before[c] = xr[c * a.width];
+    for (uint i = 0; i < a.streams; ++i)
+    {
+        float o = a.write[i] * v;
+        for (uint j = 0; j < a.streams; ++j) o += a.mix[i * a.streams + j] * before[j];
+        xr[i * a.width] = o;
+    }
+}
+
+// L'activation des blocs de Mistral 5 : le carré de 16 tanh(x / 16), nul sous zéro.
+kernel void clamped_square(device float* x [[buffer(0)]], uint i [[thread_position_in_grid]])
+{
+    // tanh vaut 1 bien avant 10, et sa version rapide déborde au-delà.
+    const float v = x[i] > 0.0f ? 16.0f * tanh(min(x[i] * 0.0625f, 10.0f)) : 0.0f;
+    x[i] = v * v;
+}
+
+struct layer_norm_args
+{
+    uint width;
+    float eps;
+};
+
+// La norme centrée d'une ligne, avec ses poids et son biais : un simdgroup par ligne.
+kernel void layer_norm(device float* x [[buffer(0)]], device const float* w [[buffer(1)]],
+    device const float* b [[buffer(2)]], constant layer_norm_args& a [[buffer(3)]],
+    uint row [[threadgroup_position_in_grid]], uint lane [[thread_index_in_simdgroup]])
+{
+    device float* xr = x + ulong(row) * a.width;
+    float s = 0;
+    for (uint i = lane; i < a.width; i += 32) s += xr[i];
+    const float mean = simd_sum(s) / float(a.width);
+    s = 0;
+    for (uint i = lane; i < a.width; i += 32) s += (xr[i] - mean) * (xr[i] - mean);
+    const float scale = 1.0f / sqrt(simd_sum(s) / float(a.width) + a.eps);
+    for (uint i = lane; i < a.width; i += 32) xr[i] = (xr[i] - mean) * scale * w[i] + b[i];
+}
+
+// Les couches linéaires de Mistral 5, disposées comme commands::delta_layout.
+struct delta_args
+{
+    uint C;             // valeurs d'un token dans mix : requêtes, clés, valeurs
+    uint H;             // têtes
+    uint N;             // corrections par token, 3 au plus
+    uint S;             // largeur d'une clé
+    uint V;             // largeur d'une valeur
+    uint slot_floats;
+    uint layer_offset;
+    uint conv_floats;
+    float eps;          // de la norme de sortie
+    float decay_min;
+};
+
+// Le produit delta (cpu_runtime::delta_product, après la convolution) : un threadgroup par (tête, segment), un thread
+// par ligne de la mémoire.  Une correction voit les précédentes : comme elles ne touchent la ligne que par des
+// multiples des clés, leurs effets se déduisent des produits entre clés.  La ligne n'est donc lue qu'une fois et
+// écrite qu'une fois par token.
+kernel void delta_product(device const float* mix [[buffer(0)]], device const float* alpha [[buffer(1)]],
+    device const float* beta [[buffer(2)]], device const float* z [[buffer(3)]], device float* states [[buffer(4)]],
+    device const int* seg [[buffer(5)]], device const float* dt_bias [[buffer(6)]],
+    device const float* ssm_a [[buffer(7)]], device const float* norm [[buffer(8)]], device float* out [[buffer(9)]],
+    constant delta_args& a [[buffer(10)]], uint2 tg [[threadgroup_position_in_grid]],
+    uint r [[thread_index_in_threadgroup]], uint2 size [[threads_per_threadgroup]],
+    uint sg [[simdgroup_index_in_threadgroup]], uint lane [[thread_index_in_simdgroup]],
+    uint sgs [[simdgroups_per_threadgroup]])
+{
+    const uint threads = size.x;
+    threadgroup float4 kq[512];     // les trois clés, puis la requête
+    threadgroup float4 gram[4];     // leurs produits deux à deux
+    threadgroup float part[32];
+    const uint h = tg.x, S = a.S, VD = a.H * a.V, QD = a.H * S, KD = a.N * QD;
+    const int sq = seg[3 * tg.y], start = seg[3 * tg.y + 1], count = seg[3 * tg.y + 2];
+    device float* line = states + ulong(sq) * a.slot_floats + a.layer_offset + a.conv_floats + ulong(h * a.V + r) * S;
+    for (int j = 0; j < count; ++j)
+    {
+        const uint t = uint(start + j);
+        device const float* row = mix + ulong(t) * a.C;
+        for (uint i = r; i < S; i += threads)
+        {
+            float4 v = float4(0, 0, 0, row[h * S + i]);
+            for (uint n = 0; n < a.N; ++n) v[n] = row[QD + (n * a.H + h) * S + i];
+            kq[i] = v;
+        }
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+        for (uint n = r; n < 4; n += threads)
+        {
+            float4 s = 0;
+            for (uint i = 0; i < S; ++i) s += kq[i][n] * kq[i];
+            gram[n] = s;
+        }
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+        // Clés et requête de longueur 1 : l'échelle s'applique aux produits plutôt qu'à chaque valeur.
+        const float4 unit = 1.0f / sqrt(float4(gram[0][0], gram[1][1], gram[2][2], gram[3][3]) + 1e-6f);
+        const float biased = alpha[t * a.H + h] + dt_bias[h];
+        float g = (biased > 20.0f ? biased : log(1.0f + exp(biased))) * ssm_a[h];
+        if (a.decay_min < 0.0f) g = clamp(g, a.decay_min, 0.0f);
+        const float decay = exp(g);
+        float o = 0;
+        if (r < a.V)
+        {
+            float4 read = 0;
+            for (uint i = 0; i < S; ++i) read += line[i] * kq[i];
+            read *= decay * unit;
+            float4 delta = 0;
+            for (uint n = 0; n < a.N; ++n)
+            {
+                const float b = 1.0f / (1.0f + exp(-beta[(t * a.N + n) * a.H + h]));
+                delta[n] = (row[QD + KD + (n * a.H + h) * a.V + r] - read[n]) * b;
+                read += delta[n] * gram[n] * unit[n] * unit;
+            }
+            const float4 push = delta * unit;
+            for (uint i = 0; i < S; ++i) line[i] = line[i] * decay + dot(push, kq[i]);
+            const float gate = z[ulong(t) * VD + h * a.V + r];
+            o = read.w / sqrt(float(S)) * (gate / (1.0f + exp(-gate)));
+        }
+        const float ss = group_sum(o * o, part, sg, lane, sgs);
+        if (r < a.V)
+            out[ulong(t) * VD + h * a.V + r] = o / sqrt(ss / float(a.V) + a.eps) * norm[h * a.V + r];
+    }
 }
 
 // La valeur des suites de mots, passée par la porte de chaque copie : l'accord de sa clé et de sa requête.

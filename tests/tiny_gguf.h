@@ -297,13 +297,16 @@ namespace gulliver_test
 
         // Un petit Mistral 5 (nemochonk) : trois couches linéaires (bloc dense, sans bloc, experts) et une attention
         // à une tête de clés et valeurs, avec experts et index ; trois copies du courant.
-        tiny_gguf build_mistral5()
+        // wide : les largeurs et le format (Q8_0) que prennent les noyaux du GPU, et un index qui choisit plus loin.
+        tiny_gguf build_mistral5(bool wide = false)
         {
             out_ = tiny_gguf();
-            const uint64_t d = 32, heads = 4, hd = 32, ff = 48, streams = 3, conv = 4;
+            const uint64_t d = wide ? 256 : 32, heads = 4, hd = wide ? 64 : 32, ff = wide ? 256 : 48, streams = 3, conv = 4;
             const uint64_t groups = 2, state = 128, inner = groups * 64;
-            const uint64_t experts = 6, latent = 16, expert_ff = 40, index_heads = 2, index_dim = 16;
-            const std::vector<int32_t> dense = { 48, 0, 0, 0 }, routed = { 0, 40, 0, 40 }, kv_heads = { 0, 1, 0, 0 };
+            const uint64_t experts = 6, latent = wide ? 64 : 16, expert_ff = wide ? 128 : 40, index_heads = 2;
+            const uint64_t index_dim = wide ? 32 : 16;
+            const int32_t dense_ff = static_cast<int32_t>(ff), routed_ff = static_cast<int32_t>(expert_ff);
+            const std::vector<int32_t> dense = { dense_ff, 0, 0, 0 }, routed = { 0, routed_ff, 0, routed_ff }, kv_heads = { 0, 1, 0, 0 };
             std::vector<std::string> tokens;
             std::vector<int32_t> types;
             vocabulary(tokens, types);
@@ -408,8 +411,8 @@ namespace gulliver_test
             number("moe_latent_size", latent);
             number("attention.indexer.head_count", index_heads);
             number("attention.indexer.key_length", index_dim);
-            // L'index choisit dès la 65e position.
-            number("attention.indexer.top_k", 64);
+            // L'index choisit dès la 65e position ; dans le modèle élargi, après la 1024e, où le GPU rend la main.
+            number("attention.indexer.top_k", wide ? 1024 : 64);
             number("ssm.conv_kernel", conv);
             number("ssm.group_count", groups);
             number("ssm.state_size", state);
@@ -426,7 +429,7 @@ namespace gulliver_test
             kv_u32("tokenizer.ggml.eos_token_id", 258); ++kv;
             kv_bool("tokenizer.ggml.add_bos_token", false); ++kv;
             for (size_t i = 0; i < 8; ++i) out_.bytes[kv_count_at + i] = static_cast<unsigned char>(kv >> (8 * i));
-            write_tensors(list, false, true);
+            write_tensors(list, wide, true);
             return out_;
         }
 
@@ -455,7 +458,7 @@ namespace gulliver_test
         static bool in_q8(const tensor& t)
         {
             if (t.dims.size() < 2) return false;
-            for (const char* k : { "conv1d", "gate_inp", "indexer", "ple_", "per_layer" })
+            for (const char* k : { "conv1d", "gate_inp", "indexer", "ple_", "per_layer", "_mix.weight" })
                 if (t.name.find(k) != std::string::npos) return false;
             return true;
         }

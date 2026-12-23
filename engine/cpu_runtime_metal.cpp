@@ -85,6 +85,8 @@ namespace gulliver
             // Qwen 4 : les normes des copies du flux, de l'index et des n-grammes, et les poids de leur convolution.
             size_t hc_norm[2] = { 0, 0 }, index_q_norm = 0, index_k_norm = 0;
             size_t ngram_norm_key = 0, ngram_norm_query = 0, ngram_norm_conv = 0, ngram_conv = 0;
+            // Mistral 5 : le biais de la norme des clés de l'index.
+            size_t index_k_bias = 0;
         };
         std::vector<layer_vectors> layers;
         size_t output_norm = 0, out_hc_norm = 0;
@@ -119,6 +121,8 @@ namespace gulliver
         // Le mélange d'experts : logits du routeur, experts choisis et leurs poids, porte et branche up des experts,
         // leurs sorties ; l'expert partagé et sa porte.
         metal_buffer moe_logits, moe_ids, moe_w, moe_g, moe_u, moe_y, sh_g, sh_u, sh, sh_gate;
+        // Mistral 5 : le courant que lisent les experts, leur entrée et leur somme dans l'espace réduit.
+        metal_buffer shortcut, latent, mixed;
         // Les produits groupés des prompts : les cases de chaque expert, leurs nombres, les tuiles de travail et les
         // arguments des lancements indirects.
         metal_buffer moe_list, moe_counts, moe_work, moe_dispatch;
@@ -169,6 +173,14 @@ namespace gulliver
         {
             return gpu_format(W) || W.type == gulliver::ggml_type::Q5_K || W.type == gulliver::ggml_type::Q8_0
                 || W.type == gulliver::ggml_type::Q5_0 || W.type == gulliver::ggml_type::IQ4_XS;
+        }
+
+        // Les formats des experts seuls, en plus (Mistral 5, Gulliver 9.23.0).
+        bool expert_format(const weight_matrix& W)
+        {
+            using t = gulliver::ggml_type;
+            return step_format(W) || W.type == t::Q2_K || W.type == t::Q3_K || W.type == t::IQ3_XXS || W.type == t::IQ3_S
+                || W.type == t::IQ2_S || W.type == t::MXFP4;
         }
 
         metal_buffer need(metal_device& d, size_t bytes)
@@ -261,7 +273,9 @@ namespace gulliver
                      return false;
                  }())
             why = "query heads grouped otherwise";
-        else if (cfg_.mistral5) why = "the layers of Mistral 5";
+        else if (cfg_.mistral5 && (cfg_.ssm_updates > 3 || cfg_.ssm_value_head > 256 || cfg_.hc_streams > 4
+                || cfg_.moe_latent % 32 != 0 || cfg_.index_dim % 32 != 0))
+            why = "the layers of Mistral 5 in this geometry";
         else if (cfg_.d_model % 256 != 0 || cfg_.q_dim() % 256 != 0 || !layer_widths())
             why = "widths that are not multiples of 256";
         else if (gemma4 && cfg_.d_per_layer > 0 && (cfg_.d_per_layer % 4 != 0 || layers_[0].ple_gate.type != gulliver::ggml_type::F32
@@ -276,14 +290,33 @@ namespace gulliver
             {
                 const layer& L = layers_[static_cast<size_t>(li)];
                 std::vector<const weight_matrix*> all;
-                if (cfg_.lfm2 && cfg_.linear_layer(li)) all = { &L.w_mix, &L.w_ssm_out };
+                if (cfg_.mistral5 && cfg_.linear_layer(li))
+                    all = { &L.wq, &L.wk, &L.wv, &L.w_z, &L.w_alpha, &L.w_beta, &L.w_ssm_out };
+                else if (cfg_.mistral5) all = { &L.wq, &L.wk, &L.wv, &L.wo, &L.index_k };
+                else if (cfg_.lfm2 && cfg_.linear_layer(li)) all = { &L.w_mix, &L.w_ssm_out };
                 else if (cfg_.linear_layer(li)) all = { &L.w_mix, &L.w_z, &L.w_alpha, &L.w_beta, &L.w_ssm_out };
                 // Une couche qui partage les clés et valeurs d'une autre (Gemma 4) n'a ni attn_k ni attn_v.
                 else if (!cfg_.owns_kv(li)) all = { &L.wq, &L.wo };
                 // Une couche sans attn_v prend ses clés comme valeurs (v_from_k, Gemma 4 12B) : le GPU les copie.
                 else if (L.v_from_k) all = { &L.wq, &L.wk, &L.wo };
                 else all = { &L.wq, &L.wk, &L.wv, &L.wo };
-                if (cfg_.moe_layer(li))
+                if (cfg_.mistral5)
+                {
+                    // Des blocs sans porte ; une couche peut aussi n'avoir aucun bloc feed-forward.
+                    if (cfg_.moe_layer(li))
+                    {
+                        for (const weight_matrix* W : { &L.sh_up, &L.sh_down, &L.latent_up, &L.latent_down }) all.push_back(W);
+                        if (L.router.type != gulliver::ggml_type::F32) all.push_back(&L.router);
+                        for (const weight_matrix* W : { &L.e_up[0], &L.e_down[0] })
+                            if (!expert_format(*W)) why = formats_why;
+                            else if (!expert_columns(*W)) why = "experts of other widths than its kernels take";
+                            else if (static_cast<uint64_t>(W->data - file_->data()) >= file_->first_part_size())
+                                why = "weights outside the first file of the model";
+                    }
+                    else if (cfg_.layer_ffn(li) > 0)
+                        for (const weight_matrix* W : { &L.w_up, &L.w_down }) all.push_back(W);
+                }
+                else if (cfg_.moe_layer(li))
                 {
                     // Les experts « down » en Q5_1 (Gemma 4 26B-A4B) ont leurs produits par expert (mv_q5_1_id, mm_id_q5_1).
                     for (const weight_matrix* W : { &L.e_gate[0], &L.e_up[0] }) all.push_back(W);
@@ -303,7 +336,9 @@ namespace gulliver
                 // ssm_alpha et ssm_beta (2 048 x 32) restent en floats dans certains fichiers (Qwen3.6-35B-A3B
                 // UD-Q4_K_M d'unsloth) : le GPU les lit tels quels, comme le routeur (Gulliver 6.5.0).
                 for (const weight_matrix* W : all)
-                    if (!formats(*W) && !(W->type == gulliver::ggml_type::F32 && (W == &L.w_alpha || W == &L.w_beta)))
+                    if (!formats(*W) && !(W->type == gulliver::ggml_type::F32 && (W == &L.w_alpha || W == &L.w_beta))
+                        && !(cfg_.mistral5 && (W == &L.w_alpha || W == &L.w_beta || W == &L.index_k)
+                            && (W->type == gulliver::ggml_type::F32 || W->type == gulliver::ggml_type::BF16)))
                         why = formats_why;
                     // Le GPU ne prend que le premier tome d'un modèle en plusieurs fichiers.
                     else if (static_cast<uint64_t>(W->data - file_->data()) >= file_->first_part_size())
@@ -327,12 +362,19 @@ namespace gulliver
         if (cfg_.is_moe())
         {
             // Les tuiles de matmul_id : 32 lignes, 64 colonnes.
-            g->moe_prompts = cfg_.d_ffn_expert % 64 == 0 && cfg_.d_model % 64 == 0;
+            g->moe_prompts = cfg_.d_ffn_expert % 64 == 0 && (cfg_.mistral5 ? cfg_.moe_latent : cfg_.d_model) % 64 == 0;
             for (long li = 0; li < cfg_.n_layers && g->moe_prompts; ++li)
             {
                 const layer& L = layers_[static_cast<size_t>(li)];
                 // Les premières couches denses de LFM2-MoE n'ont pas d'experts.
                 if (!cfg_.moe_layer(li)) continue;
+                if (cfg_.mistral5)
+                {
+                    if (L.e_up.empty() || L.e_down.empty() || L.e_up[0].cols % 64 != 0 || L.e_up[0].rows % 32 != 0
+                        || L.e_down[0].rows % 32 != 0 || L.e_down[0].cols % 64 != 0)
+                        g->moe_prompts = false;
+                    continue;
+                }
                 if (L.e_gate.empty() || L.e_up.empty() || L.e_down.empty() || L.e_down[0].rows % 32 != 0
                     || L.e_gate[0].cols % 64 != 0 || L.e_down[0].cols % 64 != 0)
                     g->moe_prompts = false;
@@ -385,6 +427,13 @@ namespace gulliver
                 lv.ngram_norm_conv = add(L.ngram_norm_conv);
                 lv.ngram_conv = add(L.ngram_conv);
             }
+            if (cfg_.mistral5)
+            {
+                lv.pre_experts_norm = add(L.pre_experts_norm);
+                lv.post_experts_norm = add(L.post_experts_norm);
+                lv.index_k_norm = add(L.index_k_norm);
+                lv.index_k_bias = add(L.index_k_bias);
+            }
             if (cfg_.dense_beside_experts && cfg_.moe_layer(static_cast<long>(&L - layers_.data())))
             {
                 lv.post_dense_norm = add(L.post_dense_norm);
@@ -405,12 +454,15 @@ namespace gulliver
         if (cfg_.value_norm) g->ones = add(std::vector<float>(static_cast<size_t>(cfg_.head_dim), 1.0f));
         g->vectors = need(device, all.size() * sizeof(float));
         std::memcpy(g->vectors.contents(), all.data(), all.size() * sizeof(float));
-        if (cfg_.qwen4())
+        if (cfg_.qwen4() || cfg_.mistral5)
         {
+            // Pour Mistral 5, seulement les petites matrices en BF16, que les noyaux ne lisent pas.
             size_t total = 0;
             for (const layer& L : layers_)
-                for (const weight_matrix* M : { &L.index_q, &L.index_k, &L.ngram_key, &L.ngram_value })
-                    if (M->data && M->rows > 0)
+                for (const weight_matrix* M : cfg_.mistral5
+                         ? std::vector<const weight_matrix*>{ &L.w_alpha, &L.w_beta, &L.index_k }
+                         : std::vector<const weight_matrix*>{ &L.index_q, &L.index_k, &L.ngram_key, &L.ngram_value })
+                    if (M->data && M->rows > 0 && (!cfg_.mistral5 || M->type == gulliver::ggml_type::BF16))
                     {
                         g->float_at[M] = total * sizeof(float);
                         total += (static_cast<size_t>(M->rows) * static_cast<size_t>(M->cols) + 3) / 4 * 4;
@@ -475,7 +527,8 @@ namespace gulliver
             for (const layer& L : layers_)
                 for (const weight_matrix* M : { &L.wq, &L.wk, &L.wv, &L.wo, &L.w_gate, &L.w_up, &L.w_down, &L.w_mix,
                          &L.w_z, &L.w_alpha, &L.w_beta, &L.w_ssm_out, &L.sh_gate, &L.sh_up, &L.sh_down,
-                         &L.hc_down[0], &L.hc_up[0], &L.hc_down[1], &L.hc_up[1] })
+                         &L.hc_down[0], &L.hc_up[0], &L.hc_down[1], &L.hc_up[1],
+                         &L.latent_up, &L.latent_down, &L.index_k })
                     widest = std::max(widest, static_cast<size_t>(M->cols));
             g.xh = need(device, T * widest * 2);
         }
@@ -498,10 +551,11 @@ namespace gulliver
         }
         else if (cfg_.recurrent())
         {
-            g.mix = need(device, T * cfg_.ssm_conv_dim() * f);
+            // Mistral 5 écrit ses trois produits à un décalage dans la ligne : une ligne de marge.
+            g.mix = need(device, (T + (cfg_.mistral5 ? 1 : 0)) * cfg_.ssm_conv_dim() * f);
             g.z = need(device, T * cfg_.ssm_value_dim() * f);
             g.alpha = need(device, T * cfg_.ssm_v_heads * f);
-            g.beta = need(device, T * cfg_.ssm_v_heads * f);
+            g.beta = need(device, T * std::max<long>(cfg_.ssm_updates, 1) * cfg_.ssm_v_heads * f);
             g.lin_out = need(device, T * cfg_.ssm_value_dim() * f);
             g.segments = need(device, T * 3 * sizeof(int));
         }
@@ -511,9 +565,9 @@ namespace gulliver
             g.moe_logits = need(device, T * cfg_.n_experts * f);
             g.moe_ids = need(device, T * K * sizeof(int));
             g.moe_w = need(device, T * K * f);
-            g.moe_g = need(device, T * K * de * f);
+            if (!cfg_.mistral5) g.moe_g = need(device, T * K * de * f);
             g.moe_u = need(device, T * K * de * f);
-            g.moe_y = need(device, T * K * cfg_.d_model * f);
+            g.moe_y = need(device, T * K * (cfg_.mistral5 ? cfg_.moe_latent : cfg_.d_model) * f);
             if (g.moe_prompts)
             {
                 const unsigned E = static_cast<unsigned>(cfg_.n_experts);
@@ -551,6 +605,15 @@ namespace gulliver
             g.ngram_v = need(device, T * cfg_.d_model * f);
             g.kept = need(device, std::max<size_t>(kept, 1) * S * f);
         }
+        if (cfg_.mistral5)
+        {
+            g.out = need(device, T * cfg_.d_model * f);
+            g.hx = need(device, T * cfg_.stream_width() * f);
+            g.shortcut = need(device, T * cfg_.d_model * f);
+            g.latent = need(device, T * cfg_.moe_latent * f);
+            g.mixed = need(device, T * cfg_.moe_latent * f);
+            g.ik = need(device, T * cfg_.n_attention_layers() * cfg_.index_dim * f);
+        }
         g.capacity = T;
         note_gpu();
     }
@@ -576,6 +639,13 @@ namespace gulliver
             }
         // Les prompts des mélanges d'experts dont les experts n'ont pas la forme des produits groupés restent sur le processeur.
         if (cfg_.is_moe() && !(gpu_ && gpu_->moe_prompts)) long_pass = false;
+        // Au-delà du budget de l'index, Mistral 5 choisit les positions lues : le processeur seul le fait.
+        if (cfg_.mistral5)
+            for (const auto& s : batch.segments)
+            {
+                const size_t i = static_cast<size_t>(s.sequence);
+                if (i < sequences_.size() && sequences_[i] && sequences_[i]->length + s.count > cfg_.index_budget) return false;
+            }
         return gpu_ && gpu_->state != gpu_state::dropped && (step || long_pass)
             && batch.embedding_rows.empty() && (!batch.hidden_only || cfg_.is_embedding())
             && batch.logit_rows.size() <= metal_device::max_tokens;
@@ -602,7 +672,7 @@ namespace gulliver
                      &g.attn_gate, &g.segments, &g.moe_logits, &g.moe_ids, &g.moe_w, &g.moe_g, &g.moe_u, &g.moe_y,
                      &g.sh_g, &g.sh_u, &g.sh, &g.sh_gate, &g.tiles, &g.cs_swa, &g.out,
                      &g.hx, &g.hn, &g.hlo, &g.hmix, &g.inject, &g.iq, &g.ik, &g.ngram_in, &g.ngram_v, &g.gated,
-                     &g.normed, &g.kept, &g.group_cs, &g.scores, &g.picked, &g.floats })
+                     &g.normed, &g.kept, &g.group_cs, &g.scores, &g.picked, &g.floats, &g.shortcut, &g.latent, &g.mixed })
                 u.bytes += b->bytes();
             for (const auto& keys : g.groups) u.bytes += keys.keys.bytes();
         }
@@ -918,13 +988,23 @@ namespace gulliver
             Qwen 4 : les copies du flux, les lignes des n-grammes, les clés de l'index que le GPU n'a pas encore, et les
             cosinus des groupes que cette passe achève.  Un token au-delà de last_dense choisit ses groupes.
         */
-        const bool q4 = cfg_.qwen4();
-        const long hS = q4 ? cfg_.stream_width() : 0, ID = cfg_.index_dim, IH = cfg_.index_heads;
+        const bool q4 = cfg_.qwen4(), m5 = cfg_.mistral5, copies = q4 || m5;
+        const long hS = copies ? cfg_.stream_width() : 0, ID = cfg_.index_dim, IH = cfg_.index_heads;
         const long IG = std::max<long>(cfg_.index_group, 1);
         const long last_dense = q4 ? cfg_.index_budget + IG - 2 : max_pos;
         const bool sparse = q4 && max_pos > last_dense;
         const size_t index_slots = static_cast<size_t>(cfg_.n_attention_layers());
         constexpr long most_scores = 16l << 20;
+        if (m5)
+        {
+            float* hx = static_cast<float*>(g.hx.contents());
+            for (long t = 0; t < T; ++t)
+                for (long k = 0; k < cfg_.hc_streams; ++k)
+                    std::memcpy(hx + t * hS + k * d, x_.data() + t * d, sizeof(float) * d);
+            token_checkpoint_.assign(static_cast<size_t>(T), nullptr);
+            for (const auto& s : batch.segments)
+                cut_index_groups(s.sequence, sequences_[static_cast<size_t>(s.sequence)]->length);
+        }
         if (q4)
         {
             float* hx = static_cast<float*>(g.hx.contents());
@@ -1081,7 +1161,8 @@ namespace gulliver
             for (const layer& L : layers_)
                 for (const weight_matrix* M : { &L.wq, &L.wk, &L.wv, &L.wo, &L.w_gate, &L.w_up, &L.w_down, &L.w_mix,
                          &L.w_z, &L.w_alpha, &L.w_beta, &L.w_ssm_out,
-                         &L.hc_down[0], &L.hc_up[0], &L.hc_down[1], &L.hc_up[1] })
+                         &L.hc_down[0], &L.hc_up[0], &L.hc_down[1], &L.hc_up[1],
+                         &L.sh_up, &L.sh_down, &L.latent_up, &L.latent_down, &L.index_k })
                     largest = std::max(largest, static_cast<size_t>(M->rows) * static_cast<size_t>(M->cols));
             g.expanded[0] = need(dev, largest * sizeof(float));
             g.expanded[1] = need(dev, largest * sizeof(float));
@@ -1093,6 +1174,9 @@ namespace gulliver
                 uint64_t memory = 0;
                 size_t length = sizeof memory;
                 if (sysctlbyname("hw.memsize", &memory, &length, nullptr, 0) == 0) g.half_limit = memory / 4;
+                // Le fichier de Mistral 5 prend déjà 41 des 64 Go du Mac, et 4 Go de copies ne le lisaient pas plus
+                // vite (1 900 tokens, médianes de trois essais alternés : 249 tokens/s avec, 282 sans).
+                if (m5) g.half_limit = 0;
             }
             note_gpu();
         }
@@ -1241,7 +1325,7 @@ namespace gulliver
         bool xh_ready = false;
         static const bool no_shared_xh = std::getenv("GULLIVER_NO_SHARED_XH") != nullptr;
         // Un produit de la passe : par blocs en place pour une étape, développé puis via MPS pour un prompt.
-        auto product = [&](const weight_matrix& M, const metal_buffer& x, long x_stride, const metal_buffer& y, long y_stride,
+        auto product = [&](const weight_matrix& M, const metal_buffer& x, long x_stride, const metal_view& y, long y_stride,
                            float alpha, float beta) {
             // Les matrices de l'index et des n-grammes (Qwen 4), développées en floats au chargement.
             if (const auto fl = g.float_at.find(&M); fl != g.float_at.end())
@@ -1327,9 +1411,35 @@ namespace gulliver
         hl.rank = static_cast<unsigned>(cfg_.hc_rank);
         hl.lo_width = static_cast<unsigned>(cfg_.hc_rank + cfg_.hc_streams);
         hl.eps = eps;
-        const metal_buffer& res = q4 ? g.out : g.x;
-        const float ra = q4 ? 1.0f : rs, rb = q4 ? 0.0f : 1.0f;
+        const metal_buffer& res = copies ? g.out : g.x;
+        const float ra = copies ? 1.0f : rs, rb = copies ? 0.0f : 1.0f;
+        // Le produit suivant relit-il l'entrée convertie par le précédent ?  Les matrices lues en floats ne la convertissent pas.
+        auto again = [&](const weight_matrix& before, const weight_matrix& next) {
+            for (const weight_matrix* M : { &before, &next })
+                if (M->type == gulliver::ggml_type::F32 || g.float_at.count(M)) return false;
+            return !step && g.half_prompts && !no_shared_xh;
+        };
+        // Les courants de Mistral 5 : lus par une somme pondérée, réécrits par un mélange.
+        auto streams = [&](const std::vector<float>& from, const std::vector<float>* to, const std::vector<float>* mix) {
+            metal_device::commands::streams_layout sl;
+            sl.width = static_cast<unsigned>(d);
+            sl.streams = static_cast<unsigned>(cfg_.hc_streams);
+            sl.eps = eps;
+            std::copy(from.begin(), from.end(), sl.read);
+            if (to) std::copy(to->begin(), to->end(), sl.write);
+            if (mix) std::copy(mix->begin(), mix->end(), sl.mix);
+            return sl;
+        };
+        auto write_streams = [&](int k, const layer& L) {
+            c->streams_write(g.hx, g.out, uT, streams(L.stream_read[k], &L.stream_write[k], &L.stream_mix[k]));
+        };
         auto read = [&](int k, const layer& L, const gpu_state::layer_vectors& lv) {
+            if (m5)
+            {
+                c->streams_read(g.hx, at(g.vectors, k == 0 ? lv.attn_norm : lv.ffn_norm), g.xn, uT,
+                    streams(L.stream_read[k], nullptr, nullptr));
+                return;
+            }
             if (!q4)
             {
                 c->rms_norm(g.x, at(g.vectors, k == 0 ? lv.attn_norm : lv.ffn_norm), g.xn, uT, d, d, d, eps);
@@ -1380,6 +1490,62 @@ namespace gulliver
                 c->copy_rows(history, g.kept, static_cast<unsigned>(kept * hS));
             }
         };
+        // Un produit par les matrices des experts choisis.
+        auto experts = [&](const std::vector<weight_matrix>& M, const metal_buffer& x, long x_stride, unsigned x_div,
+                           const metal_buffer& y, long y_stride) {
+            const unsigned slots = uT * static_cast<unsigned>(cfg_.n_experts_used);
+            const weight_matrix& W = M[0];
+            /* Le pas d'un expert au suivant : lu sur le fichier, car la porte et la branche up de Gemma 4 26B-A4B
+               partagent un tenseur (ffn_gate_up_exps), où un expert occupe le double des lignes de chacune. */
+            const uint64_t expert_bytes = M.size() > 1 ? static_cast<uint64_t>(g.weight(M[1]) - g.weight(M[0]))
+                : static_cast<uint64_t>(W.row_bytes) * static_cast<uint64_t>(W.rows);
+            if (step)
+                c->matvec_id(W.type, at(g.weights, g.weight(W)), W.rows, W.cols, expert_bytes, x,
+                    static_cast<unsigned>(x_stride), x_div, g.moe_ids, slots, y, static_cast<unsigned>(y_stride));
+            else
+                c->matmul_id(W.type, at(g.weights, g.weight(W)), W.rows, W.cols, expert_bytes,
+                    static_cast<uint64_t>(W.row_bytes), x, static_cast<unsigned>(x_stride), x_div, g.moe_list,
+                    g.moe_counts, g.moe_work, uT, g.moe_dispatch, W.rows == cfg_.d_ffn_expert ? 0 : 1, y,
+                    static_cast<unsigned>(y_stride));
+        };
+        // Le mélange d'experts de Mistral 5 (cpu_runtime::latent_experts()) : le routeur et les experts lisent le courant
+        // d'avant le mélange des tokens (shortcut), dans un espace réduit ; l'expert partagé lit celui d'après (xn).
+        auto latent_mixture = [&](const layer& L, const gpu_state::layer_vectors& lv) {
+            const long E = cfg_.n_experts, K = cfg_.n_experts_used, de = cfg_.d_ffn_expert, dl = cfg_.moe_latent,
+                ds = cfg_.d_ffn_shared;
+            const unsigned slots = uT * static_cast<unsigned>(K), ul = static_cast<unsigned>(dl);
+            product(L.router, g.shortcut, d, g.moe_logits, E, 1.0f, 0.0f);
+            xh_ready = false;
+            product(L.latent_down, g.shortcut, d, g.latent, dl, 1.0f, 0.0f);
+            c->moe_route(g.moe_logits, static_cast<unsigned>(E), static_cast<unsigned>(K), true, g.moe_ids, g.moe_w, uT,
+                cfg_.router_bias_on_logits ? 2u : 1u, at(g.vectors, lv.expert_bias), nullptr);
+            if (!step)
+                c->moe_group(g.moe_ids, slots, static_cast<unsigned>(E), uT, g.moe_list, g.moe_counts, g.moe_work,
+                    g.moe_dispatch, static_cast<unsigned>(de), ul);
+            experts(L.e_up, g.latent, dl, static_cast<unsigned>(K), g.moe_u, de);
+            c->clamped_square(g.moe_u, slots * static_cast<unsigned>(de));
+            experts(L.e_down, g.moe_u, de, 1, g.moe_y, dl);
+            c->moe_combine(g.mixed, g.moe_y, g.moe_w, nullptr, g.sh_gate, ul, static_cast<unsigned>(K), uT,
+                static_cast<float>(cfg_.experts_scale), true);
+            c->rms_norm(g.mixed, at(g.vectors, lv.post_experts_norm), g.mixed, uT, ul, ul, ul, eps);
+            product(L.sh_up, g.xn, d, g.sh_u, ds, 1.0f, 0.0f);
+            c->clamped_square(g.sh_u, static_cast<unsigned>(T * ds));
+            product(L.sh_down, g.sh_u, ds, g.out, d, 1.0f, 0.0f);
+            product(L.latent_up, g.mixed, dl, g.out, d, 1.0f, 1.0f);
+        };
+        metal_device::commands::delta_layout dl;
+        if (m5)
+        {
+            dl.C = gl.C;
+            dl.H = static_cast<unsigned>(cfg_.ssm_v_heads);
+            dl.N = static_cast<unsigned>(cfg_.ssm_updates);
+            dl.S = static_cast<unsigned>(cfg_.ssm_head_dim);
+            dl.V = static_cast<unsigned>(cfg_.ssm_value_head);
+            dl.slot_floats = gl.slot_floats;
+            dl.conv_floats = gl.conv_floats;
+            dl.eps = eps;
+            dl.decay_min = static_cast<float>(cfg_.decay_min);
+        }
         static const bool no_flush = std::getenv("GULLIVER_NO_EARLY_FLUSH") != nullptr;
         for (long li = 0; li < cfg_.n_layers; ++li)
         {
@@ -1398,6 +1564,10 @@ namespace gulliver
             const gpu_state::layer_vectors& lv = g.layers[static_cast<size_t>(li)];
             const long slot = kv_slot_[static_cast<size_t>(li)];
             if (q4 && li == cfg_.ple_layer) ngrams(L, lv);
+            // Les experts de Mistral 5 lisent le courant d'avant le mélange des tokens.
+            if (m5 && cfg_.moe_layer(li))
+                c->streams_read(g.hx, at(g.vectors, lv.pre_experts_norm), g.shortcut, uT,
+                    streams(L.experts_read, nullptr, nullptr));
             if (slot < 0 && cfg_.lfm2)
             {
                 // Convolution courte (lfm2), puis la somme résiduelle dans x.
@@ -1406,6 +1576,28 @@ namespace gulliver
                 product(L.w_mix, g.xn, d, g.mix, 3 * d, 1.0f, 0.0f);
                 c->short_conv(g.mix, at(g.vectors, lv.conv1d), g.states, g.segments, n_segments, g.lin_out, gl);
                 product(L.w_ssm_out, g.lin_out, d, g.x, d, rs, 1.0f);
+            }
+            else if (slot < 0 && m5)
+            {
+                // Couche Gated DeltaProduct (Mistral 5) : requêtes, clés et valeurs côte à côte dans mix.
+                const long C = cfg_.ssm_conv_dim(), VD = cfg_.ssm_value_dim(), Hv = cfg_.ssm_v_heads, N = cfg_.ssm_updates;
+                const long QD = Hv * cfg_.ssm_head_dim, KD = N * QD;
+                gl.layer_offset = static_cast<unsigned>(linear_slot_[static_cast<size_t>(li)] * cfg_.ssm_state_floats());
+                dl.layer_offset = gl.layer_offset;
+                read(0, L, lv);
+                product(L.wq, g.xn, d, g.mix, C, 1.0f, 0.0f);
+                xh_ready = again(L.wq, L.wk);
+                product(L.wk, g.xn, d, at(g.mix, sizeof(float) * static_cast<size_t>(QD)), C, 1.0f, 0.0f);
+                xh_ready = again(L.wk, L.wv);
+                product(L.wv, g.xn, d, at(g.mix, sizeof(float) * static_cast<size_t>(QD + KD)), C, 1.0f, 0.0f);
+                xh_ready = again(L.wv, L.w_z);
+                product(L.w_z, g.xn, d, g.z, VD, 1.0f, 0.0f);
+                product(L.w_alpha, g.xn, d, g.alpha, Hv, 1.0f, 0.0f);
+                product(L.w_beta, g.xn, d, g.beta, N * Hv, 1.0f, 0.0f);
+                c->gdn_conv(g.mix, at(g.vectors, lv.conv1d), g.states, g.segments, n_segments, gl);
+                c->delta_product(g.mix, g.alpha, g.beta, g.z, g.states, g.segments, n_segments, at(g.vectors, lv.dt_bias),
+                    at(g.vectors, lv.ssm_a), at(g.vectors, lv.ssm_norm), g.lin_out, dl);
+                product(L.w_ssm_out, g.lin_out, VD, g.out, d, 1.0f, 0.0f);
             }
             else if (slot < 0)
             {
@@ -1516,12 +1708,21 @@ namespace gulliver
                 c->rope(g.q, g.cs_swa, uT, H, lhd, hs, neox, lqd, 2 * hs);
                 if (owns) c->rope(g.k, g.cs_swa, uT, LKVH, lhd, hs, neox, lkvd, 2 * hs);
             }
-            else
+            // Les têtes de Mistral 5 ne tournent pas.
+            else if (!m5)
             {
                 c->rope(g.q, g.cs, uT, H, lhd, half, neox, lqd, 2 * half);
                 if (owns) c->rope(g.k, g.cs, uT, LKVH, lhd, half, neox, lkvd, 2 * half);
             }
             if (owns) c->kv_store(g.k, g.v, lkvd, g.region, g.blocks, g.rows, uT, kl);
+            if (m5)
+            {
+                // L'index de Mistral 5 : une clé par position, que le processeur lira au-delà du budget.
+                const metal_view keys = at(g.ik, sizeof(float) * static_cast<size_t>(slot) * g.capacity * static_cast<size_t>(ID));
+                product(L.index_k, g.xn, d, keys, ID, 1.0f, 0.0f);
+                c->layer_norm(keys, at(g.vectors, lv.index_k_norm), at(g.vectors, lv.index_k_bias), static_cast<unsigned>(ID), uT,
+                    static_cast<float>(cfg_.layer_norm_eps));
+            }
             if (q4)
             {
                 // L'index de Qwen 4 : ses requêtes, et les clés des groupes que la passe achève, rangées et tournées.
@@ -1742,6 +1943,22 @@ namespace gulliver
             }
 
             write();
+            if (m5)
+            {
+                write_streams(0, L);
+                const long df = cfg_.layer_ffn(li);
+                if (!cfg_.moe_layer(li) && df == 0) continue;
+                read(1, L, lv);
+                if (cfg_.moe_layer(li)) latent_mixture(L, lv);
+                else
+                {
+                    product(L.w_up, g.xn, d, g.up, df, 1.0f, 0.0f);
+                    c->clamped_square(g.up, static_cast<unsigned>(T * df));
+                    product(L.w_down, g.up, df, g.out, d, 1.0f, 0.0f);
+                }
+                write_streams(1, L);
+                continue;
+            }
 
             // Bloc feed-forward.
             read(1, L, lv);
@@ -1798,22 +2015,6 @@ namespace gulliver
                 if (!step)
                     c->moe_group(g.moe_ids, slots, static_cast<unsigned>(E), uT, g.moe_list, g.moe_counts, g.moe_work,
                         g.moe_dispatch, static_cast<unsigned>(de), static_cast<unsigned>(d));
-                auto experts = [&](const std::vector<weight_matrix>& M, const metal_buffer& x, long x_stride, unsigned x_div,
-                                   const metal_buffer& y, long y_stride) {
-                    const weight_matrix& W = M[0];
-                    /* Le pas d'un expert au suivant : lu sur le fichier, car la porte et la branche up de Gemma 4 26B-A4B
-                       partagent un tenseur (ffn_gate_up_exps), où un expert occupe le double des lignes de chacune. */
-                    const uint64_t expert_bytes = M.size() > 1 ? static_cast<uint64_t>(g.weight(M[1]) - g.weight(M[0]))
-                        : static_cast<uint64_t>(W.row_bytes) * static_cast<uint64_t>(W.rows);
-                    if (step)
-                        c->matvec_id(W.type, at(g.weights, g.weight(W)), W.rows, W.cols, expert_bytes, x,
-                            static_cast<unsigned>(x_stride), x_div, g.moe_ids, slots, y, static_cast<unsigned>(y_stride));
-                    else
-                        c->matmul_id(W.type, at(g.weights, g.weight(W)), W.rows, W.cols, expert_bytes,
-                            static_cast<uint64_t>(W.row_bytes), x, static_cast<unsigned>(x_stride), x_div, g.moe_list,
-                            g.moe_counts, g.moe_work, uT, g.moe_dispatch, W.rows == de ? 0 : 1, y,
-                            static_cast<unsigned>(y_stride));
-                };
                 experts(L.e_gate, g.xn, d, static_cast<unsigned>(K), g.moe_g, de);
                 experts(L.e_up, g.xn, d, static_cast<unsigned>(K), g.moe_u, de);
                 // GELU(porte) * up pour Gemma 4, SwiGLU sinon.
@@ -1921,7 +2122,11 @@ namespace gulliver
                 hS, 1.0f, 0.0f);
             c->hyper_mix(g.hn, g.hmix, g.hidden, uR, hl);
         }
-        for (long r = 0; r < R && !q4; ++r)
+        for (long r = 0; r < R && m5; ++r)
+            c->streams_read(at(g.hx, sizeof(float) * static_cast<size_t>(out_rows[static_cast<size_t>(r)] * hS)),
+                at(g.vectors, g.output_norm), at(g.hidden, sizeof(float) * static_cast<size_t>(r * d)), 1,
+                streams(out_read_, nullptr, nullptr));
+        for (long r = 0; r < R && !copies; ++r)
             c->rms_norm(at(g.x, sizeof(float) * out_rows[static_cast<size_t>(r)] * d), at(g.vectors, g.output_norm),
                 at(g.hidden, sizeof(float) * r * d), 1, d, d, d, eps);
         const float logit = cfg_.logit_scale != 1.0 ? static_cast<float>(1.0 / cfg_.logit_scale) : 1.0f;
@@ -1970,6 +2175,21 @@ namespace gulliver
                     pieces, T, wall, encoded, busy, span, ng, gap);
         }
 
+        // Les clés de l'index de Mistral 5, rendues au processeur.
+        if (m5)
+            for (const auto& s : batch.segments)
+            {
+                const long first = sequences_[static_cast<size_t>(s.sequence)]->length;
+                for (size_t sl = 0; sl < index_slots; ++sl)
+                {
+                    auto& to = index_groups_[static_cast<size_t>(s.sequence)][sl];
+                    if (to.size() != static_cast<size_t>(first * ID))
+                        throw std::runtime_error("cpu_runtime: the index of a sequence lacks keys");
+                    const float* from = static_cast<const float*>(g.ik.contents())
+                        + (sl * g.capacity + static_cast<size_t>(s.start)) * static_cast<size_t>(ID);
+                    to.insert(to.end(), from, from + s.count * ID);
+                }
+            }
         // Les groupes que la passe a achevés, rendus au processeur.
         if (q4)
             for (const auto& s : batch.segments)

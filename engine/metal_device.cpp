@@ -155,7 +155,8 @@ namespace gulliver
             "index_groups", "index_keep", "index_scores", "index_select",
             "attention_groups_1_64", "attention_groups_2_64", "attention_groups_4_64", "attention_groups_1_128", "attention_groups_2_128", "attention_groups_4_128",
             "attention_groups_1_256", "attention_groups_2_256", "attention_groups_4_256",
-            "mv_q2_K_id", "mv_q3_K_id", "mv_iq3_xxs_id", "mv_iq3_s_id", "mv_iq2_s_id", "mv_mxfp4_id" };
+            "mv_q2_K_id", "mv_q3_K_id", "mv_iq3_xxs_id", "mv_iq3_s_id", "mv_iq2_s_id", "mv_mxfp4_id",
+            "streams_read", "streams_write", "clamped_square", "layer_norm", "delta_product" };
         enum kernel_index
         {
             k_mv_q4_K, k_mv_q6_K, k_mv_q4_K_n, k_mv_q6_K_n, k_rms_norm, k_add_bias, k_silu_mul, k_rope, k_kv_store, k_prepare_queries,
@@ -177,7 +178,8 @@ namespace gulliver
             k_mv_iq4_xs, k_mv_iq4_xs_n, k_mv_iq4_xs_id, k_dequant_iq4_xs, k_dequant_h_iq4_xs,
             k_hyper_norm, k_hyper_act, k_hyper_mix, k_hyper_write, k_ngram_gate, k_ngram_conv, k_ngram_keep,
             k_index_groups, k_index_keep, k_index_scores, k_index_select, k_attention_groups,
-            k_mv_q2_K_id = k_attention_groups + 9, k_mv_q3_K_id, k_mv_iq3_xxs_id, k_mv_iq3_s_id, k_mv_iq2_s_id, k_mv_mxfp4_id, k_count
+            k_mv_q2_K_id = k_attention_groups + 9, k_mv_q3_K_id, k_mv_iq3_xxs_id, k_mv_iq3_s_id, k_mv_iq2_s_id, k_mv_mxfp4_id,
+            k_streams_read, k_streams_write, k_clamped_square, k_layer_norm, k_delta_product, k_count
         };
 
         // La variante de l'attention pour rep têtes de requête par tête de clés et valeurs et des têtes de hd
@@ -900,6 +902,73 @@ namespace gulliver
         impl_->grid(l.width, l.streams, tokens);
     }
 
+    void metal_device::commands::streams_read(metal_view x, metal_view norm, metal_view y, unsigned tokens,
+        const streams_layout& l)
+    {
+        if (tokens == 0) return;
+        if (l.streams > 4) throw std::invalid_argument("metal_device: more than 4 streams");
+        impl_->use(k_streams_read);
+        impl_->bind(x, 0);
+        impl_->bind(norm, 1);
+        impl_->bind(y, 2);
+        impl_->args(l, 3);
+        impl_->groups(tokens, 1, 1, reduction_threads(l.width));
+    }
+
+    void metal_device::commands::streams_write(metal_view x, metal_view y, unsigned tokens, const streams_layout& l)
+    {
+        if (tokens == 0) return;
+        if (l.streams > 4) throw std::invalid_argument("metal_device: more than 4 streams");
+        impl_->use(k_streams_write);
+        impl_->bind(x, 0);
+        impl_->bind(y, 1);
+        impl_->args(l, 2);
+        impl_->grid(l.width, tokens, 1);
+    }
+
+    void metal_device::commands::clamped_square(metal_view x, unsigned n)
+    {
+        if (n == 0) return;
+        impl_->use(k_clamped_square);
+        impl_->bind(x, 0);
+        impl_->grid(n, 1, 1);
+    }
+
+    void metal_device::commands::layer_norm(metal_view x, metal_view weights, metal_view bias, unsigned width,
+        unsigned rows, float eps)
+    {
+        if (rows == 0) return;
+        struct { uint32_t width; float eps; } const a = { width, eps };
+        impl_->use(k_layer_norm);
+        impl_->bind(x, 0);
+        impl_->bind(weights, 1);
+        impl_->bind(bias, 2);
+        impl_->args(a, 3);
+        impl_->groups(rows, 1, 1, 32);
+    }
+
+    void metal_device::commands::delta_product(metal_view mix, metal_view alpha, metal_view beta, metal_view z,
+        metal_view states, metal_view segments, unsigned n_segments, metal_view dt_bias, metal_view ssm_a,
+        metal_view norm, metal_view out, const delta_layout& l)
+    {
+        if (n_segments == 0) return;
+        if (l.N == 0 || l.N > 3 || l.S > 512 || l.V > 256)
+            throw std::invalid_argument("metal_device: a delta product outside of what its kernel holds");
+        impl_->use(k_delta_product);
+        impl_->bind(mix, 0);
+        impl_->bind(alpha, 1);
+        impl_->bind(beta, 2);
+        impl_->bind(z, 3);
+        impl_->bind(states, 4);
+        impl_->bind(segments, 5);
+        impl_->bind(dt_bias, 6);
+        impl_->bind(ssm_a, 7);
+        impl_->bind(norm, 8);
+        impl_->bind(out, 9);
+        impl_->args(l, 10);
+        impl_->groups(l.H, n_segments, 1, (l.V + 31) / 32 * 32);
+    }
+
     void metal_device::commands::ngram_gate(metal_view keys, metal_view queries, metal_view values, metal_view y,
         unsigned tokens, const hyper_layout& l)
     {
@@ -1166,7 +1235,7 @@ namespace gulliver
     }
 
     void metal_device::commands::moe_route(metal_view logits, unsigned experts, unsigned top_k, bool norm,
-        metal_view ids, metal_view weights, unsigned tokens, bool sigmoid, metal_view bias, const metal_view* scale)
+        metal_view ids, metal_view weights, unsigned tokens, unsigned sigmoid, metal_view bias, const metal_view* scale)
     {
         if (tokens == 0) return;
         if (top_k == 0 || top_k > 32 || top_k > experts)
@@ -1176,7 +1245,7 @@ namespace gulliver
         impl_->bind(ids, 1);
         impl_->bind(weights, 2);
         if (experts > 1024) throw std::invalid_argument("metal_device: a routing among more than 1024 experts");
-        const route_args a = { experts, top_k, norm ? 1u : 0u, sigmoid ? 1u : 0u, scale ? 1u : 0u };
+        const route_args a = { experts, top_k, norm ? 1u : 0u, sigmoid, scale ? 1u : 0u };
         impl_->args(a, 3);
         impl_->bind(bias, 4);
         // Sans échelle, le noyau ne lit pas scale : bias le remplace.

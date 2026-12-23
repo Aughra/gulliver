@@ -102,8 +102,30 @@ Si m6 n'est pas fini dimanche, le modèle passe lundi sur le processeur, plus le
 - Juge : llama.cpp b13642, gardé dans `build/`, à côté du llama.cpp de la mesure, qui n'est pas mis à jour.
 - Fichier IQ3_XXS plutôt que IQ2_XXS (26,8 Go) : moins de perte, et il tient quand le modèle du service est au repos.
 
+## m7 en détail : le service et la mesure du lundi
+
+**Constat** : le modèle du service (25 Go) et Mistral 5 (41,4 Go) dépassent ensemble la limite du GPU (55,7 Go). Côte à côte, le Mac écrit 8,7 Go sur le disque en 14 secondes. Rien ne l'empêche aujourd'hui, ni dans le service ni le lundi.
+
+| Ordre | Fichier | Changement | Vérification |
+|---|---|---|---|
+| 1 | `host/service.cpp`, `load_model` | refuser un modèle qui, ajouté à ceux déjà chargés, dépasse 81 % de la mémoire ; dire lesquels mettre au repos | test d'une fonction à part ; essai réel : Mistral refusé pendant que l'autre est chargé, l'autre continue de répondre |
+| 2 | page | le message en français pour ce refus | bench de la page |
+| 3 | import | le fichier de Mistral entre dans Gulliver, est approuvé, reçoit une fonction | une réponse avec raisonnement et un appel d'outil par le service |
+| 4 | `tools/bench_modeles.sh` | les modèles qui ne tiennent pas à côté du service passent en dernier, ensemble, service arrêté proprement puis relancé (aussi en cas d'erreur) ; coupure si la mémoire déborde sur le disque | essai sur Mistral et un petit modèle, sans écrire dans le conseil de la semaine |
+| 5 | documents, épisode du blog, test complet, version | | |
+
+**Ce qui pourrait casser** : deux modèles moyens chargés ensemble aujourd'hui doivent le rester (limite à 81 %, celle du GPU, pas à 75 %) ; un arrêt du script au milieu ne doit pas laisser le service éteint ; les choix de modèle des profils ne doivent pas se perdre.
+
+**Relectures** :
+
+1. **Retiré** : mettre au repos les modèles par les routes du service ; cela effacerait les choix des profils. L'arrêt propre garde tous les réglages. Retiré aussi : décharger d'office l'autre modèle ; un clic ne doit pas priver un profil du sien.
+2. **Ajouté** : la surveillance de la mémoire pendant les gros modèles ; la relance du service par un `trap`.
+3. **Changé** : les gros modèles passent tous à la fin, pour un seul arrêt du service au lieu de quatre par modèle.
+
 ## Avancement
 
+- 2026-12-23 : **m6 fait (9.24.0)** : calcul sur le GPU, perplexité 10,0566 (llama.cpp : 10,0571), écriture 35 à 36 tokens/s ; les autres modèles ne changent pas. m7 en cours.
+- 2026-12-23 : **m4 et m5 faits (9.23.0)** : vrai fichier au processeur (10,0320), formats des experts sur le GPU.
 - 2026-12-23 : **m3 fait (9.22.0)** : calcul sur le processeur, jugé contre une référence indépendante en double précision, sur un petit modèle inventé. m4 en cours : fichier téléchargé dans `build/essais-mistral5/`.
 - 2026-12-23 : **m1 et m2 faits (9.21.0)** : formats IQ3_XXS, IQ3_S, IQ2_S et MXFP4 sur le processeur, tokenizer `tekken-num3`, format de discussion. m3 (calcul sur le processeur) en cours : `engine/cpu_mistral5.cpp`.
 - 2026-12-23 : plan écrit et relu trois fois ; référence relue à la version b13642 (calcul inchangé depuis la proposition d'origine).

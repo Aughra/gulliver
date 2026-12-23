@@ -464,6 +464,131 @@ namespace
             + " tokens: largest error " + sci(worst));
     }
 
+    // Les calculs propres à Mistral 5, contre les formules de cpu_mistral5.cpp en double précision.
+    void test_mistral(metal_device& gpu, unsigned d, unsigned H, unsigned S, unsigned V, unsigned N, float decay_min)
+    {
+        const unsigned T = 11, R = 3, K = 4, C = H * S + N * H * (S + V), VD = H * V, ID = 128;
+        const unsigned conv = C * (K - 1), slot = conv + H * V * S + 5;
+        const double eps = 1e-5;
+        auto fill = [&](size_t count, float a) {
+            metal_buffer b = gpu.allocate(sizeof(float) * count);
+            float* p = static_cast<float*>(b.contents());
+            for (size_t i = 0; i < count; ++i) p[i] = uniform(-a, a);
+            return b;
+        };
+        auto at = [](metal_buffer& b) { return static_cast<float*>(b.contents()); };
+        auto copy = [&](metal_buffer& b, size_t n) { return std::vector<double>(at(b), at(b) + n); };
+        auto worse = [](double& worst, double got, double want, double scale) {
+            const double e = std::fabs(got - want) / scale;
+            if (!(e <= worst)) worst = e;
+        };
+        auto sig = [](double a) { return 1.0 / (1.0 + std::exp(-a)); };
+
+        metal_device::commands::streams_layout l;
+        l.width = d, l.streams = R, l.eps = static_cast<float>(eps);
+        for (float& v : l.read) v = uniform(-1, 1);
+        for (float& v : l.write) v = uniform(-1, 1);
+        for (float& v : l.mix) v = uniform(-1, 1);
+        const metal_device::commands::delta_layout dl{ C, H, N, S, V, slot, 5, conv, static_cast<float>(eps), decay_min };
+        metal_buffer X = fill(T * R * d, 3), W = fill(d, 1.5f), Y = fill(T * d, 1), U = fill(T * d, 2), Q = fill(T * d, 60),
+            LN = fill(T * ID, 4), LW = fill(ID, 1), LB = fill(ID, 1), MIX = fill(T * C, 1), Z = fill(T * VD, 3),
+            AL = fill(T * H, 4), BE = fill(T * N * H, 3), ST = fill(2 * slot, 0.2f), DT = fill(H, 1), A = fill(H, 0.2f),
+            NO = fill(VD, 1.5f), OUT = fill(T * VD, 1), SEG = gpu.allocate(6 * sizeof(int));
+        // Deux séquences, la seconde avant la première ; un oubli au-delà de 20, où softplus est l'identité.
+        const int segments[6] = { 1, 0, 4, 0, 4, 7 };
+        std::memcpy(SEG.contents(), segments, sizeof(segments));
+        for (unsigned h = 0; h < H; ++h) at(A)[h] = -std::fabs(at(A)[h]) - 0.01f;
+        at(AL)[0] = 25;
+        const auto x = copy(X, T * R * d), q = copy(Q, T * d), ln = copy(LN, T * ID), st = copy(ST, 2 * slot);
+        auto c = gpu.begin();
+        c->streams_read(X, W, Y, T, l);
+        c->streams_write(X, U, T, l);
+        c->clamped_square(Q, T * d);
+        c->layer_norm(LN, LW, LB, ID, T, 1e-6f);
+        c->delta_product(MIX, AL, BE, Z, ST, SEG, 2, DT, A, NO, OUT, dl);
+        c->finish();
+
+        double e_read = 0, e_write = 0, e_square = 0, e_norm = 0, e_state = 0, e_out = 0;
+        for (unsigned t = 0; t < T; ++t)
+        {
+            std::vector<double> y(d);
+            double ss = 0;
+            for (unsigned i = 0; i < d; ++i)
+            {
+                for (unsigned s = 0; s < R; ++s) y[i] += l.read[s] * x[(t * R + s) * d + i];
+                ss += y[i] * y[i];
+                for (unsigned a = 0; a < R; ++a)
+                {
+                    double o = l.write[a] * static_cast<double>(at(U)[t * d + i]);
+                    for (unsigned b = 0; b < R; ++b) o += l.mix[a * R + b] * x[(t * R + b) * d + i];
+                    worse(e_write, at(X)[(t * R + a) * d + i], o, 1);
+                }
+                const double v = q[t * d + i], r = v > 0 ? 16 * std::tanh(v / 16) : 0;
+                worse(e_square, at(Q)[t * d + i], r * r, r * r + 1e-2);
+            }
+            for (unsigned i = 0; i < d; ++i) worse(e_read, at(Y)[t * d + i], y[i] / std::sqrt(ss / d + eps) * at(W)[i], 1);
+            double mean = 0, var = 0;
+            for (unsigned i = 0; i < ID; ++i) mean += ln[t * ID + i] / ID;
+            for (unsigned i = 0; i < ID; ++i) var += (ln[t * ID + i] - mean) * (ln[t * ID + i] - mean) / ID;
+            for (unsigned i = 0; i < ID; ++i)
+                worse(e_norm, at(LN)[t * ID + i], (ln[t * ID + i] - mean) / std::sqrt(var + 1e-6) * at(LW)[i] + at(LB)[i], 1);
+        }
+        std::vector<double> state = st;
+        for (unsigned g = 0; g < 2; ++g)
+            for (int j = 0; j < segments[3 * g + 2]; ++j)
+                for (unsigned h = 0; h < H; ++h)
+                {
+                    const size_t t = segments[3 * g + 1] + j;
+                    const float* row = at(MIX) + t * C;
+                    double* mem = state.data() + segments[3 * g] * slot + 5 + conv + h * V * S;
+                    const double biased = static_cast<double>(at(AL)[t * H + h]) + at(DT)[h];
+                    double f = std::log1p(std::exp(biased)) * at(A)[h];
+                    if (decay_min < 0) f = std::clamp(f, static_cast<double>(decay_min), 0.0);
+                    for (unsigned i = 0; i < V * S; ++i) mem[i] *= std::exp(f);
+                    auto unit = [&](const float* v) {
+                        std::vector<double> u(v, v + S);
+                        double s = 0;
+                        for (double e : u) s += e * e;
+                        for (double& e : u) e /= std::sqrt(s + 1e-6);
+                        return u;
+                    };
+                    for (unsigned n = 0; n < N; ++n)
+                    {
+                        const auto k = unit(row + H * S + (n * H + h) * S);
+                        for (unsigned r = 0; r < V; ++r)
+                        {
+                            double dot = 0;
+                            for (unsigned i = 0; i < S; ++i) dot += mem[r * S + i] * k[i];
+                            const double delta = (row[H * S * (1 + N) + (n * H + h) * V + r] - dot)
+                                * sig(at(BE)[(t * N + n) * H + h]);
+                            for (unsigned i = 0; i < S; ++i) mem[r * S + i] += delta * k[i];
+                        }
+                    }
+                    const auto u = unit(row + h * S);
+                    std::vector<double> o(V);
+                    double ss = 0;
+                    for (unsigned r = 0; r < V; ++r)
+                    {
+                        for (unsigned i = 0; i < S; ++i) o[r] += mem[r * S + i] * u[i];
+                        const double z = at(Z)[t * VD + h * V + r];
+                        o[r] *= z * sig(z) / std::sqrt(static_cast<double>(S));
+                        ss += o[r] * o[r];
+                    }
+                    for (unsigned r = 0; r < V; ++r)
+                        worse(e_out, at(OUT)[t * VD + h * V + r], o[r] / std::sqrt(ss / V + eps) * at(NO)[h * V + r], 1);
+                }
+        // Hors des deux mémoires, rien ne doit bouger : state y garde la valeur de départ.
+        for (size_t i = 0; i < state.size(); ++i) worse(e_state, at(ST)[i], state[i], 1);
+        const std::string of = " (" + std::to_string(d) + ", " + std::to_string(H) + " heads of " + std::to_string(V) + "x"
+            + std::to_string(S) + ", " + std::to_string(N) + " updates): largest error ";
+        check(e_read < 1e-4, "streams_read" + of + sci(e_read));
+        check(e_write < 1e-5, "streams_write" + of + sci(e_write));
+        check(e_square < 1e-4, "clamped_square" + of + sci(e_square));
+        check(e_norm < 1e-5, "layer_norm" + of + sci(e_norm));
+        check(e_state < 1e-5, "delta_product memories" + of + sci(e_state));
+        check(e_out < 1e-4, "delta_product outputs" + of + sci(e_out));
+    }
+
     // Le flux élargi et les suites de mots de Qwen 4, contre les formules de cpu_qwen4.cpp en double précision.
     void test_hyper(metal_device& gpu, unsigned d)
     {
@@ -1215,6 +1340,8 @@ int main()
     test_norm_rope_gate(*gpu);
     test_hyper(*gpu, 2048);
     test_hyper(*gpu, 100);
+    test_mistral(*gpu, 3072, 24, 128, 64, 3, 0.0f);
+    test_mistral(*gpu, 100, 3, 32, 20, 2, -0.5f);
     // Un début de passe au milieu d'un groupe, moins de groupes que le budget, des notes égales, le vrai budget de 512.
     test_index_attention(*gpu, kv_format::q8, 256, 8, 303, 6, 20, false);
     test_index_attention(*gpu, kv_format::f16, 256, 8, 303, 6, 20, true);

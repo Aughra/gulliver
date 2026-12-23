@@ -101,8 +101,9 @@ namespace gulliver
             return std::regex_match(q, rx);
         }
 
-        bool quant_gpu(const std::string& q)
+        bool quant_gpu(const std::string& q, const std::string& arch)
         {
+            if (arch == "nemochonk") return quant_supported(q) && q != "F16" && q != "F32";
             return q == "Q4_K_M" || q == "Q4_K_S" || q == "Q4_K" || q == "Q6_K";
         }
 
@@ -234,7 +235,7 @@ namespace gulliver
             for (const auto& kv : c.items()) o[kv.first] = kv.second;
             // Les mélanges d'experts écrivent aussi sur le GPU depuis Gulliver 4.7.0 du fork.
             // Ceux de Gemma 4 restent sur le processeur.
-            o["gpu"] = c["compatible"].as_bool(false) && quant_gpu(q) && !processor_architectures.count(arch)
+            o["gpu"] = c["compatible"].as_bool(false) && quant_gpu(q, arch) && !processor_architectures.count(arch)
                 && !gemma4_experts(arch, repo);
             files.push_back(o);
         }

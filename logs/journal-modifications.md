@@ -1,3 +1,11 @@
+## 2026-12-23 — Calculer Mistral 5 sur le GPU (9.24.0)
+
+- **Quoi** : noyaux des copies du courant, des couches à mémoire et de l'activation bornée ; branche Mistral 5 dans la passe du GPU ; fiches des modèles et veille de la semaine à jour.
+- **Fichiers** : `engine/metal_kernels.metal`, `engine/metal_device.{h,cpp}`, `engine/cpu_runtime_metal.cpp`, `host/model_assess.cpp`, `host/hub.cpp`, `tools/modeles_semaine.cpp`, `tests/` (`test_metal`, `test_runtime`, `test_model_assess`, `tiny_gguf.h`), documents.
+- **Pourquoi** : étape m6 du plan `logs/plan-mistral5.md`.
+- **Étapes** : vrai modèle, 3 morceaux de 512 tokens : perplexité 10,0566 sur le GPU, 10,0320 sur le processeur, 10,0571 pour llama.cpp b13642 (processeur). Écriture 35 à 36,5 tokens/s contre 12 ; lecture de 1 900 tokens 225 à 306 tokens/s, Mac chargé (charge 9 à 10). Perplexité inchangée sur quatre autres modèles, vitesse d'écriture aussi (1,001 et 1,002).
+- **À savoir** : la tolérance du test arrondi suit l'écart que le seul format de la mémoire de contexte cause déjà sur le processeur (1,32 sur les logits) ; les calculs sans arrondi gardent 1 %. Les copies en demi-précision sont coupées pour ce modèle : 4 Go sans gain constaté. Le modèle du service a été mis au repos pour les mesures, puis remis, réglages identiques.
+
 ## 2026-12-23 — Ouvrir le vrai Mistral 5 et écrire ses formats pour le GPU (9.23.0)
 
 - **Quoi** : les tenseurs d'experts à quatre dimensions (la dernière de 1) sont acceptés ; noyaux Metal des experts pour Q2_K, Q3_K, IQ3_XXS, IQ3_S, IQ2_S et MXFP4. Aucun modèle ne les emploie encore.

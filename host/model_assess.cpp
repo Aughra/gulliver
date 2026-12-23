@@ -67,14 +67,19 @@ namespace gulliver
             if (j == i + 2 || j >= l.size() || l[j] != 'b') continue;
             if (j + 1 == l.size() || !word_char(l[j + 1])) return true;
         }
-        return lower(arch).find("moe") != std::string::npos;
+        return lower(arch).find("moe") != std::string::npos || arch == "nemochonk";
     }
 
     bool model_on_gpu(const std::string& arch, const std::string& quantization, bool moe)
     {
-        if ((moe && arch == "gemma4") || arch == "qwen4exp" || arch == "nemochonk") return false;
-        const bool wide = moe || starts_with(arch, "qwen35") || starts_with(arch, "lfm2");
+        if (moe && arch == "gemma4") return false;
+        const bool wide = moe || starts_with(arch, "qwen35") || starts_with(arch, "lfm2") || arch == "qwen4exp";
         const std::string q = lower(quantization);
+        // Les formats serrés des experts de Mistral 5, et celui que les fichiers de Qwen 4 emploient.
+        if (arch == "nemochonk")
+            for (const char* f : { "q2_k", "q3_k", "iq2_s", "iq3_xxs", "iq3_s", "mxfp4", "q4_k", "q5_k", "q6_k", "q8_0" })
+                if (starts_with(q, f)) return true;
+        if (arch == "qwen4exp" && starts_with(q, "iq4_xs")) return true;
         if (wide)
             return starts_with(q, "q4_k") || starts_with(q, "q5_k") || starts_with(q, "q6_k") || starts_with(q, "q5_0")
                 || starts_with(q, "q8_0");

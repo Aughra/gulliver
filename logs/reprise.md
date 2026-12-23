@@ -5,7 +5,7 @@
 ## État actuel
 
 - **2026-12-23 : pause levée par l'humain, service relancé.** Partie C, étape 10, Qwen4 35B A3B, en cours. Faites :
-  10a, 10b (9.17.0), 10c, 10d (9.18.0), 10f (9.18.1), g1 du GPU (9.19.0 : IQ4_XS), g2 et g3 (9.19.1 : noyaux), g4 (9.20.0 : branchement). Mistral 5 : m1 et m2 faits (9.21.0), m3 fait (9.22.0 : calcul sur le processeur, jugé sur un petit modèle), m4 fait (vrai fichier, dans `build/essais-mistral5/` : perplexité 10,03 contre 10,06 pour llama.cpp), m5 fait (9.23.0 : formats des experts sur le GPU), m6 en cours (calcul sur le GPU) (`logs/plan-mistral5.md`). Le modèle tourne sur le GPU, avec la même justesse que
+  10a, 10b (9.17.0), 10c, 10d (9.18.0), 10f (9.18.1), g1 du GPU (9.19.0 : IQ4_XS), g2 et g3 (9.19.1 : noyaux), g4 (9.20.0 : branchement). Mistral 5 : m1 et m2 faits (9.21.0), m3 fait (9.22.0 : calcul sur le processeur, jugé sur un petit modèle), m4 fait (vrai fichier, dans `build/essais-mistral5/` : perplexité 10,03 contre 10,06 pour llama.cpp), m5 fait (9.23.0 : formats des experts sur le GPU), m6 fait (9.24.0 : calcul sur le GPU, perplexité 10,06, écriture 35 à 36 tokens/s), m7 en cours (service et mesure du lundi) (`logs/plan-mistral5.md`). **Ne jamais charger Mistral 5 à côté du gros modèle du service** : le Mac déborde sur le disque. Qwen4 (`logs/plan-qwen4.md`). Le modèle tourne sur le GPU, avec la même justesse que
   llama.cpp ; ni images, ni essai par le service. Reste : la réponse gloutonne face à llama.cpp, la mesure alternée
   sur un Mac au calme (g5), puis 10h (service, blog). Détail : `logs/plan-qwen4.md`.
   **Prochain, avant tout le reste : lire Mistral 5 Nano (architecture `nemochonk`), à essayer lors de la mesure du

@@ -194,7 +194,7 @@ namespace
         n-grammes suivent donc la séquence.
     */
     void check_qwen4(cpu_runtime& rt, const std::vector<int>& tokens, const std::vector<float>& whole,
-        double tolerance, long most, const std::string& name)
+        double tolerance, long most, const std::string& name, double allowed = 0)
     {
         const long T = static_cast<long>(tokens.size()), V = rt.config().vocab;
         auto same = [&](const reading& got, const std::string& what) {
@@ -202,7 +202,7 @@ namespace
             for (long at : got.at) expected.insert(expected.end(), whole.begin() + at * V, whole.begin() + (at + 1) * V);
             const stats d = compare(expected.data(), got.logits.data(), static_cast<long>(got.at.size()), V);
             report(what.c_str(), d);
-            expect(!got.at.empty() && d.scale > 0 && d.max_abs <= tolerance * std::max(1.0, d.scale), what);
+            expect(!got.at.empty() && d.scale > 0 && d.max_abs <= std::max(allowed, tolerance * std::max(1.0, d.scale)), what);
         };
 
         const int a = rt.create_sequence();
@@ -262,10 +262,101 @@ namespace
         expect(rt.kv_bytes_used() == 0, name + ", every block returned");
     }
 
-    void synthetic_mistral5(const std::string& folder)
+    void on_the_gpu(const std::shared_ptr<model_file>& file, const model_config& cfg, thread_pool& pool,
+        const std::vector<int>& tokens, const std::string& model)
+    {
+        const long T = static_cast<long>(tokens.size());
+        // Le modèle élargi, sur le GPU : contre la lecture d'un coup du processeur, dans les deux formats
+        // des clés et valeurs.
+        std::string why;
+        std::unique_ptr<metal_device> gpu = metal_device::open(why);
+        if (!gpu)
+        {
+            std::printf("%s on the GPU: skipped, %s\n", model.c_str(), why.c_str());
+            return;
+        }
+        // En floats, la limite serrée prouve la reprise, l'index et l'historique ; en demi-précision, un
+        // expert qui change sur un arrondi écarte les logits de quelques centièmes (mesuré : 0,21 au plus,
+        // contre 0,04 en floats).
+        struct gpu_case { kv_format kv; bool half; double tolerance; const char* name; };
+        const gpu_case cases[] = {
+            { kv_format::f16, false, 1e-2, "on the GPU, floats" },
+            { kv_format::q8, false, 1e-2, "on the GPU, floats, 8 bits" },
+            { kv_format::f16, true, 1e-1, "on the GPU, half" },
+            { kv_format::q8, true, 1e-1, "on the GPU, half, 8 bits" } };
+        // Mistral 5 est plus sensible à un arrondi : sa limite est l'écart que le seul format du cache fait
+        // déjà sur le processeur. Les floats gardent leur limite serrée.
+        stats rounding;
+        if (cfg.mistral5)
+        {
+            cpu_runtime floats(file, cfg, pool, size_t(256) << 20, 16, kv_format::f16);
+            cpu_runtime bytes(file, cfg, pool, size_t(256) << 20, 16, kv_format::q8);
+            const std::vector<float> a = run_whole(floats, tokens), b = run_whole(bytes, tokens);
+            rounding = compare(a.data(), b.data(), T, cfg.vocab);
+            report((model + ", 8 bits against floats on the processor").c_str(), rounding);
+        }
+        for (const auto& [f, half, tolerance, title] : cases)
+        {
+            const bool exact = f == kv_format::f16 && !half;
+            // En logits, pas en part : une lecture courte a des logits plus petits, pas des arrondis plus petits.
+            const double allowed = exact ? 0 : rounding.max_abs;
+            const std::string name = model + " " + title;
+            cpu_runtime cpu(file, cfg, pool, size_t(256) << 20, 16, f);
+            const std::vector<float> whole = run_whole(cpu, tokens);
+            cpu_runtime rt(file, cfg, pool, size_t(256) << 20, 16, f);
+            rt.set_gpu_prompts(9, 4096, half);
+            rt.set_gpu(*gpu, [](int, const std::string& m) { std::printf("%s\n", m.c_str()); });
+            rt.check_gpu();
+            expect(rt.gpu_use().state == "on", name + ", accepted");
+            // Un écart nul dirait que le processeur a calculé les deux.
+            reading once;
+            const int seq = rt.create_sequence();
+            read_on(rt, seq, tokens, 0, T, metal_device::max_tokens, once);
+            rt.release_sequence(seq);
+            expect(!std::equal(once.logits.end() - cfg.vocab, once.logits.end(), whole.end() - cfg.vocab),
+                name + ", computed by the GPU");
+            if (cfg.mistral5 && !exact)
+            {
+                std::vector<float> expected;
+                for (long row : once.at)
+                    expected.insert(expected.end(), whole.begin() + row * cfg.vocab, whole.begin() + (row + 1) * cfg.vocab);
+                const stats d = compare(expected.data(), once.logits.data(), static_cast<long>(once.at.size()), cfg.vocab);
+                expect(d.mean_kl <= rounding.mean_kl, name + ", no further than the cache format");
+            }
+            check_qwen4(rt, tokens, whole, tolerance, metal_device::max_tokens, name, allowed);
+            if (cfg.mistral5)
+            {
+                // Au-delà du budget de l'index, le processeur continue avec la mémoire et les clés que le GPU a écrites.
+                // Des passes de 24 tokens au moins : en dessous, il arrondit ses produits à des entiers.
+                std::vector<int> longer = tokens;
+                while (static_cast<long>(longer.size()) < cfg.index_budget + 200) longer.push_back(longer[longer.size() - 700]);
+                const long end = static_cast<long>(longer.size());
+                const std::vector<float> all = run_whole(cpu, longer);
+                reading across;
+                const int far = rt.create_sequence();
+                long at = 0;
+                for (const long to : { 900L, cfg.index_budget - 20, cfg.index_budget + 30, end })
+                {
+                    read_on(rt, far, longer, at, to - at, metal_device::max_tokens, across);
+                    at = to;
+                }
+                rt.release_sequence(far);
+                std::vector<float> expected;
+                for (long row : across.at)
+                    expected.insert(expected.end(), all.begin() + row * cfg.vocab, all.begin() + (row + 1) * cfg.vocab);
+                const stats d2 = compare(expected.data(), across.logits.data(), static_cast<long>(across.at.size()), cfg.vocab);
+                report((name + ", beyond the index").c_str(), d2);
+                expect(d2.max_abs <= std::max(allowed, tolerance * std::max(1.0, d2.scale)), name + ", beyond the index");
+            }
+            // Une passe qui échoue rend le modèle au processeur.
+            expect(rt.gpu_use().state == "on", name + ", no pass failed");
+        }
+    }
+
+    void synthetic_mistral5(const std::string& folder, bool wide)
     {
         const std::string path = folder + "test_runtime_mistral5.gguf";
-        const gulliver_test::tiny_gguf model = gulliver_test::tiny_gguf_writer().build_mistral5();
+        const gulliver_test::tiny_gguf model = gulliver_test::tiny_gguf_writer().build_mistral5(wide);
         if (!model.save(path, model.bytes))
         {
             expect(false, "write the small Mistral 5 model");
@@ -284,7 +375,8 @@ namespace
                 t = static_cast<int>((state >> 8) % 257);
             }
             thread_pool pool(4);
-            for (const kv_format kv : { kv_format::f16, kv_format::q8 })
+            if (wide) on_the_gpu(file, cfg, pool, tokens, "mistral5");
+            else for (const kv_format kv : { kv_format::f16, kv_format::q8 })
             {
                 cpu_runtime rt(file, cfg, pool, size_t(64) << 20, 16, kv);
                 check_qwen4(rt, tokens, run_whole(rt, tokens), 1e-3, T, kv == kv_format::q8 ? "mistral5, 8 bits" : "mistral5");
@@ -322,46 +414,7 @@ namespace
             }
             else
             {
-                // Le modèle élargi, sur le GPU : contre la lecture d'un coup du processeur, dans les deux formats
-                // des clés et valeurs.
-                std::string why;
-                std::unique_ptr<metal_device> gpu = metal_device::open(why);
-                if (!gpu)
-                {
-                    std::printf("qwen4 on the GPU: skipped, %s\n", why.c_str());
-                    std::remove(path.c_str());
-                    return;
-                }
-                // En floats, la limite serrée prouve la reprise, l'index et l'historique ; en demi-précision, un
-                // expert qui change sur un arrondi écarte les logits de quelques centièmes (mesuré : 0,21 au plus,
-                // contre 0,04 en floats).
-                struct gpu_case { kv_format kv; bool half; double tolerance; const char* name; };
-                const gpu_case cases[] = {
-                    { kv_format::f16, false, 1e-2, "qwen4 on the GPU, floats" },
-                    { kv_format::q8, false, 1e-2, "qwen4 on the GPU, floats, 8 bits" },
-                    { kv_format::f16, true, 1e-1, "qwen4 on the GPU, half" },
-                    { kv_format::q8, true, 1e-1, "qwen4 on the GPU, half, 8 bits" } };
-                for (const auto& [f, half, tolerance, title] : cases)
-                {
-                    const std::string name = title;
-                    cpu_runtime cpu(file, cfg, pool, size_t(256) << 20, 16, f);
-                    const std::vector<float> whole = run_whole(cpu, tokens);
-                    cpu_runtime rt(file, cfg, pool, size_t(256) << 20, 16, f);
-                    rt.set_gpu_prompts(9, 4096, half);
-                    rt.set_gpu(*gpu, [](int, const std::string& m) { std::printf("%s\n", m.c_str()); });
-                    rt.check_gpu();
-                    expect(rt.gpu_use().state == "on", name + ", accepted");
-                    // Un écart nul dirait que le processeur a calculé les deux.
-                    reading once;
-                    const int seq = rt.create_sequence();
-                    read_on(rt, seq, tokens, 0, T, metal_device::max_tokens, once);
-                    rt.release_sequence(seq);
-                    expect(!std::equal(once.logits.end() - cfg.vocab, once.logits.end(), whole.end() - cfg.vocab),
-                        name + ", computed by the GPU");
-                    check_qwen4(rt, tokens, whole, tolerance, metal_device::max_tokens, name);
-                    // Une passe qui échoue rend le modèle au processeur.
-                    expect(rt.gpu_use().state == "on", name + ", no pass failed");
-                }
+                on_the_gpu(file, cfg, pool, tokens, "qwen4");
             }
         }
         std::remove(path.c_str());
@@ -419,7 +472,8 @@ namespace
         std::remove(path.c_str());
         synthetic_qwen4(folder, false);
         synthetic_qwen4(folder, true);
-        synthetic_mistral5(folder);
+        synthetic_mistral5(folder, false);
+        synthetic_mistral5(folder, true);
         if (failures)
         {
             std::printf("%d checks FAILED\n", failures);

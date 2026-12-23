@@ -60,7 +60,8 @@ namespace
 {
     // Les architectures que le moteur lit (engine/model_config.cpp, read_model_config).
     const std::set<std::string> archs = {"llama", "mistral", "mistral3", "granite", "qwen2", "qwen3", "qwen3vl", "mixtral",
-        "granitemoe", "qwen3moe", "qwen3vlmoe", "qwen35moe", "qwen4exp", "phi3", "qwen35", "gemma4", "gemma3", "lfm2", "lfm2moe"};
+        "granitemoe", "qwen3moe", "qwen3vlmoe", "qwen35moe", "qwen4exp", "nemochonk", "phi3", "qwen35", "gemma4", "gemma3", "lfm2",
+        "lfm2moe"};
     const int hub_top = 5;
     const std::vector<std::pair<std::string, std::string>> hub_sorts = {{"downloads", "les plus téléchargés"},
         {"trendingScore", "les plus tendance"}, {"likes", "les plus aimés"}, {"createdAt", "les plus récents"},

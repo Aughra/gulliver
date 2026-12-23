@@ -316,6 +316,38 @@ namespace gulliver
             void hyper_act(metal_view lo, metal_view inject, unsigned tokens, const hyper_layout& l);
             void hyper_mix(metal_view x, metal_view mix, metal_view y, unsigned tokens, const hyper_layout& l);
             void hyper_write(metal_view x, metal_view inject, metal_view y, unsigned tokens, const hyper_layout& l);
+            // Les copies du courant de Mistral 5, et ses couches linéaires, disposées comme streams_args et delta_args.
+            struct streams_layout
+            {
+                uint32_t width = 0;
+                uint32_t streams = 0;
+                float eps = 0;
+                float read[4] = {};
+                float write[4] = {};
+                float mix[16] = {};
+            };
+            struct delta_layout
+            {
+                uint32_t C = 0, H = 0, N = 0, S = 0, V = 0;
+                uint32_t slot_floats = 0, layer_offset = 0, conv_floats = 0;
+                float eps = 0;
+                float decay_min = 0;
+            };
+
+            /*!
+                Mistral 5 (9.24.0), comme cpu_mistral5.cpp : streams_read donne à un bloc la somme pesée et normalisée
+                des copies, streams_write les mélange et leur ajoute sa sortie y.  clamped_square est l'activation de
+                ses blocs, layer_norm la norme centrée des clés de son index.  delta_product tient la mémoire de chaque
+                tête d'une couche linéaire, après gdn_conv : N corrections par token, puis la lecture, sa porte z et sa
+                norme (H * V valeurs par token dans out).
+            !*/
+            void streams_read(metal_view x, metal_view norm, metal_view y, unsigned tokens, const streams_layout& l);
+            void streams_write(metal_view x, metal_view y, unsigned tokens, const streams_layout& l);
+            void clamped_square(metal_view x, unsigned n);
+            void layer_norm(metal_view x, metal_view weights, metal_view bias, unsigned width, unsigned rows, float eps);
+            void delta_product(metal_view mix, metal_view alpha, metal_view beta, metal_view z, metal_view states,
+                metal_view segments, unsigned n_segments, metal_view dt_bias, metal_view ssm_a, metal_view norm,
+                metal_view out, const delta_layout& l);
             /*!
                 Les suites de mots de Qwen 4, comme cpu_runtime::ngram_embedding() : la porte de chaque copie, puis la
                 convolution dilatée des tokens d'une séquence, dont history garde les (taps - 1) * dilation lignes
@@ -387,9 +419,10 @@ namespace gulliver
                 unsigned x_stride, metal_view y, unsigned y_stride);
             // Softmax des logits (experts par token), les top_k plus probables dans ids et weights ; avec sigmoid
             // (LFM2-MoE), le choix sur sigmoid(logit) + bias et les poids sigmoid(logit) renormalisés ; avec scale
-            // (Gemma 4 26B-A4B), le poids de chaque expert choisi multiplié ensuite par scale[expert].
+            // (Gemma 4 26B-A4B), le poids de chaque expert choisi multiplié ensuite par scale[expert]. sigmoid = 2
+            // (Mistral 5) : le bias s'ajoute au logit, avant la sigmoïde.
             void moe_route(metal_view logits, unsigned experts, unsigned top_k, bool norm, metal_view ids,
-                metal_view weights, unsigned tokens, bool sigmoid, metal_view bias, const metal_view* scale = nullptr);
+                metal_view weights, unsigned tokens, unsigned sigmoid, metal_view bias, const metal_view* scale = nullptr);
             // g[t] = sigmoid(x[t] . w), x de d valeurs par token.
             void shared_gate(metal_view x, metal_view w, metal_view g, unsigned d, unsigned tokens);
             // x[t] += scale * (sum_k weights[t][k] y[t * top_k + k] + g[t] shared[t]), shared seulement s'il est donné ;
