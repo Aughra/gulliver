@@ -2,14 +2,14 @@
 // License: Boost Software License   See LICENSE.txt for the full license.
 
 /*
-    Les outils du mode agent, tous exécutés dans cette page, sans réseau : une calculatrice,
-    un interpréteur JavaScript isolé dans un cadre sandbox, la recherche, le plan et la lecture
-    des documents de la discussion et de son projet (une présentation diapositive par
-    diapositive, un document Word page par page, un classeur feuille par feuille), la recherche
-    dans les autres discussions, la date, et la création de fichiers proposés au téléchargement.
+    Les outils du mode agent, sans réseau extérieur : leurs définitions, et ceux que la page exécute, un interpréteur
+    JavaScript isolé dans un cadre sandbox, la recherche dans les documents de la discussion et de son projet, la
+    recherche dans les autres discussions et la date.  Le service exécute depuis la 9.32.0 la calculatrice, le plan et
+    la lecture des documents et la création de fichiers, et contrôle les appels répétés (host/agent_tools.cpp, route
+    /gulliver/v1/agent/call).
 */
 
-import { outline, partText } from './documents.js';
+import * as api from './api.js';
 
 export const definitions = [
   {
@@ -136,270 +136,8 @@ export const agentInstructions = 'You can call tools. Call a tool when it gives 
   'document, list its parts, then read them one after the other), earlier work with search_discussions. ' +
   'After the tool results, answer the user directly.';
 
-/*
-    Le garde-fou d'une réponse contre les appels qu'un modèle répète, comme le fait un petit modèle quand les résultats
-    ne contiennent pas ce qu'il cherche (repris de l'original, Albireo 1.0.15).  Un appel qui donne à un outil les
-    arguments d'un appel antérieur de la réponse, dont le modèle lit encore tout le résultat, ne s'exécute pas
-    ('repeat') ; un appel qui a échoué s'exécute une fois de plus.  Une recherche ne s'exécute pas quand ses mots, mots
-    courants, élisions et identifiants à trous (CVE-2026-XXXX) mis à part, contiennent ceux de sameSubject recherches
-    antérieures de son outil ou sont contenus par eux, en faisant au moins la moitié, comme la même recherche avec un
-    mot ou une année de plus ('repeat'), ni au-delà de searchBudget recherches de son outil dans la réponse ('budget').
-    Une recherche qui change un mot pour un autre, comme la même question sur une autre ville, une autre année ou une
-    autre vitamine, s'exécute.  check() dit pourquoi un appel ne s'exécute pas, ou '' quand il s'exécute ; record()
-    garde un appel exécuté et s'il a réussi.
-*/
+// Le nombre de recherches d'un même outil dans une réponse, comme agent_search_budget du service (host/agent_tools.h).
 export const searchBudget = 8;
-const sameSubject = 2;
-const searchTools = ['web_search', 'search_documents', 'search_discussions'];
-/*
-    Les mots qui ne disent rien du sujet d'une recherche, en anglais et dans les langues que l'original propose.  Les
-    lettres seules restent, puisqu'elles nomment des choses (vitamine D, plan B) ; les articles et prépositions élidés du
-    français et de l'italien (l', d', qu', dell') partent avec leur apostrophe.
-*/
-const commonWords = new Set(('an and are as at be by for from how in is it of on the to what when where which '
-  + 'who why with au aux ce ces dans de des du en est et la le les ou par pour que quel quelle quels quelles qui sur '
-  + 'un une am auf das dem den der die ein eine einem einen einer fur im ist mit oder und vom von was wie zu zum zur '
-  + 'al alla che come con da dei del della delle di gli il lo nel nella per quale su uno como cual el las los para '
-  + 'por una unas unos').split(' '));
-const elision = /(^|[^a-z])(?:c|d|j|l|m|n|qu|s|t|all|dall|dell|nell|sull)['’]/g;
-
-// Les mots d'une recherche, dans toute écriture, sans ses mots courants, ses élisions, ses trous et ses accents.
-function searchWords(query) {
-  return new Set(String(query || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
-    .replace(elision, '$1 ').split(/[^\p{L}\p{M}\p{N}]+/u)
-    .filter((w) => w && !commonWords.has(w) && !/^x{3,}$/.test(w)));
-}
-
-// Le texte d'un appel qui le compare aux autres : son outil et ses arguments.
-export function callKey(name, argumentsText) {
-  return name + ' ' + argumentsKey(argumentsText);
-}
-
-// Le résultat d'un appel qui répète un appel antérieur de son étape, exécuté une seule fois.
-export const duplicateText = 'Not run: this call is the same as an earlier call of this step, whose result is above.';
-
-// Si deux recherches portent sur un même sujet : les mots de l'une contiennent ceux de l'autre, la moitié des siens au moins.
-function sameWords(a, b) {
-  const small = a.size <= b.size ? a : b;
-  const large = small === a ? b : a;
-  for (const w of small) if (!large.has(w)) return false;
-  return 2 * small.size >= large.size;
-}
-
-// Les arguments d'un appel en un seul texte, leurs clés dans l'ordre, une recherche sans sa casse ni ses espaces en trop.
-function argumentsKey(argumentsText) {
-  let args;
-  try {
-    args = JSON.parse(argumentsText || '{}');
-  } catch (e) {
-    return String(argumentsText || '');
-  }
-  if (!args || typeof args !== 'object' || Array.isArray(args)) return JSON.stringify(args);
-  const out = {};
-  for (const k of Object.keys(args).sort()) {
-    out[k] = k === 'query' && typeof args[k] === 'string' ? args[k].toLowerCase().replace(/\s+/g, ' ').trim() : args[k];
-  }
-  return JSON.stringify(out);
-}
-
-function queryOf(argumentsText) {
-  try {
-    const args = JSON.parse(argumentsText || '{}');
-    return args && typeof args.query === 'string' ? args.query : '';
-  } catch (e) {
-    return '';
-  }
-}
-
-export function callGuard() {
-  // Les appels exécutés, par leur outil et leurs arguments : {call, ok, retried}.
-  const calls = new Map();
-  const searches = new Map();
-  return {
-    // seen(call) dit si la requête du modèle contient tout le résultat d'un appel antérieur.
-    check(name, argumentsText, seen) {
-      const earlier = calls.get(callKey(name, argumentsText));
-      if (earlier && (earlier.ok || earlier.retried) && seen(earlier.call)) return 'repeat';
-      if (!searchTools.includes(name)) return '';
-      const done = searches.get(name) || [];
-      if (done.length >= searchBudget) return 'budget';
-      // Une recherche qui a échoué, exécutée une fois de plus, ou dont le résultat a quitté la requête, s'exécute.
-      if (earlier) return '';
-      const words = searchWords(queryOf(argumentsText));
-      return done.filter((w) => sameWords(w, words)).length >= sameSubject ? 'repeat' : '';
-    },
-    record(name, argumentsText, call, ok) {
-      const key = callKey(name, argumentsText);
-      calls.set(key, { call, ok, retried: calls.has(key) });
-      if (!searchTools.includes(name)) return;
-      const done = searches.get(name) || [];
-      done.push(searchWords(queryOf(argumentsText)));
-      searches.set(name, done);
-    }
-  };
-}
-
-/*
-    Le résultat d'un appel que le garde-fou n'exécute pas : il demande au modèle de répondre avec les résultats qu'il a
-    et d'y prendre ses identifiants, faute de quoi un petit modèle en invente (des numéros de CVE, entre autres).
-*/
-export function refusalText(reason) {
-  return (reason === 'budget' ? 'Not run: this answer has run its ' + searchBudget + ' searches.'
-    : 'Not run: this call repeats earlier calls of this answer, whose results are above.')
-    + ' Answer the user now with the results above, and take from them the identifiers, names and dates you give. '
-    + 'When they do not hold what was asked, say so, then answer with what they hold that comes closest, and with '
-    + 'what you know only when you are sure of it, saying that it may be out of date.';
-}
-
-/*
-    Une expression dans la notation que lit la calculatrice.  Les signes de multiplication, de
-    division et de soustraction deviennent *, / et -, les groupes de milliers écrits avec des
-    espaces se rejoignent ("2 340"), une virgule entre deux chiffres hors des arguments d'une
-    fonction est une virgule décimale ("17,5"), et le mot qui suit un pourcentage dans les langues
-    de l'interface ("17.5% of 2340", "17,5 % de 2 340") devient un produit.
-*/
-function normalizeExpression(text) {
-  const s = String(text).replace(/\*\*/g, '^').replace(/[×·]/g, '*').replace(/÷/g, '/').replace(/[−–]/g, '-')
-    .replace(/[   ]/g, ' ')
-    .replace(/%\s*(of|de|du|des|von|vom|der|di|del|della|dello|dei|delle)(?![\p{L}\p{N}_])/giu, '%*')
-    .replace(/(\d) (?=\d{3}(?!\d))/g, '$1');
-  let out = '';
-  // Pour chaque parenthèse ouverte, true quand elle ouvre les arguments d'une fonction.
-  const calls = [];
-  for (let k = 0; k < s.length; ++k) {
-    const c = s[k];
-    if (c === '(') calls.push(/[A-Za-z_][A-Za-z0-9_]*\s*$/.test(out));
-    else if (c === ')') calls.pop();
-    else if (c === ',' && !calls[calls.length - 1] && /\d$/.test(out) && /\d/.test(s[k + 1] || '')) {
-      out += '.';
-      continue;
-    }
-    out += c;
-  }
-  return out;
-}
-
-/*
-    De l'arithmétique sans eval : une descente récursive sur les nombres, les opérateurs et les
-    fonctions.  Un % après une valeur est un pourcentage, sauf si une valeur le suit, ce qui en fait
-    le reste d'une division.
-*/
-function calculate(expression) {
-  const s = normalizeExpression(expression);
-  let i = 0;
-  const functions = {
-    sqrt: Math.sqrt, cbrt: Math.cbrt, abs: Math.abs, exp: Math.exp, ln: Math.log, log: Math.log10, log10: Math.log10,
-    log2: Math.log2, sin: Math.sin, cos: Math.cos, tan: Math.tan, asin: Math.asin, acos: Math.acos, atan: Math.atan,
-    floor: Math.floor, ceil: Math.ceil, round: Math.round, min: Math.min, max: Math.max, pow: Math.pow, sign: Math.sign
-  };
-  const constants = { pi: Math.PI, e: Math.E, tau: 2 * Math.PI };
-  const space = () => { while (i < s.length && /\s/.test(s[i])) ++i; };
-  const fail = (m) => { throw new Error(m + ' at position ' + i); };
-  function primary() {
-    space();
-    if (s[i] === '(') {
-      ++i;
-      const v = sum();
-      space();
-      if (s[i] !== ')') fail('")" expected');
-      ++i;
-      return v;
-    }
-    if (s[i] === '-') { ++i; return -power(); }
-    if (s[i] === '+') { ++i; return power(); }
-    const num = /^(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?/.exec(s.slice(i));
-    if (num) { i += num[0].length; return parseFloat(num[0]); }
-    const id = /^[a-zA-Z_][a-zA-Z0-9_]*/.exec(s.slice(i));
-    if (id) {
-      i += id[0].length;
-      const name = id[0].toLowerCase();
-      space();
-      if (s[i] === '(') {
-        ++i;
-        const args = [];
-        space();
-        if (s[i] !== ')') {
-          for (;;) {
-            args.push(sum());
-            space();
-            if (s[i] === ',' || s[i] === ';') { ++i; continue; }
-            break;
-          }
-        }
-        if (s[i] !== ')') fail('")" expected');
-        ++i;
-        if (!functions[name]) fail('unknown function ' + name);
-        return functions[name](...args);
-      }
-      if (name in constants) return constants[name];
-      fail('unknown name ' + name);
-    }
-    fail('number expected');
-    return NaN;
-  }
-  // Vrai quand le % à la position est un pourcentage, suivi de rien, d'un opérateur ou d'une parenthèse.
-  function percentage() {
-    if (s[i] !== '%') return false;
-    let j = i + 1;
-    while (j < s.length && /\s/.test(s[j])) ++j;
-    return j >= s.length || /[)+\-*\/^%,;!]/.test(s[j]);
-  }
-  function postfix() {
-    let v = primary();
-    for (;;) {
-      space();
-      if (s[i] === '!') {
-        ++i;
-        if (v < 0 || v > 170 || v !== Math.floor(v)) fail('factorial of a non-integer');
-        let f = 1;
-        for (let k = 2; k <= v; ++k) f *= k;
-        v = f;
-      } else if (percentage()) {
-        ++i;
-        v /= 100;
-      } else {
-        return v;
-      }
-    }
-  }
-  function power() {
-    const base = postfix();
-    space();
-    if (s[i] === '^') { ++i; return Math.pow(base, power()); }
-    return base;
-  }
-  function product() {
-    let v = power();
-    for (;;) {
-      space();
-      const c = s[i];
-      if (c === '*') {
-        ++i;
-        v *= power();
-      } else if (c === '/') {
-        ++i;
-        v /= power();
-      } else if (c === '%' || /^mod(?![A-Za-z0-9_])/i.test(s.slice(i, i + 4))) {
-        i += c === '%' ? 1 : 3;
-        v %= power();
-      } else {
-        return v;
-      }
-    }
-  }
-  function sum() {
-    let v = product();
-    for (;;) {
-      space();
-      const c = s[i];
-      if (c === '+') { ++i; v += product(); } else if (c === '-') { ++i; v -= product(); } else return v;
-    }
-  }
-  const v = sum();
-  space();
-  if (i < s.length) fail('unexpected "' + s[i] + '"');
-  return v;
-}
 
 // Le cadre sandbox de run_javascript, créé à sa première utilisation.
 let frame = null;
@@ -471,40 +209,32 @@ async function runJavascript(code, signal) {
   return { ok, text: parts.join('\n').slice(0, 20000) || '(no output)' };
 }
 
-function documentByName(documents, name) {
-  const n = String(name || '').toLowerCase();
-  return documents.find((d) => d.name.toLowerCase() === n) || documents.find((d) => d.name.toLowerCase().includes(n));
+/*
+    Fait contrôler un appel par le service, qui l'exécute quand il le peut.  request = { offered, step, calls,
+    documents: [{name, text}] } ; les textes des documents restent dans la page, sauf celui que le service demande.
+    Renvoie {status, ok, text, file?} : l'état « page » laisse l'appel à run ou aux outils du web, et un service qui ne
+    répond pas donne un résultat en échec, que le modèle lit.
+*/
+export async function callService(call, request, signal) {
+  const ask = (wanted) => api.postJSON('/gulliver/v1/agent/call', {
+    name: call.name, arguments: call.arguments, offered: request.offered, calls: request.calls,
+    step: request.step.map((x) => ({ name: x.name, arguments: x.arguments })),
+    documents: request.documents.map((d, i) => (i === wanted
+      ? { name: String(d.name), text: String(d.text || '') } : { name: String(d.name) }))
+  }, signal);
+  try {
+    const first = await ask(-1);
+    return first.status === 'document' ? await ask(first.document) : first;
+  } catch (e) {
+    if (e && e.name === 'AbortError') throw e;
+    return { status: 'done', ok: false, text: 'Error: ' + (e && e.message ? e.message : String(e)) };
+  }
 }
 
 /*
-    Les extensions des fichiers que Windows ou macOS exécutent ou ouvrent comme un programme, qu'un fichier de l'agent
-    ne garde jamais : la page s'ouvre sur le Mac, mais aussi depuis les autres appareils de la maison.
-*/
-const runnableExtensions = new Set(('bat cmd com exe scr pif cpl msi msp msc ps1 psm1 psd1 ps1xml vbs vbe js jse ' +
-  'wsf wsh hta jar lnk url reg inf scf appref-ms application gadget ' +
-  'command tool sh zsh csh bash app pkg mpkg dmg scpt scptd applescript workflow terminal webloc inetloc fileloc ' +
-  'prefpane osax kext plugin').split(' '));
-
-/*
-    Le nom d'un fichier que crée l'agent : sans les caractères qu'un nom de fichier ne peut pas contenir, 120 au plus,
-    et terminé par ".txt" quand son extension est de celles que Windows ou macOS exécutent, pour que son ouverture
-    montre son texte.  Les points et les espaces qui terminent un nom, que Windows supprime, sont supprimés d'abord, pour que
-    l'extension vérifiée soit celle que le fichier garde.
-*/
-export function fileNameOf(name) {
-  let fileName = String(name || '').replace(/[\\/:*?"<>|\u0000-\u001f\u007f]+/g, '_').slice(0, 120)
-    .replace(/[. ]+$/, '');
-  if (!fileName) fileName = 'file.txt';
-  const dot = fileName.lastIndexOf('.');
-  const ext = dot < 0 ? '' : fileName.slice(dot + 1).trim().toLowerCase();
-  if (runnableExtensions.has(ext)) fileName += '.txt';
-  return fileName;
-}
-
-/*
-    Exécute un appel d'outil.  context = { documents: [{name, text}], searchDocuments(query, limit),
-    searchDiscussions(query), createFile(name, content), signal }, signal arrêtant l'exécution du
-    code avec la réponse.  Renvoie {ok, text, file?}.
+    Exécute un appel d'outil dans la page.  context = { documents: [{name, text}], searchDocuments(query, limit),
+    searchDiscussions(query), signal }, signal arrêtant l'exécution du code avec la réponse.
+    Renvoie {ok, text}.
 */
 export async function run(name, argumentsText, context) {
   let args = {};
@@ -515,10 +245,6 @@ export async function run(name, argumentsText, context) {
   }
   try {
     switch (name) {
-      case 'calculator': {
-        const v = calculate(args.expression);
-        return { ok: Number.isFinite(v), text: Number.isFinite(v) ? String(+v.toPrecision(15)) : 'Not a finite number' };
-      }
       case 'run_javascript':
         return await runJavascript(args.code || '', context.signal);
       case 'search_documents': {
@@ -528,35 +254,6 @@ export async function run(name, argumentsText, context) {
         return {
           ok: true,
           text: hits.map((h) => '[' + h.name + (h.where ? ', ' + h.where : '') + ']\n' + h.text.trim()).join('\n\n---\n\n')
-        };
-      }
-      case 'document_outline': {
-        const d = documentByName(context.documents, args.name);
-        if (!d) return { ok: false, text: 'No document named "' + args.name + '". Documents: ' + context.documents.map((x) => x.name).join(', ') };
-        const parts = outline(d.text);
-        const lines = parts.map((p) => (p.title || '(beginning)') + ': ' + (p.end - p.start) + ' characters');
-        return { ok: true, text: '[' + d.name + ', ' + d.text.length + ' characters, ' + parts.length + ' parts]\n' + lines.join('\n') };
-      }
-      case 'read_document': {
-        const d = documentByName(context.documents, args.name);
-        if (!d) return { ok: false, text: 'No document named "' + args.name + '". Documents: ' + context.documents.map((x) => x.name).join(', ') };
-        let source = d.text;
-        let label = d.name;
-        if (args.part) {
-          const part = partText(d.text, args.part);
-          if (part == null) {
-            const names = outline(d.text).map((p) => p.title).filter((x) => x).slice(0, 60);
-            return { ok: false, text: 'No part "' + args.part + '" in ' + d.name + '. Parts: ' + (names.join(', ') || 'none') };
-          }
-          source = part;
-          label += ', ' + args.part;
-        }
-        const offset = Math.max(0, args.offset | 0);
-        const length = Math.min(Math.max(args.length || 6000, 100), 20000);
-        const piece = source.slice(offset, offset + length);
-        return {
-          ok: true,
-          text: '[' + label + ', characters ' + offset + ' to ' + (offset + piece.length) + ' of ' + source.length + ']\n' + piece
         };
       }
       case 'search_discussions': {
@@ -571,12 +268,6 @@ export async function run(name, argumentsText, context) {
           text: now.toString() + '\nISO 8601: ' + now.toISOString() + '\nTime zone: ' +
             Intl.DateTimeFormat().resolvedOptions().timeZone
         };
-      }
-      case 'create_file': {
-        const fileName = fileNameOf(args.name);
-        const content = String(args.content || '');
-        const file = context.createFile(fileName, content);
-        return { ok: true, text: 'The file ' + fileName + ' (' + content.length + ' characters) is offered to the user.', file };
       }
       default:
         return { ok: false, text: 'Unknown tool ' + name };

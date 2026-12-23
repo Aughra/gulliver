@@ -147,6 +147,7 @@ if [ -x "$BUILD/tests/test_bench_conseil_core" ]; then
   step "bench removal" "all tests passed" "$BUILD/tests/test_bench_retrait"
   step "bench quiz" "all tests passed" "$BUILD/tests/test_bench_epreuve"
   step "text search" "all checks passed" "$BUILD/tests/test_text_search"
+  step "agent tools" "all checks passed" "$BUILD/tests/test_agent_tools" "$HERE/../web/js"
   step "spotlight" "all checks passed" "$BUILD/tests/test_spotlight"
   step "titles" "all checks passed" "$BUILD/tests/test_titles"
   step "prompt" "all checks passed" "$BUILD/tests/test_prompt" "$HERE/../web/js"
@@ -579,6 +580,23 @@ texts_search() {
   echo "the passage found, the other document left, bad body $bad"
 }
 
+# Les outils de l'agent (9.32.0) : un calcul, un document dont le service demande le texte, un appel répété, et un corps
+# sans nom refusé (400).
+agent_call() {
+  local url="https://localhost:$PORT/gulliver/v1/agent/call" sum doc again bad
+  sum=$(curl -sk --max-time 5 -H 'Content-Type: application/json' \
+    -d '{"name":"calculator","arguments":"{\"expression\":\"17,5 % de 2 340\"}"}' "$url") || return 1
+  doc=$(curl -sk --max-time 5 -H 'Content-Type: application/json' \
+    -d '{"name":"read_document","arguments":"{\"name\":\"b\"}","documents":[{"name":"a.txt"},{"name":"b.txt"}]}' "$url") || return 1
+  again=$(curl -sk --max-time 5 -H 'Content-Type: application/json' \
+    -d '{"name":"web_search","arguments":"{\"query\":\"x\"}","calls":[{"name":"web_search","arguments":"{\"query\":\"X \"}"}]}' "$url") || return 1
+  bad=$(curl -sk --max-time 5 -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d '{"calls":[]}' "$url") || return 1
+  printf '%s\n' "$sum" | grep -q '"text":"409.5"' || { echo "no sum: $sum"; return 1; }
+  printf '%s\n' "$doc" | grep -q '"document":1' || { echo "no document asked: $doc"; return 1; }
+  printf '%s\n' "$again" | grep -q '"status":"repeat"' || { echo "not refused: $again"; return 1; }
+  echo "sum, document and repeat right, bad body $bad"
+}
+
 # Pseudalis (7.37.0) : sans son dossier (pseudalis/ dans celui de Gulliver), le service d'essai
 # ne l'ouvre pas, ne crée aucun dossier,
 # et ses routes disent pourquoi (503) ; sa page est là, et la passerelle (X-Gulliver-Remote) la refuse (403).
@@ -781,6 +799,7 @@ if [ -x "$SERVICE" ] && [ -f "$MODEL" ]; then
     step "service carnet" '"found":true,"sections":\[\{' curl -sk --max-time 5 https://localhost:$PORT/gulliver/v1/carnet
     step "service carnet refusals" 'refused 7 of 7, CLAUDE.md 200' carnet_refusals
     step "service web guard" "signs given, invisible removed, clean text kept, bad body 400" web_guard
+    step "service agent call" "sum, document and repeat right, bad body 400" agent_call
     step "service texts search" "the passage found, the other document left, bad body 400" texts_search
     step "relay settings from anywhere on the Wi-Fi" 'web 200, lan 200, test 200, mac 200' relay_guard
     step "pseudalis closed" 'closed without its folder, page 200, remote 403' pseudalis_closed

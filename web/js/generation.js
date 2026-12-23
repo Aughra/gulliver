@@ -374,13 +374,14 @@ export async function runTurn(c, abort, turn) {
     // Les coupes des textes que partagent les étapes de la réponse (fitContext).
     const cuts = emptyCuts();
     /*
-        Les appels qu'un modèle répète ne s'exécutent pas (tools.callGuard, repris de l'original, Albireo 1.0.15).  Une
+        Les appels qu'un modèle répète ne s'exécutent pas (garde-fou du service, host/agent_tools.cpp).  Une
         recherche au-delà du budget, un second appel refusé ou la dernière étape de l'agent arrêtent les outils : l'étape
         suivante les garde, pour que le moteur réutilise le prompt qu'il a lu, mais n'exécute aucun de ses appels, et
         une étape qui ne fait qu'appeler est suivie d'une dernière sans outils, pour que le modèle réponde avec les
         résultats qu'il a au lieu de tourner en rond.
     */
-    const guard = tools.callGuard();
+    // Les appels exécutés de la réponse, dans l'ordre : {call, ok}.
+    const executed = [];
     let refusals = 0;
     // Pourquoi les outils se sont arrêtés ('repeat', 'budget' ou 'limit'), et si l'étape se passe d'eux.
     let stopped = '';
@@ -494,20 +495,22 @@ export async function runTurn(c, abort, turn) {
         // Si la requête de cette étape contient tout le résultat d'un appel antérieur de la réponse.
         const seen = (call) => turn.steps.findIndex((x) => (x.toolCalls || []).includes(call)) >= cuts.steps
           && cuts.texts.get(call) == null;
-        // Un appel que le modèle a écrit deux fois dans l'étape, avant tout résultat, s'exécute une fois.
-        const key = tools.callKey(tc.name, tc.arguments);
-        const twin = s.toolCalls.slice(0, s.toolCalls.indexOf(tc))
-          .some((x) => tools.callKey(x.name, x.arguments) === key);
-        const refused = twin ? '' : guard.check(tc.name, tc.arguments, seen);
-        if (twin) {
-          r = { ok: false, text: tools.duplicateText };
-        } else if (refused) {
-          r = { ok: false, text: tools.refusalText(refused) };
+        // Le service contrôle l'appel et exécute les outils qui n'ont pas besoin de la page.
+        const reply = await tools.callService(tc, {
+          offered: offered.has(tc.name),
+          step: s.toolCalls.slice(0, s.toolCalls.indexOf(tc)),
+          calls: executed.map((x) => ({ name: x.call.name, arguments: x.call.arguments, ok: x.ok, seen: seen(x.call) })),
+          documents: documentsOf(c)
+        }, signal);
+        const twin = reply.status === 'duplicate';
+        const refused = reply.status === 'repeat' || reply.status === 'budget' ? reply.status : '';
+        if (refused) {
           // Une recherche au-delà du budget arrête les outils aussitôt, les autres appels refusés au second de la réponse.
           ++refusals;
           if (!stopped && (refused === 'budget' || refusals > 1)) stopped = refused;
-        } else if (!offered.has(tc.name)) {
-          r = { ok: false, text: 'The tool ' + tc.name + ' is not available in this answer.' };
+        }
+        if (reply.status !== 'page') {
+          r = { ok: reply.ok, text: reply.text, file: reply.file };
         } else if (web.isTool(tc.name)) {
           // fetch_page lit les adresses de la discussion telle qu'elle est quand l'appel s'exécute, y compris les
           // résultats des appels de cette réponse.
@@ -523,11 +526,10 @@ export async function runTurn(c, abort, turn) {
                 title: x.conversation.title, date: new Date(x.conversation.updated).toLocaleDateString(),
                 excerpt: x.excerpt
               })),
-            createFile: (name, content) => ({ name, content }),
             signal
           });
         }
-        if (!refused && !twin) guard.record(tc.name, tc.arguments, tc, r.ok !== false);
+        if (!refused && !twin) executed.push({ call: tc, ok: r.ok !== false });
         tc.ms = Date.now() - tc.started;
         delete tc.started;
         // Un appel que l'arrêt de la réponse a terminé garde ce qu'il a renvoyé, comme arrêté.

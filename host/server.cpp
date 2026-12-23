@@ -77,6 +77,7 @@
 #include "summary.h"
 #include "titles.h"
 #include "memory.h"
+#include "agent_tools.h"
 #include "text_search.h"
 #include "model_assess.h"
 #include "prompt.h"
@@ -3158,6 +3159,71 @@ namespace gulliver
             }
             json out = json::object();
             out["passages"] = passages;
+            send_json(res, 200, out);
+        });
+        /*
+            Un appel d'outil du mode agent (9.32.0, host/agent_tools.h) : le garde-fou des appels répétés, puis les
+            outils que le service exécute.  Corps {"name", "arguments" (le texte écrit par le modèle), "offered",
+            "step": [{"name", "arguments"}…] (les appels antérieurs de l'étape), "calls": [{"name", "arguments", "ok",
+            "seen"}…] (ceux déjà exécutés de la réponse), "documents": [{"name", "text" (facultatif)}…]} ; réponse
+            {"status", "ok", "text", "document"?, "file"?: {"name", "content"}}.  Le service n'en garde rien.
+        */
+        srv.Post("/gulliver/v1/agent/call", [](const httplib::Request& req, httplib::Response& res) {
+            json body;
+            if (!parse_body(req, res, body)) return;
+            agent_request r;
+            const auto text_or_absent = [](const json& o, const char* key) { return !o.contains(key) || o[key].is_string(); };
+            const auto list_ok = [&body](const char* key) {
+                return !body.contains(key) || (body[key].is_array() && body[key].size() <= 4096);
+            };
+            bool valid = body.is_object() && body["name"].is_string() && text_or_absent(body, "arguments")
+                && list_ok("step") && list_ok("calls") && list_ok("documents");
+            if (valid)
+            {
+                r.name = body["name"].as_string();
+                r.arguments = body["arguments"].str();
+                r.offered = body["offered"].as_bool(true);
+                const auto past = [&](const char* key, std::vector<agent_past_call>& out) {
+                    if (!body.contains(key)) return;
+                    for (const auto& c : body[key].elements())
+                    {
+                        valid = valid && c.is_object() && c["name"].is_string() && text_or_absent(c, "arguments");
+                        if (!valid) return;
+                        out.push_back({ c["name"].as_string(), c["arguments"].str(), c["ok"].as_bool(true),
+                            c["seen"].as_bool(true) });
+                    }
+                };
+                past("step", r.step);
+                past("calls", r.calls);
+                size_t total = 0;
+                if (valid && body.contains("documents"))
+                    for (const auto& d : body["documents"].elements())
+                    {
+                        valid = valid && d.is_object() && d["name"].is_string() && text_or_absent(d, "text");
+                        if (!valid) break;
+                        const bool has_text = d.contains("text");
+                        r.documents.push_back({ d["name"].as_string(), has_text ? d["text"].as_string() : "", has_text });
+                        total += r.documents.back().text.size();
+                        valid = total <= (16u << 20);
+                    }
+            }
+            if (!valid)
+            {
+                send_error(res, 400, "invalid_request_error",
+                    "name is required; step, calls and documents are lists of 4096 objects at most, 16 MB of text in all",
+                    "invalid_call", "name");
+                return;
+            }
+            const agent_reply a = agent_call(r);
+            json out = json::object();
+            out["status"] = a.status; out["ok"] = a.ok; out["text"] = a.text;
+            if (a.document >= 0) out["document"] = a.document;
+            if (a.has_file)
+            {
+                json f = json::object();
+                f["name"] = a.file_name; f["content"] = a.file_content;
+                out["file"] = f;
+            }
             send_json(res, 200, out);
         });
         srv.Post("/gulliver/v1/web/guard", [](const httplib::Request& req, httplib::Response& res) {

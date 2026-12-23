@@ -10,7 +10,7 @@
 
 cmake_minimum_required(VERSION 3.26)
 # Swift (7.39.0) remplace l'Objective-C++ fichier par fichier ; CMake le compile avec Ninja.
-project(gulliver VERSION 9.31.0 LANGUAGES C CXX OBJCXX Swift)
+project(gulliver VERSION 9.32.0 LANGUAGES C CXX OBJCXX Swift)
 set(CMAKE_Swift_LANGUAGE_VERSION 6)
 
 # La version est écrite à quatre endroits qui doivent concorder : project() ci-dessus, les numéros et
@@ -218,7 +218,7 @@ if (GULLIVER_PROGRAMS)
    add_executable(gulliver-service host/pseudalis.cpp host/main.cpp host/service.cpp host/server.cpp host/settings.cpp host/store.cpp
       host/models.cpp host/approval_key.cpp host/engine_host.cpp host/http_fetch.cpp host/crypto.cpp host/accounts.cpp host/mailer.cpp
       host/certificates.cpp host/web_access.cpp host/hub.cpp host/carnet.cpp host/relay.cpp host/pseudonyms.cpp
-      host/rag_engine.cpp host/doc_extract.cpp host/doc_extract_pdf.cpp host/pdf_render.cpp host/highlight.cpp host/markdown.cpp host/content_guard.cpp host/text_search.cpp host/spotlight.cpp host/titles.cpp host/summary.cpp host/prompt.cpp host/model_assess.cpp host/memory.cpp host/tls_gate.cpp
+      host/rag_engine.cpp host/doc_extract.cpp host/doc_extract_pdf.cpp host/pdf_render.cpp host/highlight.cpp host/markdown.cpp host/content_guard.cpp host/text_search.cpp host/agent_tools.cpp host/spotlight.cpp host/titles.cpp host/summary.cpp host/prompt.cpp host/model_assess.cpp host/memory.cpp host/tls_gate.cpp
       host/tls_client.cpp host/thermal.cpp host/claude_brain.cpp host/campaigns.cpp host/campaign_report.cpp host/office_file.cpp host/benchmarks.cpp
       host/model_check.cpp $<TARGET_OBJECTS:gulliver-bench>)
    target_include_directories(gulliver-service PRIVATE ${CMAKE_BINARY_DIR}/generated)
@@ -431,6 +431,11 @@ if (GULLIVER_TESTS AND GULLIVER_PROGRAMS)
    target_link_libraries(test_text_search PRIVATE gulliver_common icucore "-framework CoreFoundation")
    target_compile_options(test_text_search PRIVATE ${GULLIVER_WARNINGS})
    gulliver_output_dir(test_text_search ${CMAKE_BINARY_DIR}/tests)
+   # Les outils de l'agent exécutés par le service (9.32.0), et leur comparaison à ceux de l'ancienne page.
+   add_executable(test_agent_tools tests/test_agent_tools.cpp host/agent_tools.cpp)
+   target_link_libraries(test_agent_tools PRIVATE gulliver_common icucore "-framework CoreFoundation")
+   target_compile_options(test_agent_tools PRIVATE ${GULLIVER_WARNINGS})
+   gulliver_output_dir(test_agent_tools ${CMAKE_BINARY_DIR}/tests)
    # Les balises des contenus donnés au modèle (7.31.0), et leur comparaison à celles de la page.
    add_executable(test_spotlight tests/test_spotlight.cpp host/spotlight.cpp)
    target_link_libraries(test_spotlight PRIVATE gulliver_common)

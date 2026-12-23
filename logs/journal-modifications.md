@@ -1,3 +1,11 @@
+## 2026-12-23 — Passer les outils de l'agent au service (9.32.0)
+
+- **Quoi** : calculatrice, plan et lecture des documents joints, création de fichiers et garde des appels répétés exécutés par le service ; code retiré de la page.
+- **Fichiers** : `host/agent_tools.{h,cpp}` et `tests/test_agent_tools.cpp` (neufs), `host/server.cpp`, `web/openapi.json`, `web/js/{tools,generation,documents,thread}.js`, `cloudflare/lib/routes.js` et son test, `CMakeLists.txt`, `tools/test_macos.sh`, scénario `regress` du banc, version, notes de version, manuel, différences, inventaire du JavaScript, conformité ANSSI, feuille de route, plan, reprise.
+- **Pourquoi** : morceau 14 du chantier « vider le JavaScript », préparation de la boucle de l'agent au service.
+- **Étapes** : 38 000 appels comparés à l'ancienne page (36 différences attendues) ; ESLint, routes de Cloudflare et banc de la page ; appel réel par un modèle (37 × 43) ; test complet.
+- **À savoir** : le scénario `tabs` du banc a échoué une fois sur quatre, Mac chargé à 33 ; cause non établie.
+
 ## 2026-12-23 — Affiner par LoRA dans l'atelier (9.31.0)
 
 - **Quoi** : `ATELIER_LORA` n'apprend qu'une correction étroite sur des poids gelés ; `ATELIER_FENETRE` garde la base compressée et déplie une couche à la fois ; Qwen3 dense accepté ; modèle affiné écrit en Q8_0, commande `reecrire`.

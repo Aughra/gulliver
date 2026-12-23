@@ -929,7 +929,7 @@ function toolState(tc) {
   if (tc.status === 'running') return { cls: 'running', label: t('toolRunning'), spin: true };
   const time = tc.ms != null ? ' · ' + formatShortDuration(tc.ms) : '';
   if (tc.status === 'stopped') return { cls: 'stopped', label: t('toolStopped') + time };
-  // Un appel que le garde-fou de la réponse n'a pas exécuté (tools.callGuard).
+  // Un appel que le garde-fou de la réponse n'a pas exécuté (host/agent_tools.cpp).
   if (tc.status === 'skipped') return { cls: 'stopped', label: t('toolSkipped') };
   return tc.ok === false ? { cls: 'error', label: t('toolError') + time } : { cls: 'ok', label: t('toolDone') + time };
 }

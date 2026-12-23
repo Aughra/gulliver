@@ -2,6 +2,23 @@
 
 Gulliver, le service de chat local pour macOS sur puce Apple, dérivé d'Albireo Community Edition (Cydral Technology) et maintenu par papy cyber. Les numéros suivent la gestion sémantique des versions : majeur pour une rupture, mineur pour une fonction nouvelle, correctif pour une correction. Les versions sont présentées de la plus récente à la plus ancienne. (Les sections antérieures à la 6.0.0 nomment le service « Albireo », son nom avant le renommage.)
 
+## 9.32.0
+
+### Plateforme
+
+- **Les outils de l'agent sont calculés par le service** : la calculatrice, le plan et la lecture d'un document joint, la
+  création d'un fichier à télécharger et le contrôle des appels répétés quittent la page (`host/agent_tools.cpp`, route
+  `POST /gulliver/v1/agent/call`). Sur 38 000 appels comparés à l'ancienne page, 36 diffèrent, tous dans des cas
+  attendus : arguments mal formés, ou dernier chiffre d'une fonction mathématique.
+- L'interpréteur JavaScript, la date et les recherches restent dans la page.
+- Le texte d'un document n'est envoyé au service que lorsque le modèle demande à le lire.
+
+### Sécurité
+
+- Le service vérifie que l'outil demandé est proposé, et borne la taille des demandes et l'imbrication des expressions.
+
+---
+
 ## 9.31.0
 
 ### Atelier d'entraînement

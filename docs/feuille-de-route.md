@@ -5,7 +5,7 @@ Ce qui vient ensuite, dans l'ordre. Écrite le 2026-11-19, le jour où le Mac mi
 | Partie | Sujet | État |
 |---|---|---|
 | 1 | Passer sur le Mac mini, mesurer, régler | **fait** (2026-11-19 et jours suivants) |
-| 2 | Le reste en attente du Mac mini | vitesse : instruite, aucune piste connue à plus de 2 % ; reste « vider le JavaScript » (analyse du HTML du morceau 13, morceaux 14 à 16) |
+| 2 | Le reste en attente du Mac mini | vitesse : instruite, aucune piste connue à plus de 2 % ; reste « vider le JavaScript » (analyse du HTML du morceau 13, morceaux 15 et 16) |
 | 3 | L'atelier : affiner, alléger et créer des modèles | à faire ; dlib a servi aux premiers essais, sa base est à porter dans Gulliver |
 | 4 | Intégrer Temper dans Gulliver : campagnes d'évaluation de sécurité des modèles, interface, pont MCP, rapports | **fait le 2026-12-22 (9.9.1 à 9.16.1)** ; **droits de publication confirmés par l'humain le 2026-12-22** |
 | 5 | L'archive de dlib : ce qu'il reste à en tirer sur Mac, et les idées propres à Apple Silicon | **en cours** : X1 fini, X9 avec I5 (l'entraîneur sur le GPU) **clos après l'étape 11**, ×2,82 (544,75 → 1 545 tokens/s) ; le pas de l'attention porté puis éteint par la mesure (9.1.1) ; ordre fixé par l'humain le 2026-12-05 |
@@ -20,7 +20,7 @@ Le plan mêle cette feuille de route et la comparaison avec le journal de dlib (
 | **A. Finir et protéger** | 1. projecteur sans images (9.5.3) ; 2. Pseudalis : secrets ; 3. Pseudalis : tableaux ; 4. Pseudalis : champs Word et curseur de sensibilité ; 5. relais : blocs de Mistral, question vide ; 6. règle des adresses web tenue par le service (morceau 13 ; l'analyse du HTML reste dans la page). **Fait, 9.5.3 à 9.9.0** |
 | **B. Temper** (fait le 2026-12-22) | 7. lire, trier, écrire `docs/temper/plan.md` ; 8. campagnes et onglet ; 9. rapports, puis pont MCP |
 | **C. Modèles** | 10. Qwen4 35B A3B, puis **Mistral 5 Nano (`nemochonk`), à essayer le lundi 28 décembre 2026** (demande de l'humain, 2026-12-23), puis Olala ; 11. atelier : garder le meilleur élève (fait, 9.30.0), essayer la moyenne des poids (en réglage, à confirmer sur un entraînement entier) ; 12. affiner et recharger (R2 à R6 faits, 9.31.0 ; R7, l'adaptateur dans le moteur, après la mesure du lundi 28) ; 13. alléger (R8 à R13) |
-| **D. Fin du JavaScript** | 14. morceaux 14 à 16 |
+| **D. Fin du JavaScript** | 14. morceaux 14 (fait, 9.32.0), 15 et 16 |
 
 Mis de côté : R14 et R15 (tokenizer et modèle maison), le second tri des documents, les grilles et sudokus dans l'épreuve. Un bilan avec l'humain est prévu entre les lots A et B.
 

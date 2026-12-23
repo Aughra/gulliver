@@ -2,7 +2,7 @@
  "openapi": "3.0.3",
  "info": {
   "title": "Interface locale d'Gulliver Community Edition",
-  "version": "9.31.0",
+  "version": "9.32.0",
   "description": "L'interface du service Gulliver, servie sur https://localhost (port 8443 sauf changement dans l'onglet « Service » de l'application web) et, une fois l'accès réseau activé, en HTTP simple sur chaque adresse du Mac, à son port réseau (8444 par défaut). Les routes sous /v1 suivent l'interface d'OpenAI, pour que ses bibliothèques clientes fonctionnent avec base_url https://localhost:8443/v1 et n'importe quelle clé d'API. Les fonctions gulliver-general, gulliver-code et gulliver-security désignent les modèles activés pour chaque fonction, gulliver-background le modèle livré avec Gulliver, que l'application web utilise pour son travail en arrière-plan, et gulliver-embedding le modèle d'embedding de la recherche dans les documents.\n\nUne version personnelle pour macOS. Les données d'un profil demandent sa session (en-tête X-Gulliver-Session, ouverte par /gulliver/v1/login puis /gulliver/v1/login/code). Les actions qui changent le service (modèles, réglages, redémarrage, mesures, journal) sont libres depuis le Mac lui-même ; depuis le port réseau, elles demandent la session de l'administrateur (401 session_required, 403 admin_required) ; par la passerelle de Cloudflare, elles sont refusées. Les autres routes (discussion, état, catalogue) sont ouvertes.\n\nLes requêtes portent des corps JSON de 64 Mo et 524 288 valeurs au plus, avec leur longueur : un corps sans longueur est refusé avec 411, un plus long avec 413, un autre type avec 415. GET, HEAD, DELETE et OPTIONS ne prennent pas de corps (400). Tant que les corps JSON lus en même temps occupent les valeurs de leur budget, une route qui en lit un répond 503 avec le code busy et un Retry-After de 2 secondes. Une réponse en cours d'écriture dont le modèle n'a plus de mémoire pour ses clés et valeurs se termine par le code d'erreur out_of_memory.\n\nAvant toute route, le serveur refuse, en texte simple, un corps de plus de 8 Mo pendant que quatre corps de cette taille sont en cours de lecture (503, avec un en-tête Retry-After).",
   "license": {
    "name": "Boost Software License 1.0",
@@ -2750,6 +2750,166 @@
      },
      "504": {
       "description": "Le site n'a pas répondu à temps (code timeout)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/gulliver/v1/agent/call": {
+   "post": {
+    "tags": [
+     "Documents"
+    ],
+    "summary": "Contrôle un appel d'outil du mode agent, et l'exécute quand il revient au service",
+    "description": "Depuis la 9.32.0 : le garde-fou des appels répétés et les outils calculator, document_outline, read_document et create_file, que la page exécutait elle-même. Un appel écrit deux fois dans l'étape, déjà fait dans la réponse, une troisième recherche sur le même sujet ou une neuvième recherche du même outil n'est pas exécuté. Les autres outils permis reviennent avec l'état page : la page les exécute. Le service ne garde rien d'un appel à l'autre. Les longueurs se comptent en unités UTF-16.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "name"
+        ],
+        "properties": {
+         "name": {
+          "type": "string",
+          "description": "Le nom de l'outil"
+         },
+         "arguments": {
+          "type": "string",
+          "description": "Le texte JSON des arguments, tel que le modèle l'a écrit"
+         },
+         "offered": {
+          "type": "boolean",
+          "description": "L'outil est proposé dans cette réponse ; true par défaut"
+         },
+         "step": {
+          "type": "array",
+          "maxItems": 4096,
+          "description": "Les appels antérieurs de la même étape",
+          "items": {
+           "type": "object",
+           "required": [
+            "name"
+           ],
+           "properties": {
+            "name": {
+             "type": "string"
+            },
+            "arguments": {
+             "type": "string"
+            }
+           }
+          }
+         },
+         "calls": {
+          "type": "array",
+          "maxItems": 4096,
+          "description": "Les appels déjà exécutés de la réponse, dans l'ordre",
+          "items": {
+           "type": "object",
+           "required": [
+            "name"
+           ],
+           "properties": {
+            "name": {
+             "type": "string"
+            },
+            "arguments": {
+             "type": "string"
+            },
+            "ok": {
+             "type": "boolean",
+             "description": "L'appel a réussi ; true par défaut"
+            },
+            "seen": {
+             "type": "boolean",
+             "description": "Le modèle lit encore tout son résultat ; true par défaut"
+            }
+           }
+          }
+         },
+         "documents": {
+          "type": "array",
+          "maxItems": 4096,
+          "description": "Les documents de la discussion, 16 Mo de texte en tout au plus ; un document peut venir sans son texte",
+          "items": {
+           "type": "object",
+           "required": [
+            "name"
+           ],
+           "properties": {
+            "name": {
+             "type": "string"
+            },
+            "text": {
+             "type": "string"
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "L'état de l'appel et son résultat",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "status": {
+           "type": "string",
+           "enum": [
+            "done",
+            "duplicate",
+            "repeat",
+            "budget",
+            "page",
+            "document"
+           ],
+           "description": "done : exécuté ; duplicate, repeat, budget : refusé par le garde-fou ; page : permis, à exécuter par la page ; document : refaire l'appel avec le texte du document numéro document"
+          },
+          "ok": {
+           "type": "boolean"
+          },
+          "text": {
+           "type": "string",
+           "description": "Le résultat à donner au modèle"
+          },
+          "document": {
+           "type": "integer",
+           "description": "Le rang du document dont le texte manque, à partir de 0"
+          },
+          "file": {
+           "type": "object",
+           "description": "Le fichier de create_file",
+           "properties": {
+            "name": {
+             "type": "string"
+            },
+            "content": {
+             "type": "string"
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Pas de nom, une liste mal formée ou de plus de 4 096 objets, ou plus de 16 Mo de texte (code invalid_call)",
       "content": {
        "application/json": {
         "schema": {

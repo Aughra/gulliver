@@ -9,9 +9,7 @@
     a été retiré, pdf.js compris.  Ne restent ici que :
 
     - les mots d'une question (terms ; la recherche par les mots est faite par le service depuis la
-      7.30.0) et la lecture partie par partie des documents lus en entier (outline, partText), le
-      texte gardant la structure de son document dans des lignes qui commencent par "## " (une
-      par page, diapositive, feuille ou section) ;
+      7.30.0, le plan et la lecture partie par partie des documents depuis la 9.32.0) ;
     - les utilitaires des fichiers (fileKind, extension, documentAccept, maxFileBytes).
 */
 
@@ -52,37 +50,6 @@ export function extension(name) {
   if (base === 'dockerfile' || base === 'makefile' || base === 'cmakelists.txt') return 'txt';
   const i = base.lastIndexOf('.');
   return i < 0 ? '' : base.slice(i + 1);
-}
-
-/*
-    Les parties d'un texte : ses lignes "## " (pages, diapositives, feuilles, sections), chacune
-    avec les caractères qu'elle couvre.  Un texte sans de telles lignes forme une seule partie.
-*/
-export function outline(text) {
-  const parts = [];
-  const re = /^## (.+)$/gm;
-  let m;
-  while ((m = re.exec(text)) !== null) parts.push({ title: m[1].trim(), start: m.index });
-  if (!parts.length || parts[0].start > 0 && text.slice(0, parts[0].start).trim()) {
-    parts.unshift({ title: '', start: 0 });
-  }
-  for (let i = 0; i < parts.length; ++i) parts[i].end = i + 1 < parts.length ? parts[i + 1].start : text.length;
-  return parts;
-}
-
-/*
-    Le texte d'une partie nommée comme outline() la nomme : "Slide 3", "Page 12", "Sheet: Budget",
-    ou le début d'un titre de section ; null quand aucune partie ne correspond.
-*/
-export function partText(text, name) {
-  const wanted = String(name || '').trim().toLowerCase().replace(/\s+/g, ' ');
-  if (!wanted) return null;
-  const parts = outline(text).filter((p) => p.title);
-  const exact = parts.find((p) => p.title.toLowerCase() === wanted
-    || p.title.toLowerCase().split(':')[0].replace(' (hidden)', '') === wanted);
-  const found = exact || parts.find((p) => p.title.toLowerCase().startsWith(wanted))
-    || parts.find((p) => p.title.toLowerCase().includes(wanted));
-  return found ? text.slice(found.start, found.end).trim() : null;
 }
 
 const stopWords = new Set(('the a an and or of to in on for with is are was were be by as at it this that from not ' +

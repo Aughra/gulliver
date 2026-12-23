@@ -5,13 +5,14 @@
  },
  {
   "name": "agent file names",
-  "eval": "const m=await import('/js/tools.js'); return ['a.command','b.exe','c.txt','d.app','e.sh '].map(m.fileNameOf)",
+  "eval": "const m=await import('/js/tools.js'); const out=[]; for(const name of ['a.command','b.exe','c.txt','d.app','e.sh ']) { const r=await m.callService({name:'create_file',arguments:JSON.stringify({name,content:'x'})},{offered:true,step:[],calls:[],documents:[]}); out.push(r.file.name); } const d=await m.callService({name:'read_document',arguments:'{\"name\":\"b\"}'},{offered:true,step:[],calls:[],documents:[{name:'a',text:'un'},{name:'b',text:'deux'}]}); out.push(d.text); return out",
   "expect": [
    "a.command.txt",
    "b.exe.txt",
    "c.txt",
    "d.app.txt",
-   "e.sh.txt"
+   "e.sh.txt",
+   "[b, characters 0 to 4 of 4]\ndeux"
   ]
  },
  {
