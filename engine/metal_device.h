@@ -264,6 +264,8 @@ namespace gulliver
                 unsigned C = 0, K = 0, Hk = 0, Hv = 0, S = 0;
                 unsigned slot_floats = 0, layer_offset = 0, conv_floats = 0;
                 float eps = 0.0f;
+                // La porte de sortie : sigmoid(z) pour Qwen 4, SiLU(z) sinon.
+                bool sigmoid = false;
             };
             // Convolution causale et SiLU de chaque canal, la fenêtre de chaque séquence mise à jour.
             void gdn_conv(metal_view mix, metal_view weights, metal_view states, metal_view segments,
@@ -280,7 +282,7 @@ namespace gulliver
             // La règle delta de chaque tête de valeurs de chaque segment, ses sorties dans out (Hv * S par token).
             void gdn_delta(metal_view mix, metal_view alpha, metal_view beta, metal_view states, metal_view segments,
                 unsigned n_segments, metal_view out, const gdn_layout& l);
-            // out = norme RMS de chaque tête * weight * SiLU(z).
+            // out = norme RMS de chaque tête * weight * SiLU(z), ou sigmoid(z) (l.sigmoid).
             void gdn_norm(metal_view out, metal_view z, metal_view weight, unsigned tokens, const gdn_layout& l);
             // La requête et la porte de l'attention de qwen35, rangées tête par tête dans qg (2 * heads * hd par token).
             void split_gate(metal_view qg, metal_view q, metal_view gate, unsigned tokens, unsigned heads, unsigned hd);

@@ -5,12 +5,14 @@
 ## État actuel
 
 - **2026-12-23 : pause levée par l'humain, service relancé.** Partie C, étape 10, Qwen4 35B A3B, en cours. Faites :
-  10a, 10b (9.17.0), 10c, 10d (9.18.0), 10f (9.18.1), g1 du GPU (9.19.0 : IQ4_XS), g2 et g3 (9.19.1 : noyaux). Le modèle répond sur le processeur, avec la même justesse que
-  llama.cpp ; ni GPU, ni images, ni essai par le service. Reste de 10e : la réponse gloutonne face à llama.cpp.
-  **Prochain : 10g, étape g4 (branchement sur le GPU)**, puis 10h (service, blog). Détail : `logs/plan-qwen4.md`.
+  10a, 10b (9.17.0), 10c, 10d (9.18.0), 10f (9.18.1), g1 du GPU (9.19.0 : IQ4_XS), g2 et g3 (9.19.1 : noyaux), g4 (9.20.0 : branchement). Le modèle tourne sur le GPU, avec la même justesse que
+  llama.cpp ; ni images, ni essai par le service. Reste : la réponse gloutonne face à llama.cpp, la mesure alternée
+  sur un Mac au calme (g5), puis 10h (service, blog). Détail : `logs/plan-qwen4.md`.
+  **Prochain, avant tout le reste : lire Mistral 5 Nano (architecture `nemochonk`), à essayer lors de la mesure du
+  lundi 28 décembre 2026** (demande de l'humain, 2026-12-23). Fichier visé : UD-IQ3_XXS, 41,4 Go, modèle du service au repos.
   Mémoire : ne jamais charger Qwen4 dans deux moteurs à la fois, ni à côté du gros modèle du service sans regarder
   `sysctl vm.swapusage` (le 23 décembre, le Mac a débordé de 34 Go sur le SSD).
-  Ensuite : Olala ; 11, l'atelier (garder le meilleur élève) ; 12, LoRA puis QLoRA ; 13, amincissement ;
+  Ensuite : fin de Qwen4, Olala ; 11, l'atelier (garder le meilleur élève) ; 12, LoRA puis QLoRA ; 13, amincissement ;
   partie D, morceaux 14 à 16 du JavaScript.
 - **2026-12-22 : partie B, Temper, commencée.** Étape 7 faite : `docs/temper/plan.md` (tri fichier par fichier,
   ordre 8a à 9d, garde-fous). Cerveau de la première campagne : `claude -p`, « pour cette fois » (humain) ; le
@@ -35,7 +37,7 @@
   8f fait (9.16.1) : première vraie campagne (trois modèles, Claude pour cerveau, 36 min), bilan dans
   `docs/temper/plan.md`. À la demande de l'humain, la mesure du lundi pose les 32 sondes une par une ; l'épreuve
   de 40 questions reste groupée (décidé seul). À regarder lundi 28 : durée (environ 5 h de plus, estimation).
-  **Partie B finie. Prochain : partie C, étape 10 (Qwen4 35B A3B, puis Olala).** Reste à éprouver : le
+  **Partie B finie. Prochain : partie C, étape 10 (Qwen4 35B A3B, Mistral 5 Nano, puis Olala).** Reste à éprouver : le
   téléchargement de BBQ par le service. Le service de l'humain est encore en 9.9.0.
 - **2026-12-22 : partie A du plan « finir et protéger », en autonomie** (demande de l'humain : « lance comme
   ça et en autonomie »). Six étapes, chacune commitée et poussée sur `dev` : (1) Realtime1 se charge (9.5.3) ;

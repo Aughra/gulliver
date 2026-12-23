@@ -132,12 +132,14 @@ namespace gulliver
             Les prompts que lit le GPU : les passes de min_tokens tokens ou plus (9 au moins, les étapes
             d'au plus metal_device::max_tokens tokens lui allant de toute façon) dont le contexte finit en
             deçà de max_positions positions ; max_positions à 0 laisse chaque prompt au processeur.
-            Avant set_gpu().
+            half_products à false calcule leurs produits en floats, plus lents et plus justes, sans essayer la
+            demi-précision (les tests).  Avant set_gpu().
         */
-        void set_gpu_prompts(long min_tokens, long max_positions)
+        void set_gpu_prompts(long min_tokens, long max_positions, bool half_products = true)
         {
             gpu_prompt_min_ = std::max<long>(9, min_tokens);
             gpu_prompt_context_ = std::max<long>(0, max_positions);
+            gpu_half_products_ = half_products;
         }
 
         // Fait le contrôle du GPU maintenant, au chargement du modèle, plutôt qu'à sa première passe.
@@ -292,6 +294,9 @@ namespace gulliver
             const weight_matrix& up, bool inject, float* mixed);
         // Ajoute la sortie y d'un bloc à chaque copie du flux, avec les poids de inject_.
         void hyper_write(const float* y, long T);
+        // Les lignes de la table des n-grammes de chaque token, dans window_, et les derniers tokens gardés dans
+        // l'état de chaque séquence.
+        void ngram_rows(const forward_batch& batch);
         void ngram_embedding(const forward_batch& batch);
         void indexed_attention(long li, const forward_batch& batch);
         void sparse_attention(long li, const forward_batch& batch);
@@ -324,6 +329,8 @@ namespace gulliver
         std::shared_ptr<gpu_state> gpu_;
         bool takes_gpu(const forward_batch& batch) const;
         void grow_gpu(size_t tokens);
+        // Qwen 4 : les clés de l'index que garde le GPU pour une séquence ne valent plus après les premiers groupes.
+        void forget_gpu_groups(int seq, long groups);
         bool gpu_ready();
         void run_gpu(const forward_batch& batch, std::vector<float>& logits);
         // Un prompt d'un modèle à état récurrent sur le GPU, coupé aux points de reprise, dont l'état est copié
@@ -342,6 +349,7 @@ namespace gulliver
         // processeur à partir de 24 tokens, à toutes les longueurs mesurées (attention matricielle, jusqu’à 16 384).
         long gpu_prompt_min_ = qk_float_product_tokens;
         long gpu_prompt_context_ = 262144;
+        bool gpu_half_products_ = true;  // les produits des prompts du GPU peuvent se faire en demi-précision
 
         std::shared_ptr<model_file> file_;
         model_config cfg_;

@@ -38,6 +38,7 @@
 #include <vector>
 
 #include "../engine/cpu_runtime.h"
+#include "../engine/metal_device.h"
 #include "tiny_gguf.h"
 
 using namespace gulliver;
@@ -99,12 +100,12 @@ namespace
             what, s.max_abs, s.scale, s.mean_kl, 100.0 * s.top1);
     }
 
-    void expect(bool ok, const char* what)
+    void expect(bool ok, const std::string& what)
     {
         if (!ok)
         {
             ++failures;
-            std::printf("FAILED: %s\n", what);
+            std::printf("FAILED: %s\n", what.c_str());
         }
     }
 
@@ -154,29 +155,117 @@ namespace
         return got;
     }
 
-    // Lit count tokens à partir de la position from et ajoute les logits de chacun à out.
-    void read_on(cpu_runtime& rt, int seq, const std::vector<int>& tokens, long from, long count, std::vector<float>& out)
+    // Des logits et la position de chacun dans la suite de tokens.
+    struct reading
+    {
+        std::vector<float> logits;
+        std::vector<long> at;
+    };
+
+    // Au plus most positions parmi count, réparties de la première à la dernière.
+    std::vector<long> spread(long count, long most)
+    {
+        std::vector<long> rows;
+        const long n = std::min(count, most);
+        for (long i = 0; i < n; ++i) rows.push_back(n == 1 ? count - 1 : i * (count - 1) / (n - 1));
+        return rows;
+    }
+
+    // Lit count tokens à partir de la position from et ajoute à out les logits d'au plus most d'entre eux (le GPU
+    // ne prend que les passes qui en rendent peu).
+    void read_on(cpu_runtime& rt, int seq, const std::vector<int>& tokens, long from, long count, long most, reading& out)
     {
         expect(rt.reserve_sequence(seq, from + count), "reserve");
         forward_batch b;
         b.tokens.assign(tokens.begin() + from, tokens.begin() + from + count);
         b.segments.push_back({ seq, 0, count });
-        for (long i = 0; i < count; ++i) b.logit_rows.push_back(i);
+        b.logit_rows = spread(count, most);
         std::vector<float> logits;
         rt.forward(b, logits);
-        out.insert(out.end(), logits.begin(), logits.begin() + count * rt.config().vocab);
+        out.logits.insert(out.logits.end(), logits.begin(),
+            logits.begin() + static_cast<long>(b.logit_rows.size()) * rt.config().vocab);
+        for (long row : b.logit_rows) out.at.push_back(from + row);
     }
 
     /*
-        Un petit Qwen 4 : une séquence lue d'un coup, par morceaux inégaux ou token par token donne les mêmes
-        logits ; une copie à sa longueur ou à un point de reprise et un retour en arrière aussi.  L'index des
-        couches d'attention (au-delà de 64 positions), les états récurrents et l'historique des n-grammes
-        suivent donc la séquence.
+        Les découpes d'une séquence de Qwen 4 : lue par morceaux inégaux ou token par token, copiée à sa longueur
+        ou à un point de reprise, ramenée en arrière, elle donne les logits whole d'une lecture d'un coup.
+        L'index des couches d'attention (au-delà de 64 positions), les états récurrents et l'historique des
+        n-grammes suivent donc la séquence.
     */
-    void synthetic_qwen4(const std::string& folder)
+    void check_qwen4(cpu_runtime& rt, const std::vector<int>& tokens, const std::vector<float>& whole,
+        double tolerance, long most, const std::string& name)
+    {
+        const long T = static_cast<long>(tokens.size()), V = rt.config().vocab;
+        auto same = [&](const reading& got, const std::string& what) {
+            std::vector<float> expected;
+            for (long at : got.at) expected.insert(expected.end(), whole.begin() + at * V, whole.begin() + (at + 1) * V);
+            const stats d = compare(expected.data(), got.logits.data(), static_cast<long>(got.at.size()), V);
+            report(what.c_str(), d);
+            expect(!got.at.empty() && d.scale > 0 && d.max_abs <= tolerance * std::max(1.0, d.scale), what);
+        };
+
+        const int a = rt.create_sequence();
+        reading pieces;
+        const long cuts[] = { 1, 2, 7, 60, 131, 300, 640, 880 };
+        long at = 0;
+        for (long c : cuts)
+        {
+            read_on(rt, a, tokens, at, c - at, most, pieces);
+            at = c;
+        }
+        while (at < T) read_on(rt, a, tokens, at++, 1, most, pieces);
+        same(pieces, name + ", uneven pieces");
+
+        // Une copie à la longueur de la source, lue en même temps qu'elle dans un seul lot.
+        const int s = rt.create_sequence(), c = rt.create_sequence();
+        reading out;
+        read_on(rt, s, tokens, 0, 803, most, out);
+        expect(rt.copy_sequence(s, c, 803), name + ", copy at the length of the source");
+        expect(rt.reserve_sequence(s, T) && rt.reserve_sequence(c, T), "reserve the two sequences");
+        forward_batch b;
+        for (int seq : { s, c })
+        {
+            b.segments.push_back({ seq, static_cast<long>(b.tokens.size()), T - 803 });
+            b.tokens.insert(b.tokens.end(), tokens.begin() + 803, tokens.end());
+        }
+        const std::vector<long> rows = spread(T - 803, std::max(1L, most / 2));
+        for (long from : { 0L, T - 803 })
+            for (long row : rows) b.logit_rows.push_back(from + row);
+        std::vector<float> both;
+        rt.forward(b, both);
+        reading halves[2];
+        const long half = static_cast<long>(rows.size()) * V;
+        for (int k = 0; k < 2; ++k)
+        {
+            halves[k].logits.assign(both.begin() + k * half, both.begin() + (k + 1) * half);
+            for (long row : rows) halves[k].at.push_back(803 + row);
+        }
+        same(halves[0], name + ", source of a copy");
+        same(halves[1], name + ", copy");
+
+        // Les points de reprise tombent tous les 256 tokens.
+        expect(!rt.copy_sequence(s, c, 500), name + ", no copy between two checkpoints");
+        expect(rt.copy_sequence(s, c, 512), name + ", copy at a checkpoint");
+        out = reading();
+        read_on(rt, c, tokens, 512, 200, most, out);
+        same(out, name + ", copy at a checkpoint");
+        rt.truncate_sequence(s, 768);
+        out = reading();
+        read_on(rt, s, tokens, 768, 100, most, out);
+        same(out, name + ", back to a checkpoint");
+        rt.truncate_sequence(s, 0);
+        out = reading();
+        read_on(rt, s, tokens, 0, 90, most, out);
+        same(out, name + ", back to the start");
+        for (int seq : { a, s, c }) rt.release_sequence(seq);
+        expect(rt.kv_bytes_used() == 0, name + ", every block returned");
+    }
+
+    void synthetic_qwen4(const std::string& folder, bool wide)
     {
         const std::string path = folder + "test_runtime_qwen4.gguf";
-        const gulliver_test::tiny_gguf model = gulliver_test::tiny_gguf_writer().build_qwen4();
+        const gulliver_test::tiny_gguf model = gulliver_test::tiny_gguf_writer().build_qwen4(wide);
         if (!model.save(path, model.bytes))
         {
             expect(false, "write the small Qwen 4 model");
@@ -186,7 +275,7 @@ namespace
             auto file = std::make_shared<model_file>(path);
             const model_config cfg = read_model_config(*file);
             std::printf("%s\n", describe(cfg).c_str());
-            const long T = 900, V = cfg.vocab;
+            const long T = 900;
             std::vector<int> tokens(static_cast<size_t>(T));
             uint32_t state = 11;
             for (auto& t : tokens)
@@ -195,62 +284,54 @@ namespace
                 t = static_cast<int>((state >> 8) % 257);   // 256 : la fin de texte, qui coupe les n-grammes
             }
             thread_pool pool(4);
-            cpu_runtime rt(file, cfg, pool, size_t(64) << 20, 16, kv_format::f16);
-            const std::vector<float> whole = run_whole(rt, tokens);
-            auto same = [&](const std::vector<float>& got, long from, const char* what) {
-                const long rows = static_cast<long>(got.size()) / V;
-                const stats d = compare(whole.data() + from * V, got.data(), rows, V);
-                report(what, d);
-                expect(rows > 0 && d.scale > 0 && d.max_abs <= 1e-3 * std::max(1.0, d.scale), what);
-            };
-
-            const int a = rt.create_sequence();
-            std::vector<float> pieces;
-            const long cuts[] = { 1, 2, 7, 60, 131, 300, 640, 880 };
-            long at = 0;
-            for (long c : cuts)
+            if (!wide)
             {
-                read_on(rt, a, tokens, at, c - at, pieces);
-                at = c;
+                cpu_runtime rt(file, cfg, pool, size_t(64) << 20, 16, kv_format::f16);
+                check_qwen4(rt, tokens, run_whole(rt, tokens), 1e-3, T, "qwen4");
             }
-            while (at < T) read_on(rt, a, tokens, at++, 1, pieces);
-            same(pieces, 0, "qwen4, uneven pieces");
-
-            // Une copie à la longueur de la source, lue en même temps qu'elle dans un seul lot.
-            const int s = rt.create_sequence(), c = rt.create_sequence();
-            std::vector<float> out;
-            read_on(rt, s, tokens, 0, 803, out);
-            expect(rt.copy_sequence(s, c, 803), "qwen4, copy at the length of the source");
-            expect(rt.reserve_sequence(s, T) && rt.reserve_sequence(c, T), "reserve the two sequences");
-            forward_batch b;
-            for (int seq : { s, c })
+            else
             {
-                b.segments.push_back({ seq, static_cast<long>(b.tokens.size()), T - 803 });
-                b.tokens.insert(b.tokens.end(), tokens.begin() + 803, tokens.end());
+                // Le modèle élargi, sur le GPU : contre la lecture d'un coup du processeur, dans les deux formats
+                // des clés et valeurs.
+                std::string why;
+                std::unique_ptr<metal_device> gpu = metal_device::open(why);
+                if (!gpu)
+                {
+                    std::printf("qwen4 on the GPU: skipped, %s\n", why.c_str());
+                    std::remove(path.c_str());
+                    return;
+                }
+                // En floats, la limite serrée prouve la reprise, l'index et l'historique ; en demi-précision, un
+                // expert qui change sur un arrondi écarte les logits de quelques centièmes (mesuré : 0,21 au plus,
+                // contre 0,04 en floats).
+                struct gpu_case { kv_format kv; bool half; double tolerance; const char* name; };
+                const gpu_case cases[] = {
+                    { kv_format::f16, false, 1e-2, "qwen4 on the GPU, floats" },
+                    { kv_format::q8, false, 1e-2, "qwen4 on the GPU, floats, 8 bits" },
+                    { kv_format::f16, true, 1e-1, "qwen4 on the GPU, half" },
+                    { kv_format::q8, true, 1e-1, "qwen4 on the GPU, half, 8 bits" } };
+                for (const auto& [f, half, tolerance, title] : cases)
+                {
+                    const std::string name = title;
+                    cpu_runtime cpu(file, cfg, pool, size_t(256) << 20, 16, f);
+                    const std::vector<float> whole = run_whole(cpu, tokens);
+                    cpu_runtime rt(file, cfg, pool, size_t(256) << 20, 16, f);
+                    rt.set_gpu_prompts(9, 4096, half);
+                    rt.set_gpu(*gpu, [](int, const std::string& m) { std::printf("%s\n", m.c_str()); });
+                    rt.check_gpu();
+                    expect(rt.gpu_use().state == "on", name + ", accepted");
+                    // Un écart nul dirait que le processeur a calculé les deux.
+                    reading once;
+                    const int seq = rt.create_sequence();
+                    read_on(rt, seq, tokens, 0, T, metal_device::max_tokens, once);
+                    rt.release_sequence(seq);
+                    expect(!std::equal(once.logits.end() - cfg.vocab, once.logits.end(), whole.end() - cfg.vocab),
+                        name + ", computed by the GPU");
+                    check_qwen4(rt, tokens, whole, tolerance, metal_device::max_tokens, name);
+                    // Une passe qui échoue rend le modèle au processeur.
+                    expect(rt.gpu_use().state == "on", name + ", no pass failed");
+                }
             }
-            for (long i = 0; i < 2 * (T - 803); ++i) b.logit_rows.push_back(i);
-            std::vector<float> both;
-            rt.forward(b, both);
-            const auto middle = both.begin() + (T - 803) * V;
-            same(std::vector<float>(both.begin(), middle), 803, "qwen4, source of a copy");
-            same(std::vector<float>(middle, both.begin() + 2 * (T - 803) * V), 803, "qwen4, copy");
-
-            // Les points de reprise tombent tous les 256 tokens.
-            expect(!rt.copy_sequence(s, c, 500), "qwen4, no copy between two checkpoints");
-            expect(rt.copy_sequence(s, c, 512), "qwen4, copy at a checkpoint");
-            out.clear();
-            read_on(rt, c, tokens, 512, 200, out);
-            same(out, 512, "qwen4, copy at a checkpoint");
-            rt.truncate_sequence(s, 768);
-            out.clear();
-            read_on(rt, s, tokens, 768, 100, out);
-            same(out, 768, "qwen4, back to a checkpoint");
-            rt.truncate_sequence(s, 0);
-            out.clear();
-            read_on(rt, s, tokens, 0, 90, out);
-            same(out, 0, "qwen4, back to the start");
-            for (int seq : { a, s, c }) rt.release_sequence(seq);
-            expect(rt.kv_bytes_used() == 0, "qwen4, every block returned");
         }
         std::remove(path.c_str());
     }
@@ -305,7 +386,8 @@ namespace
             expect(q.mean_kl < 1e-3, "8-bit keys and values against half precision");
         }
         std::remove(path.c_str());
-        synthetic_qwen4(folder);
+        synthetic_qwen4(folder, false);
+        synthetic_qwen4(folder, true);
         if (failures)
         {
             std::printf("%d checks FAILED\n", failures);

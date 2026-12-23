@@ -2,6 +2,22 @@
 
 Gulliver, le service de chat local pour macOS sur puce Apple, dérivé d'Albireo Community Edition (Cydral Technology) et maintenu par papy cyber. Les numéros suivent la gestion sémantique des versions : majeur pour une rupture, mineur pour une fonction nouvelle, correctif pour une correction. Les versions sont présentées de la plus récente à la plus ancienne. (Les sections antérieures à la 6.0.0 nomment le service « Albireo », son nom avant le renommage.)
 
+## 9.20.0
+
+### Moteur
+
+- **Qwen 4 (Qwen4 35B A3B) se calcule sur le GPU**, lecture et écriture, conversations longues comprises. La table des
+  suites de mots (11,5 Go) reste au processeur. Texte seulement, sans les images.
+- Perplexité sur le GPU (4 morceaux de 512 tokens, mémoire sur 8 bits) : 7,845 ; llama.cpp : 7,845 sur le processeur,
+  7,883 sur le GPU.
+
+### Performances
+
+- Premières mesures, sur un Mac chargé et sans alternance, donc indicatives : écriture de 29 à 36 tokens/s (llama.cpp :
+  29) ; lecture d'environ 620 tokens/s une fois le modèle en mémoire (llama.cpp : 727).
+
+---
+
 ## 9.19.1
 
 ### Moteur

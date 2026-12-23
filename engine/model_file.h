@@ -96,6 +96,8 @@ namespace gulliver
         const gulliver::gguf_reader& reader() const { return *reader_; }
         const std::string& path() const { return path_; }
         uint64_t size() const { return file_->size(); }
+        // Les octets du premier tome d'un modèle en plusieurs fichiers, ou du fichier entier : ce que prend le GPU.
+        uint64_t first_part_size() const { return file_->parts().empty() ? file_->size() : file_->parts()[0].size; }
         size_t part_count() const { return file_->parts().size(); }
         // Le premier octet du mappage du fichier, sur une page : le GPU le prend en entier
         // (cpu_runtime_metal.cpp).

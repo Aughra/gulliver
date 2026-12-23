@@ -726,11 +726,12 @@ namespace gulliver
         {
             unsigned C, K, Hk, Hv, S, VD, slot_floats, layer_offset, conv_floats, segments;
             float eps, qscale;
+            unsigned sigmoid;
         };
         gdn_args gdn(const metal_device::commands::gdn_layout& l, unsigned segments)
         {
             return { l.C, l.K, l.Hk, l.Hv, l.S, l.Hv * l.S, l.slot_floats, l.layer_offset, l.conv_floats, segments,
-                l.eps, 1.0f / std::sqrt(static_cast<float>(l.S)) };
+                l.eps, 1.0f / std::sqrt(static_cast<float>(l.S)), l.sigmoid ? 1u : 0u };
         }
         struct split_args
         {

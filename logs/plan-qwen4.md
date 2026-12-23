@@ -126,6 +126,12 @@ Relectures :
   d'écriture ; un petit `qwen4exp` fabriqué pour les tests de coupure, de copie et de reprise.
 - 10g, étape g1 faite (9.19.0) : IQ4_XS sur le GPU, table en mémoire de groupe, devant llama.cpp sur un modèle 2B.
 - 10g, étapes g2 et g3 faites (9.19.1) : noyaux justes contre leur référence, pas encore branchés.
+- 10g, étape g4 faite (9.20.0) : petit modèle fabriqué, écarts sous 1 % en floats (0,04 en valeur au plus) ; en
+  demi-précision, limite à part de 10 %, l'arrondi seul en cause (mêmes écarts token par token).
+- 10g, étape g5 commencée : le vrai modèle est accepté par le GPU, perplexité 7,8450 (llama.cpp : 7,8450 processeur,
+  7,8832 GPU ; processeur de Gulliver : 7,8629). Vitesse indicative, Mac chargé (charge 37 à 47), sans alternance :
+  écriture 27,8 à 34,1 ms par token (llama.cpp : 34,1), lecture environ 620 tokens/s une fois le modèle en mémoire
+  (llama.cpp : 727). Les premiers 256 tokens prennent 7,5 à 9,5 s, le temps d'amener les poids du SSD.
 
 ## Mémo de reprise
 
@@ -134,8 +140,8 @@ Relectures :
 1. **Finir 10e** : une réponse gloutonne face à `llama-completion`, un moteur à la fois. (Mémoire sur 8 bits :
    7,8629, fait.)
 2. Regarder sur le vrai modèle le type et le nombre de paramètres affichés.
-3. **10g, le GPU.** `gpu_format` et `step_format` (`engine/cpu_runtime_metal.cpp`) lisent IQ4_XS (g1, 9.19.0), ni IQ4_NL ni
-   BF16. g2 et g3 (9.19.1) : noyaux écrits. Suite : g4, le branchement. Ne donner au GPU que la première partie du fichier, sans la table de 11,5 Go.
+3. **Finir g5** : vitesse alternée contre llama.cpp, Mac au calme (`llama-bench` refuse le fichier ; employer
+   `llama-completion --override-kv tokenizer.ggml.pre=str:qwen35`). Mistral 5 Nano passe avant (lundi 28 décembre).
 4. **10h, le service**, puis l'épisode de blog (première réponse de Qwen 4 dans Gulliver) ; images ensuite.
 
 À savoir :

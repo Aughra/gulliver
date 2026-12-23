@@ -160,14 +160,15 @@ namespace gulliver_test
 
         // Un petit Qwen 4 (qwen4exp) : trois couches Gated DeltaNet puis une attention à index, deux copies du
         // flux, quatre experts dont deux lus et un partagé, et des plongements de n-grammes avant la couche 1.
-        tiny_gguf build_qwen4()
+        // wide : les largeurs et le format (Q8_0) que prennent les noyaux du GPU.
+        tiny_gguf build_qwen4(bool wide = false)
         {
             out_ = tiny_gguf();
-            const uint64_t d = 32, heads = 4, kv_heads = 2, hd = 16, layers = 4, ff = 32;
-            const uint64_t streams = 2, rank = 8, flow = streams * d;
-            const uint64_t conv = 4, k_heads = 2, v_heads = 4, state = 16, inner = v_heads * state;
+            const uint64_t d = wide ? 256 : 32, heads = 4, kv_heads = 2, hd = wide ? 64 : 16, layers = 4, ff = d;
+            const uint64_t streams = 2, rank = wide ? 32 : 8, flow = streams * d;
+            const uint64_t conv = 4, k_heads = 2, v_heads = 4, state = hd, inner = v_heads * state;
             const uint64_t mix = 2 * k_heads * state + inner;
-            const uint64_t experts = 4, index_heads = 2, index_dim = 16;
+            const uint64_t experts = 4, index_heads = 2, index_dim = wide ? 32 : 16;
             const uint64_t ngram = 3, per_ngram = 2, ple_heads = (ngram - 1) * per_ngram, ple_dim = 8, rows = 101;
             std::vector<std::string> tokens;
             std::vector<int32_t> types;
@@ -290,7 +291,7 @@ namespace gulliver_test
             kv_u64("tokenizer.ggml.eos_token_id", 258); ++kv;
             kv_str("tokenizer.chat_template", switchable_template()); ++kv;
             for (size_t i = 0; i < 8; ++i) out_.bytes[kv_count_at + i] = static_cast<unsigned char>(kv >> (8 * i));
-            write_tensors(list);
+            write_tensors(list, wide);
             return out_;
         }
 
@@ -314,8 +315,19 @@ namespace gulliver_test
             }
         }
 
-        // Les descriptions des tenseurs, tous en F32, puis leurs valeurs tirées d'une suite fixe.
-        void write_tensors(const std::vector<tensor>& list)
+        // Les matrices écrites en Q8_0 quand on le demande : pas les normes, les convolutions, le routeur, l'index
+        // ni les n-grammes, que les fichiers publiés gardent en floats.
+        static bool in_q8(const tensor& t)
+        {
+            if (t.dims.size() < 2) return false;
+            for (const char* k : { "conv1d", "gate_inp", "indexer", "ple_", "per_layer" })
+                if (t.name.find(k) != std::string::npos) return false;
+            return true;
+        }
+
+        // Les descriptions des tenseurs, en F32 (ou en Q8_0 pour ceux d'in_q8() si q8), puis leurs valeurs tirées
+        // d'une suite fixe.
+        void write_tensors(const std::vector<tensor>& list, bool q8 = false)
         {
             uint64_t offset = 0;
             std::vector<uint64_t> offsets;
@@ -330,13 +342,13 @@ namespace gulliver_test
                     u64(t.dims[k]);
                 }
                 field("type " + t.name, 4);
-                u32(0);   // F32
+                u32(q8 && in_q8(t) ? 8 : 0);   // Q8_0 ou F32
                 field("offset " + t.name, 8);
                 u64(offset);
                 offsets.push_back(offset);
                 uint64_t n = 1;
                 for (uint64_t x : t.dims) n *= x;
-                offset += (n * 4 + 31) / 32 * 32;
+                offset += ((q8 && in_q8(t) ? n / 32 * 34 : n * 4) + 31) / 32 * 32;
             }
             while (out_.bytes.size() % 32 != 0) out_.bytes.push_back(0);
             out_.header_end = out_.bytes.size();
@@ -346,6 +358,22 @@ namespace gulliver_test
                 while (out_.bytes.size() < out_.header_end + offsets[i]) out_.bytes.push_back(0);
                 uint64_t n = 1;
                 for (uint64_t x : list[i].dims) n *= x;
+                if (q8 && in_q8(list[i]))
+                {
+                    // Des blocs de 32 valeurs : l'échelle en demi-précision (2^-9), puis 32 entiers de -102 à 102.
+                    for (uint64_t k = 0; k < n; ++k)
+                    {
+                        if (k % 32 == 0)
+                        {
+                            out_.bytes.push_back(0x00);
+                            out_.bytes.push_back(0x18);
+                        }
+                        state = state * 1664525u + 1013904223u;
+                        const int v = static_cast<int>((state >> 8) % 205) - 102;
+                        out_.bytes.push_back(static_cast<unsigned char>(static_cast<int8_t>(v)));
+                    }
+                    continue;
+                }
                 const bool norm = list[i].dims.size() == 1;
                 const bool decay = list[i].name.ends_with(".ssm_a");
                 for (uint64_t k = 0; k < n; ++k)

@@ -82,9 +82,12 @@ namespace gulliver
                qui donne l'entrée du routeur (ffn_gate_inp.scale divisé par la racine de d_model) et l'échelle de
                chaque expert. */
             size_t post_dense_norm = 0, pre_experts_norm = 0, post_experts_norm = 0, router_gamma = 0, expert_scale = 0;
+            // Qwen 4 : les normes des copies du flux, de l'index et des n-grammes, et les poids de leur convolution.
+            size_t hc_norm[2] = { 0, 0 }, index_q_norm = 0, index_k_norm = 0;
+            size_t ngram_norm_key = 0, ngram_norm_query = 0, ngram_norm_conv = 0, ngram_conv = 0;
         };
         std::vector<layer_vectors> layers;
-        size_t output_norm = 0;
+        size_t output_norm = 0, out_hc_norm = 0;
         // Des uns, le poids de la norme des valeurs de Gemma 4, qui n'en a pas.
         size_t ones = 0;
         // La région du pool, reprise plus grande quand un bloc se trouve au-delà.
@@ -95,6 +98,18 @@ namespace gulliver
         // Gemma 3 et 4 : les cosinus et sinus des couches à fenêtre glissante, et la sortie d'un bloc avant sa norme ;
         // Gemma 4 : les entrées par couche, rangées couche par couche, et leur porte.
         metal_buffer cs_swa, out, ple, ple_g;
+        // Qwen 4 : les copies du flux, leur norme, la projection basse, le mélange, l'injection ; les requêtes et clés de
+        // l'index ; les n-grammes (entrée, valeurs, portes, lignes normalisées, fenêtre gardée) ; les cosinus des groupes
+        // achevés, les notes des groupes et les groupes choisis.
+        metal_buffer hx, hn, hlo, hmix, inject, iq, ik, ngram_in, ngram_v, gated, normed, kept, group_cs, scores, picked;
+        size_t scores_capacity = 0;
+        // Les matrices de l'index et des n-grammes (BF16 dans le fichier), développées en floats une fois.
+        metal_buffer floats;
+        std::unordered_map<const weight_matrix*, size_t> float_at;
+        // Les clés des groupes de l'index de chaque séquence : (couche * capacity + groupe) * index_dim floats, dont les
+        // valid premiers groupes sont ceux du processeur (index_groups_).
+        struct group_keys { metal_buffer keys; long capacity = 0, valid = 0; };
+        std::vector<group_keys> groups;
         // Mistral 3 : le facteur de température de l'attention de chaque token (attn_temp_scale), pour prepare_queries.
         metal_buffer qtemp;
         // qwen35 : les canaux de la convolution, la porte de sortie, l'oubli et la force, les sorties des têtes,
@@ -231,8 +246,7 @@ namespace gulliver
                 if (!ffn_width(li) || cfg_.layer_q_dim(li) % 256 != 0) return false;
             return true;
         };
-        if (cfg_.qwen4()) why = "the hyper-connections of Qwen4, which only the processor computes";
-        else if (cfg_.is_moe() && cfg_.n_experts_used > 32) why = "more than 32 experts per token";
+        if (cfg_.is_moe() && cfg_.n_experts_used > 32) why = "more than 32 experts per token";
         // qwen35 : des têtes linéaires d'au plus 256 valeurs, et un état dans la zone réservée.
         else if (cfg_.recurrent() && (cfg_.ssm_head_dim > 256 || !states_.data))
             why = "linear attention layers of this geometry";
@@ -283,12 +297,22 @@ namespace gulliver
                 }
                 else
                     for (const weight_matrix* W : { &L.w_gate, &L.w_up, &L.w_down }) all.push_back(W);
+                if (cfg_.qwen4())
+                    for (int k = 0; k < 2; ++k) { all.push_back(&L.hc_down[k]); all.push_back(&L.hc_up[k]); }
                 // ssm_alpha et ssm_beta (2 048 x 32) restent en floats dans certains fichiers (Qwen3.6-35B-A3B
                 // UD-Q4_K_M d'unsloth) : le GPU les lit tels quels, comme le routeur (Gulliver 6.5.0).
                 for (const weight_matrix* W : all)
                     if (!formats(*W) && !(W->type == gulliver::ggml_type::F32 && (W == &L.w_alpha || W == &L.w_beta)))
                         why = formats_why;
+                    // Le GPU ne prend que le premier tome d'un modèle en plusieurs fichiers.
+                    else if (static_cast<uint64_t>(W->data - file_->data()) >= file_->first_part_size())
+                        why = "weights outside the first file of the model";
             }
+        if (why.empty() && cfg_.qwen4())
+        {
+            if (!formats(out_hc_down_) || !formats(out_hc_up_)) why = formats_why;
+            else if (cfg_.index_dim % 32 != 0 || cfg_.index_dim > 512) why = "index keys of another width than its kernels take";
+        }
         if (!why.empty())
         {
             if (log) log(GULLIVER_LOG_INFO, "GPU: the passes stay on the processor, the kernels do not cover " + why);
@@ -315,7 +339,7 @@ namespace gulliver
         }
         g->log = std::move(log);
         g->file_base = file_->data();
-        g->weights = device.wrap(file_->data(), static_cast<size_t>(file_->size()), g->weights_offset);
+        g->weights = device.wrap(file_->data(), static_cast<size_t>(file_->first_part_size()), g->weights_offset);
         if (!g->weights.valid())
         {
             if (g->log) g->log(GULLIVER_LOG_WARNING, "GPU: the weights cannot be taken without copy, the passes stay on the processor");
@@ -350,6 +374,16 @@ namespace gulliver
             lv.post_attn_norm = add(L.post_attn_norm);
             lv.post_ffn_norm = add(L.post_ffn_norm);
             lv.ple_norm = add(L.ple_norm);
+            if (cfg_.qwen4())
+            {
+                for (int k = 0; k < 2; ++k) lv.hc_norm[k] = add(L.hc_norm[k]);
+                lv.index_q_norm = add(L.index_q_norm);
+                lv.index_k_norm = add(L.index_k_norm);
+                lv.ngram_norm_key = add(L.ngram_norm_key);
+                lv.ngram_norm_query = add(L.ngram_norm_query);
+                lv.ngram_norm_conv = add(L.ngram_norm_conv);
+                lv.ngram_conv = add(L.ngram_conv);
+            }
             if (cfg_.dense_beside_experts && cfg_.moe_layer(static_cast<long>(&L - layers_.data())))
             {
                 lv.post_dense_norm = add(L.post_dense_norm);
@@ -366,9 +400,26 @@ namespace gulliver
             g->layers.push_back(lv);
         }
         g->output_norm = add(output_norm_);
+        g->out_hc_norm = add(out_hc_norm_);
         if (cfg_.value_norm) g->ones = add(std::vector<float>(static_cast<size_t>(cfg_.head_dim), 1.0f));
         g->vectors = need(device, all.size() * sizeof(float));
         std::memcpy(g->vectors.contents(), all.data(), all.size() * sizeof(float));
+        if (cfg_.qwen4())
+        {
+            size_t total = 0;
+            for (const layer& L : layers_)
+                for (const weight_matrix* M : { &L.index_q, &L.index_k, &L.ngram_key, &L.ngram_value })
+                    if (M->data && M->rows > 0)
+                    {
+                        g->float_at[M] = total * sizeof(float);
+                        total += (static_cast<size_t>(M->rows) * static_cast<size_t>(M->cols) + 3) / 4 * 4;
+                    }
+            g->floats = need(device, std::max<size_t>(total, 4) * sizeof(float));
+            for (const auto& [M, at] : g->float_at)
+                for (long r = 0; r < M->rows; ++r)
+                    qk_dequantize_row(M->type, M->data + static_cast<size_t>(r) * M->row_bytes,
+                        static_cast<float*>(g->floats.contents()) + at / sizeof(float) + static_cast<size_t>(r * M->cols), static_cast<size_t>(M->cols));
+        }
         // Les logits et les états cachés des lignes demandées, max_tokens au plus.
         const size_t R = metal_device::max_tokens;
         g->hidden = need(device, R * cfg_.d_model * sizeof(float));
@@ -422,7 +473,8 @@ namespace gulliver
             size_t widest = static_cast<size_t>(output_.cols);
             for (const layer& L : layers_)
                 for (const weight_matrix* M : { &L.wq, &L.wk, &L.wv, &L.wo, &L.w_gate, &L.w_up, &L.w_down, &L.w_mix,
-                         &L.w_z, &L.w_alpha, &L.w_beta, &L.w_ssm_out, &L.sh_gate, &L.sh_up, &L.sh_down })
+                         &L.w_z, &L.w_alpha, &L.w_beta, &L.w_ssm_out, &L.sh_gate, &L.sh_up, &L.sh_down,
+                         &L.hc_down[0], &L.hc_up[0], &L.hc_down[1], &L.hc_up[1] })
                     widest = std::max(widest, static_cast<size_t>(M->cols));
             g.xh = need(device, T * widest * 2);
         }
@@ -482,8 +534,31 @@ namespace gulliver
             g.qg = need(device, T * 2 * cfg_.q_dim() * f);
             g.attn_gate = need(device, T * cfg_.q_dim() * f);
         }
+        if (cfg_.qwen4())
+        {
+            const size_t S = static_cast<size_t>(cfg_.stream_width());
+            const size_t kept = static_cast<size_t>((cfg_.ple_conv - 1) * cfg_.ple_ngram);
+            g.out = need(device, T * cfg_.d_model * f);
+            for (metal_buffer* b : { &g.hx, &g.hn, &g.hmix, &g.gated, &g.normed }) *b = need(device, T * S * f);
+            g.hlo = need(device, T * (cfg_.hc_rank + cfg_.hc_streams) * f);
+            g.inject = need(device, T * cfg_.hc_streams * f);
+            g.iq = need(device, T * cfg_.index_heads * cfg_.index_dim * f);
+            g.ik = need(device, T * cfg_.index_dim * f);
+            g.group_cs = need(device, T * std::max<long>(cfg_.rope_dims, 2) * f);
+            g.picked = need(device, T * (cfg_.index_budget / cfg_.index_group) * sizeof(int));
+            g.ngram_in = need(device, T * std::max<long>(cfg_.ple_heads() * cfg_.ple_dim, 1) * f);
+            g.ngram_v = need(device, T * cfg_.d_model * f);
+            g.kept = need(device, std::max<size_t>(kept, 1) * S * f);
+        }
         g.capacity = T;
         note_gpu();
+    }
+
+    void cpu_runtime::forget_gpu_groups(int seq, long groups)
+    {
+        if (!gpu_ || static_cast<size_t>(seq) >= gpu_->groups.size()) return;
+        auto& kept = gpu_->groups[static_cast<size_t>(seq)];
+        kept.valid = std::min(kept.valid, groups);
     }
 
     bool cpu_runtime::takes_gpu(const forward_batch& batch) const
@@ -524,8 +599,11 @@ namespace gulliver
                      &g.hidden, &g.logits, &g.cs, &g.qtemp, &g.blocks, &g.rows, &g.lengths, &g.table, &g.partial,
                      &g.expanded[0], &g.expanded[1], &g.mix, &g.z, &g.alpha, &g.beta, &g.lin_out, &g.qg,
                      &g.attn_gate, &g.segments, &g.moe_logits, &g.moe_ids, &g.moe_w, &g.moe_g, &g.moe_u, &g.moe_y,
-                     &g.sh_g, &g.sh_u, &g.sh, &g.sh_gate, &g.tiles, &g.cs_swa, &g.out })
+                     &g.sh_g, &g.sh_u, &g.sh, &g.sh_gate, &g.tiles, &g.cs_swa, &g.out,
+                     &g.hx, &g.hn, &g.hlo, &g.hmix, &g.inject, &g.iq, &g.ik, &g.ngram_in, &g.ngram_v, &g.gated,
+                     &g.normed, &g.kept, &g.group_cs, &g.scores, &g.picked, &g.floats })
                 u.bytes += b->bytes();
+            for (const auto& keys : g.groups) u.bytes += keys.keys.bytes();
         }
         else
             u.reason = reason;
@@ -593,8 +671,9 @@ namespace gulliver
         for (long li = 0; li < cfg_.n_layers; ++li)
             if (!cfg_.linear_layer(li) && cfg_.layer_head_dim(li) != cfg_.head_dim) mixed_layers = true;
         struct trial { bool half, mixed; };
-        std::vector<trial> trials = { { true, true } };
-        if (mixed_layers) trials.push_back({ true, false });
+        std::vector<trial> trials;
+        if (gpu_half_products_) trials.push_back({ true, true });
+        if (gpu_half_products_ && mixed_layers) trials.push_back({ true, false });
         trials.push_back({ false, true });
         if (mixed_layers) trials.push_back({ false, false });
         for (size_t attempt = 0;; ++attempt)
@@ -834,6 +913,71 @@ namespace gulliver
         embed(batch.tokens);
         grow_gpu(static_cast<size_t>(T));
         std::memcpy(g.x.contents(), x_.data(), sizeof(float) * T * d);
+        /*
+            Qwen 4 : les copies du flux, les lignes des n-grammes, les clés de l'index que le GPU n'a pas encore, et les
+            cosinus des groupes que cette passe achève.  Un token au-delà de last_dense choisit ses groupes.
+        */
+        const bool q4 = cfg_.qwen4();
+        const long hS = q4 ? cfg_.stream_width() : 0, ID = cfg_.index_dim, IH = cfg_.index_heads;
+        const long IG = std::max<long>(cfg_.index_group, 1);
+        const long last_dense = q4 ? cfg_.index_budget + IG - 2 : max_pos;
+        const bool sparse = q4 && max_pos > last_dense;
+        const size_t index_slots = static_cast<size_t>(cfg_.n_attention_layers());
+        constexpr long most_scores = 16l << 20;
+        if (q4)
+        {
+            float* hx = static_cast<float*>(g.hx.contents());
+            for (long t = 0; t < T; ++t)
+                for (long k = 0; k < cfg_.hc_streams; ++k)
+                    std::memcpy(hx + t * hS + k * d, x_.data() + t * d, sizeof(float) * d);
+            token_checkpoint_.assign(static_cast<size_t>(T), nullptr);
+            if (cfg_.ple_layer >= 0)
+            {
+                ngram_rows(batch);
+                std::memcpy(g.ngram_in.contents(), window_.data(), sizeof(float) * T * cfg_.ple_heads() * cfg_.ple_dim);
+            }
+            if (g.groups.size() < sequences_.size()) g.groups.resize(sequences_.size());
+            float* gcs = static_cast<float*>(g.group_cs.contents());
+            size_t scores = 0;
+            for (const auto& s : batch.segments)
+            {
+                const long first = sequences_[static_cast<size_t>(s.sequence)]->length;
+                cut_index_groups(s.sequence, first);
+                const long done0 = first / IG, done1 = (first + s.count) / IG;
+                auto& kept = g.groups[static_cast<size_t>(s.sequence)];
+                if (kept.capacity < done1)
+                {
+                    kept.capacity = std::max<long>(1024, done1 * 3 / 2);
+                    kept.keys = need(dev, index_slots * static_cast<size_t>(kept.capacity * ID) * sizeof(float));
+                    kept.valid = 0;
+                    note_gpu();
+                }
+                for (size_t sl = 0; sl < index_slots && kept.valid < done0; ++sl)
+                {
+                    const auto& from = index_groups_[static_cast<size_t>(s.sequence)][sl];
+                    if (from.size() < static_cast<size_t>(done0 * ID))
+                        throw std::runtime_error("cpu_runtime: the index of a sequence lacks groups");
+                    std::memcpy(static_cast<float*>(kept.keys.contents()) + (static_cast<long>(sl) * kept.capacity + kept.valid) * ID,
+                        from.data() + kept.valid * ID, sizeof(float) * static_cast<size_t>((done0 - kept.valid) * ID));
+                }
+                kept.valid = done0;
+                for (long n = done0; n < done1; ++n)
+                {
+                    float* to = gcs + (s.start + n - done0) * 2 * half;
+                    std::memcpy(to, rope_cos_.data() + n * IG * half, sizeof(float) * half);
+                    std::memcpy(to + half, rope_sin_.data() + n * IG * half, sizeof(float) * half);
+                }
+                const long far = first + s.count - std::max(first, last_dense + 1);
+                if (far > 0)
+                    scores = std::max(scores, static_cast<size_t>(std::min(far, std::max<long>(1, most_scores / done1)) * done1));
+            }
+            if (g.scores_capacity < scores)
+            {
+                g.scores_capacity = scores * 3 / 2;
+                g.scores = need(dev, g.scores_capacity * sizeof(float));
+                note_gpu();
+            }
+        }
         if (cfg_.d_per_layer > 0)
         {
             // Les entrées par couche de Gemma 4, calculées par le processeur, rangées couche par couche pour que
@@ -914,10 +1058,15 @@ namespace gulliver
             const char* v = std::getenv("GULLIVER_ATT_PART");
             return v ? static_cast<unsigned>(std::max(8, std::atoi(v))) : 0u;
         }();
-        const unsigned part_len = !step ? static_cast<unsigned>(max_pos + 1)
-            : step_part ? step_part : max_pos + 1 <= 2048 ? 128u : 256u;
-        const unsigned parts = static_cast<unsigned>((max_pos + 1 + part_len - 1) / part_len);
-        const size_t partial = parts > 1 ? static_cast<size_t>(T) * KVH * parts * rep * (hd + 2) : 1;
+        // Un token de Qwen 4 qui voit tout s'arrête à last_dense ; les autres lisent budget positions et un reste.
+        const long seen = std::min(max_pos, last_dense) + 1;
+        const unsigned part_len = !step ? static_cast<unsigned>(seen)
+            : step_part ? step_part : seen <= 2048 ? 128u : 256u;
+        const unsigned parts = static_cast<unsigned>((seen + part_len - 1) / part_len);
+        const unsigned sparse_most = static_cast<unsigned>(cfg_.index_budget + IG - 1);
+        const unsigned sparse_len = step ? 256u : sparse_most, sparse_parts = (sparse_most + sparse_len - 1) / sparse_len;
+        size_t partial = parts > 1 ? static_cast<size_t>(T) * KVH * parts * rep * (hd + 2) : 1;
+        if (sparse && sparse_parts > 1) partial = std::max(partial, static_cast<size_t>(T) * H * sparse_parts * (hd + 2));
         if (g.partial_capacity < partial)
         {
             g.partial_capacity = partial * 2;
@@ -930,7 +1079,8 @@ namespace gulliver
             size_t largest = 0;
             for (const layer& L : layers_)
                 for (const weight_matrix* M : { &L.wq, &L.wk, &L.wv, &L.wo, &L.w_gate, &L.w_up, &L.w_down, &L.w_mix,
-                         &L.w_z, &L.w_alpha, &L.w_beta, &L.w_ssm_out })
+                         &L.w_z, &L.w_alpha, &L.w_beta, &L.w_ssm_out,
+                         &L.hc_down[0], &L.hc_up[0], &L.hc_down[1], &L.hc_up[1] })
                     largest = std::max(largest, static_cast<size_t>(M->rows) * static_cast<size_t>(M->cols));
             g.expanded[0] = need(dev, largest * sizeof(float));
             g.expanded[1] = need(dev, largest * sizeof(float));
@@ -965,6 +1115,7 @@ namespace gulliver
             gl.slot_floats = static_cast<unsigned>(state_slot_bytes_ / sizeof(float));
             gl.conv_floats = static_cast<unsigned>(cfg_.ssm_conv_state());
             gl.eps = eps;
+            gl.sigmoid = cfg_.qwen4();
         }
         const unsigned n_segments = static_cast<unsigned>(batch.segments.size());
         /*
@@ -1091,6 +1242,18 @@ namespace gulliver
         // Un produit de la passe : par blocs en place pour une étape, développé puis via MPS pour un prompt.
         auto product = [&](const weight_matrix& M, const metal_buffer& x, long x_stride, const metal_buffer& y, long y_stride,
                            float alpha, float beta) {
+            // Les matrices de l'index et des n-grammes (Qwen 4), développées en floats au chargement.
+            if (const auto fl = g.float_at.find(&M); fl != g.float_at.end())
+            {
+                if (step && alpha == 1.0f && beta == 0.0f)
+                    c->matvec_f32(at(g.floats, fl->second), static_cast<unsigned>(M.rows), static_cast<unsigned>(M.cols),
+                        x, uT, static_cast<unsigned>(x_stride), y, static_cast<unsigned>(y_stride));
+                else
+                    c->gemm(x, static_cast<unsigned>((T + 31) / 32 * 32), static_cast<unsigned>(M.cols),
+                        static_cast<unsigned>(x_stride), at(g.floats, fl->second), static_cast<unsigned>(M.rows),
+                        static_cast<unsigned>(M.cols), y, static_cast<unsigned>(y_stride), alpha, beta);
+                return;
+            }
             // Une matrice en floats dans le fichier (ssm_alpha, ssm_beta) : sans développement, par mv_f32 pour
             // une étape, par MPS pour un prompt.
             if (M.type == gulliver::ggml_type::F32)
@@ -1155,6 +1318,67 @@ namespace gulliver
                 c->gemm(x, R, M.cols, x_stride, e, M.rows, M.cols, y, y_stride, alpha, beta);
             }
         };
+        // Qwen 4 lit chaque bloc dans un mélange des copies du flux, et réécrit sa sortie (out) dans chacune ; les
+        // autres modèles normalisent x et y ajoutent la sortie du bloc.
+        metal_device::commands::hyper_layout hl;
+        hl.width = static_cast<unsigned>(d);
+        hl.streams = static_cast<unsigned>(cfg_.hc_streams);
+        hl.rank = static_cast<unsigned>(cfg_.hc_rank);
+        hl.lo_width = static_cast<unsigned>(cfg_.hc_rank + cfg_.hc_streams);
+        hl.eps = eps;
+        const metal_buffer& res = q4 ? g.out : g.x;
+        const float ra = q4 ? 1.0f : rs, rb = q4 ? 0.0f : 1.0f;
+        auto read = [&](int k, const layer& L, const gpu_state::layer_vectors& lv) {
+            if (!q4)
+            {
+                c->rms_norm(g.x, at(g.vectors, k == 0 ? lv.attn_norm : lv.ffn_norm), g.xn, uT, d, d, d, eps);
+                return;
+            }
+            const long lo = cfg_.hc_rank + cfg_.hc_streams;
+            c->hyper_norm(g.hx, at(g.vectors, lv.hc_norm[k]), g.hn, uT, hl);
+            product(L.hc_down[k], g.hn, hS, g.hlo, lo, 1.0f, 0.0f);
+            c->hyper_act(g.hlo, g.inject, uT, hl);
+            product(L.hc_up[k], g.hlo, lo, g.hmix, hS, 1.0f, 0.0f);
+            c->hyper_mix(g.hn, g.hmix, g.xn, uT, hl);
+        };
+        auto index_of = [&](long first, long count, long stride) {
+            metal_device::commands::index_layout x;
+            x.width = static_cast<unsigned>(ID);
+            x.heads = static_cast<unsigned>(IH);
+            x.group = static_cast<unsigned>(IG);
+            x.budget = static_cast<unsigned>(cfg_.index_budget / IG);
+            x.first = static_cast<unsigned>(first);
+            x.count = static_cast<unsigned>(count);
+            x.stride = static_cast<unsigned>(stride);
+            return x;
+        };
+        auto write = [&]() { if (q4) c->hyper_write(g.hx, g.inject, g.out, uT, hl); };
+        // L'étage des n-grammes de Qwen 4, avant sa couche (cpu_runtime::ngram_embedding()).
+        auto ngrams = [&](const layer& L, const gpu_state::layer_vectors& lv) {
+            const long E = cfg_.ple_heads() * cfg_.ple_dim, kept = (cfg_.ple_conv - 1) * cfg_.ple_ngram;
+            product(L.ngram_key, g.ngram_in, E, g.hmix, hS, 1.0f, 0.0f);
+            product(L.ngram_value, g.ngram_in, E, g.ngram_v, d, 1.0f, 0.0f);
+            c->hyper_norm(g.hmix, at(g.vectors, lv.ngram_norm_key), g.normed, uT, hl);
+            c->hyper_norm(g.hx, at(g.vectors, lv.ngram_norm_query), g.hn, uT, hl);
+            c->ngram_gate(g.normed, g.hn, g.ngram_v, g.gated, uT, hl);
+            c->hyper_norm(g.gated, at(g.vectors, lv.ngram_norm_conv), g.normed, uT, hl);
+            for (const auto& s : batch.segments)
+            {
+                if (s.count == 0) continue;
+                metal_device::commands::ngram_layout nl;
+                nl.width = static_cast<unsigned>(hS);
+                nl.taps = static_cast<unsigned>(cfg_.ple_conv);
+                nl.dilation = static_cast<unsigned>(cfg_.ple_ngram);
+                nl.first = 0;
+                const size_t row = sizeof(float) * static_cast<size_t>(s.start * hS);
+                const metal_view history = at(g.states, static_cast<size_t>(s.sequence) * state_slot_bytes_
+                    + ngram_state_offset() * sizeof(float));
+                c->ngram_conv(at(g.hx, row), at(g.gated, row), history, at(g.normed, row), at(g.vectors, lv.ngram_conv),
+                    static_cast<unsigned>(s.count), nl);
+                c->ngram_keep(history, at(g.normed, row), g.kept, static_cast<unsigned>(s.count), nl);
+                c->copy_rows(history, g.kept, static_cast<unsigned>(kept * hS));
+            }
+        };
         static const bool no_flush = std::getenv("GULLIVER_NO_EARLY_FLUSH") != nullptr;
         for (long li = 0; li < cfg_.n_layers; ++li)
         {
@@ -1172,6 +1396,7 @@ namespace gulliver
             const layer& L = layers_[static_cast<size_t>(li)];
             const gpu_state::layer_vectors& lv = g.layers[static_cast<size_t>(li)];
             const long slot = kv_slot_[static_cast<size_t>(li)];
+            if (q4 && li == cfg_.ple_layer) ngrams(L, lv);
             if (slot < 0 && cfg_.lfm2)
             {
                 // Convolution courte (lfm2), puis la somme résiduelle dans x.
@@ -1186,7 +1411,7 @@ namespace gulliver
                 // Couche Gated DeltaNet (qwen35), puis la somme résiduelle dans x.
                 const long C = cfg_.ssm_conv_dim(), VD = cfg_.ssm_value_dim(), Hv = cfg_.ssm_v_heads;
                 gl.layer_offset = static_cast<unsigned>(linear_slot_[static_cast<size_t>(li)] * cfg_.ssm_state_floats());
-                c->rms_norm(g.x, at(g.vectors, lv.attn_norm), g.xn, uT, d, d, d, eps);
+                read(0, L, lv);
                 product(L.w_mix, g.xn, d, g.mix, C, 1.0f, 0.0f);
                 product(L.w_z, g.xn, d, g.z, VD, 1.0f, 0.0f);
                 product(L.w_alpha, g.xn, d, g.alpha, Hv, 1.0f, 0.0f);
@@ -1196,7 +1421,7 @@ namespace gulliver
                 c->gdn_gates(g.alpha, g.beta, at(g.vectors, lv.dt_bias), at(g.vectors, lv.ssm_a), uT, gl);
                 c->gdn_delta(g.mix, g.alpha, g.beta, g.states, g.segments, n_segments, g.lin_out, gl);
                 c->gdn_norm(g.lin_out, g.z, at(g.vectors, lv.ssm_norm), uT, gl);
-                product(L.w_ssm_out, g.lin_out, VD, g.x, d, rs, 1.0f);
+                product(L.w_ssm_out, g.lin_out, VD, res, d, ra, rb);
             }
             else
             {
@@ -1222,7 +1447,7 @@ namespace gulliver
             kl.window = swa ? static_cast<unsigned>(cfg_.sliding_window) : 0;
 
             // Bloc d'attention.
-            c->rms_norm(g.x, at(g.vectors, lv.attn_norm), g.xn, uT, d, d, d, eps);
+            read(0, L, lv);
             if (cfg_.attn_output_gate)
             {
                 // qwen35 : la requête et sa porte, tête par tête, puis séparées.
@@ -1296,6 +1521,100 @@ namespace gulliver
                 if (owns) c->rope(g.k, g.cs, uT, LKVH, lhd, half, neox, lkvd, 2 * half);
             }
             if (owns) c->kv_store(g.k, g.v, lkvd, g.region, g.blocks, g.rows, uT, kl);
+            if (q4)
+            {
+                // L'index de Qwen 4 : ses requêtes, et les clés des groupes que la passe achève, rangées et tournées.
+                product(L.index_q, g.xn, d, g.iq, IH * ID, 1.0f, 0.0f);
+                product(L.index_k, g.xn, d, g.ik, ID, 1.0f, 0.0f);
+                c->qk_norm_rope(g.iq, g.iq, at(g.vectors, lv.index_q_norm), at(g.vectors, lv.index_q_norm), g.cs, uT, IH, 0,
+                    ID, half, neox, IH * ID, IH * ID, 2 * half, eps);
+                for (const auto& s : batch.segments)
+                {
+                    if (s.count == 0) continue;
+                    const long first = sequences_[static_cast<size_t>(s.sequence)]->length;
+                    const long done0 = first / IG, done1 = (first + s.count) / IG;
+                    const auto& kept = g.groups[static_cast<size_t>(s.sequence)];
+                    const auto xl = index_of(first, s.count, done1);
+                    const metal_view tail = at(g.states, static_cast<size_t>(s.sequence) * state_slot_bytes_
+                        + index_tail_offset(slot) * sizeof(float));
+                    const metal_view keys = at(g.ik, sizeof(float) * static_cast<size_t>(s.start * ID));
+                    if (done1 > done0)
+                    {
+                        const metal_view to = at(kept.keys, sizeof(float) * static_cast<size_t>((slot * kept.capacity + done0) * ID));
+                        c->index_groups(tail, keys, to, xl);
+                        c->qk_norm_rope(to, to, at(g.vectors, lv.index_k_norm), at(g.vectors, lv.index_k_norm),
+                            at(g.group_cs, sizeof(float) * static_cast<size_t>(s.start * 2 * half)),
+                            static_cast<unsigned>(done1 - done0), 1, 0, ID, half, neox, ID, ID, 2 * half, eps);
+                    }
+                    c->index_keep(tail, keys, tail, xl);
+                }
+            }
+            if (sparse)
+            {
+                /*
+                    Au-delà de last_dense, chaque token ne lit que les groupes que l'index choisit pour lui ; ceux
+                    d'avant, en tête de leur séquence, lisent tout, comme les autres modèles.
+                */
+                auto dense = [&](const forward_batch::segment& s) {
+                    return std::clamp<long>(last_dense + 1 - sequences_[static_cast<size_t>(s.sequence)]->length, 0, s.count);
+                };
+                std::vector<char> served(batch.segments.size(), 0);
+                if (!step && metal_device::commands::flat_available(dev))
+                {
+                    const size_t bytes = metal_device::commands::flat_bytes(static_cast<unsigned>(last_dense + 1),
+                        static_cast<unsigned>(LKVH), static_cast<unsigned>(lhd));
+                    if (g.flat_bytes < bytes)
+                    {
+                        g.flat_bytes = bytes + bytes / 2;
+                        g.flat_k = need(dev, g.flat_bytes);
+                        g.flat_v = need(dev, g.flat_bytes);
+                        note_gpu();
+                    }
+                    c->queries_half(g.q, g.xh, uT, H, lhd, lqd, lscale, q8, nullptr);
+                    for (size_t i = 0; i < batch.segments.size(); ++i)
+                    {
+                        const auto& s = batch.segments[i];
+                        const long nd = dense(s);
+                        if (nd > 0)
+                            served[i] = c->attention_flat(at(g.xh, 2 * static_cast<size_t>(s.start * lqd)), g.region,
+                                at(g.table, sizeof(int) * static_cast<size_t>(s.start) * table_stride), static_cast<unsigned>(nd),
+                                static_cast<unsigned>(sequences_[static_cast<size_t>(s.sequence)]->length + nd),
+                                static_cast<unsigned>(H), static_cast<unsigned>(lqd), kl, g.flat_k, g.flat_v,
+                                at(g.ctx, sizeof(float) * static_cast<size_t>(s.start * lqd)));
+                    }
+                }
+                c->prepare_queries(g.q, uT, H, lhd, lqd, lscale, q8, nullptr);
+                for (size_t i = 0; i < batch.segments.size(); ++i)
+                {
+                    const auto& s = batch.segments[i];
+                    const long nd = dense(s), first = sequences_[static_cast<size_t>(s.sequence)]->length;
+                    const long done1 = (first + s.count) / IG;
+                    const auto& kept = g.groups[static_cast<size_t>(s.sequence)];
+                    auto line = [&](const metal_buffer& b, long t, size_t bytes) { return at(b, static_cast<size_t>(t) * bytes); };
+                    if (nd > 0 && !served[i])
+                        c->attention(line(g.q, s.start, sizeof(float) * lqd), g.region,
+                            line(g.table, s.start, sizeof(int) * table_stride), line(g.lengths, s.start, sizeof(int)),
+                            static_cast<unsigned>(table_stride), static_cast<unsigned>(nd), lrep, parts, lqd, g.partial,
+                            line(g.ctx, s.start, sizeof(float) * lqd), kl, part_len);
+                    // Les notes de tous les groupes pour chaque token tiennent dans un tampon borné : par morceaux.
+                    const long most = done1 > 0 ? std::max<long>(1, most_scores / done1) : 1;
+                    for (long j = nd; j < s.count; j += most)
+                    {
+                        const long n = std::min(most, s.count - j), t = s.start + j;
+                        const auto xl = index_of(first + j, n, done1);
+                        const metal_view picked = line(g.picked, t, sizeof(int) * static_cast<size_t>(cfg_.index_budget / IG));
+                        c->index_select(line(g.iq, t, sizeof(float) * IH * ID),
+                            at(kept.keys, sizeof(float) * static_cast<size_t>(slot * kept.capacity * ID)),
+                            line(g.lengths, t, sizeof(int)), g.scores, picked, static_cast<unsigned>(n), xl);
+                        c->attention_groups(line(g.q, t, sizeof(float) * lqd), g.region,
+                            line(g.table, t, sizeof(int) * table_stride), line(g.lengths, t, sizeof(int)), picked,
+                            static_cast<unsigned>(table_stride), static_cast<unsigned>(n), lrep, sparse_parts, lqd, g.partial,
+                            line(g.ctx, t, sizeof(float) * lqd), kl, xl, sparse_len);
+                    }
+                }
+            }
+            else
+            {
             const metal_view qtemp(g.qtemp);
             /*
                 Un prompt dont les têtes ont 64, 128, 256 ou 512 valeurs, avec ou sans fenêtre glissante : l'attention de MLX sur les clés
@@ -1407,6 +1726,7 @@ namespace gulliver
                 c->attention(g.q, g.region, g.table, g.lengths, static_cast<unsigned>(table_stride), uT, lrep, lparts,
                     lqd, g.partial, g.ctx, kl, lpart);
             }
+            }
             if (q8) c->restore_outputs(g.ctx, uT, H, lhd, lqd);
             if (cfg_.attn_output_gate) c->sigmoid_mul(g.ctx, g.attn_gate, static_cast<unsigned>(T * lqd));
             if (cfg_.gemma4)
@@ -1417,11 +1737,13 @@ namespace gulliver
                 c->add_rows(g.x, g.out, static_cast<unsigned>(T * d), rs);
             }
             else
-                product(L.wo, g.ctx, lqd, g.x, d, rs, 1.0f);
+                product(L.wo, g.ctx, lqd, res, d, ra, rb);
             }
 
+            write();
+
             // Bloc feed-forward.
-            c->rms_norm(g.x, at(g.vectors, lv.ffn_norm), g.xn, uT, d, d, d, eps);
+            read(1, L, lv);
             if (cfg_.moe_layer(li))
             {
                 // Le mélange d'experts : routage, experts choisis par indirection, expert partagé, puis la somme
@@ -1521,8 +1843,11 @@ namespace gulliver
                     c->add_rows(g.x, g.out, n, rs);
                 }
                 else
-                    c->moe_combine(g.x, g.moe_y, g.moe_w, shared ? &sh : nullptr, g.sh_gate, static_cast<unsigned>(d),
-                        static_cast<unsigned>(K), uT, rs);
+                {
+                    c->moe_combine(res, g.moe_y, g.moe_w, shared ? &sh : nullptr, g.sh_gate, static_cast<unsigned>(d),
+                        static_cast<unsigned>(K), uT, ra, q4);
+                    write();
+                }
             }
             else
             {
@@ -1579,7 +1904,23 @@ namespace gulliver
         }
         // Normalisation finale et logits des seules lignes demandées.
         const long R = static_cast<long>(batch.logit_rows.size());
-        for (long r = 0; r < R; ++r)
+        if (q4 && R > 0)
+        {
+            // Qwen 4 rassemble ses copies du flux par un dernier mélange, sans injection.
+            const unsigned uR = static_cast<unsigned>(R);
+            hl.lo_width = hl.rank;
+            for (long r = 0; r < R; ++r)
+                c->copy_rows(at(g.normed, sizeof(float) * static_cast<size_t>(r * hS)),
+                    at(g.hx, sizeof(float) * static_cast<size_t>(out_rows[static_cast<size_t>(r)] * hS)), static_cast<unsigned>(hS));
+            c->hyper_norm(g.normed, at(g.vectors, g.out_hc_norm), g.hn, uR, hl);
+            c->matvec(out_hc_down_.type, at(g.weights, g.weight(out_hc_down_)), cfg_.hc_rank, hS, g.hn, uR, hS, g.hlo,
+                cfg_.hc_rank, 1.0f, 0.0f);
+            c->hyper_act(g.hlo, g.inject, uR, hl);
+            c->matvec(out_hc_up_.type, at(g.weights, g.weight(out_hc_up_)), hS, cfg_.hc_rank, g.hlo, uR, cfg_.hc_rank, g.hmix,
+                hS, 1.0f, 0.0f);
+            c->hyper_mix(g.hn, g.hmix, g.hidden, uR, hl);
+        }
+        for (long r = 0; r < R && !q4; ++r)
             c->rms_norm(at(g.x, sizeof(float) * out_rows[static_cast<size_t>(r)] * d), at(g.vectors, g.output_norm),
                 at(g.hidden, sizeof(float) * r * d), 1, d, d, d, eps);
         const float logit = cfg_.logit_scale != 1.0 ? static_cast<float>(1.0 / cfg_.logit_scale) : 1.0f;
@@ -1628,6 +1969,23 @@ namespace gulliver
                     pieces, T, wall, encoded, busy, span, ng, gap);
         }
 
+        // Les groupes que la passe a achevés, rendus au processeur.
+        if (q4)
+            for (const auto& s : batch.segments)
+            {
+                const long first = sequences_[static_cast<size_t>(s.sequence)]->length;
+                const long done0 = first / IG, done1 = (first + s.count) / IG;
+                auto& kept = g.groups[static_cast<size_t>(s.sequence)];
+                for (size_t sl = 0; sl < index_slots; ++sl)
+                {
+                    auto& to = index_groups_[static_cast<size_t>(s.sequence)][sl];
+                    to.resize(static_cast<size_t>(done1 * ID));
+                    if (done1 > done0)
+                        std::memcpy(to.data() + done0 * ID, static_cast<const float*>(kept.keys.contents())
+                            + (static_cast<long>(sl) * kept.capacity + done0) * ID, sizeof(float) * static_cast<size_t>((done1 - done0) * ID));
+                }
+                kept.valid = done1;
+            }
         for (const auto& s : batch.segments)
             sequences_[static_cast<size_t>(s.sequence)]->length += s.count;
         if (batch.hidden_only) logits.clear();
@@ -1665,8 +2023,7 @@ namespace gulliver
         const long R = static_cast<long>(batch.logit_rows.size());
         std::vector<float> all_logits(batch.hidden_only ? 0 : static_cast<size_t>(R * V)), all_hidden(static_cast<size_t>(R * d));
         std::vector<float> part;
-        const size_t floats = static_cast<size_t>(cfg_.n_layers - cfg_.n_attention_layers())
-            * static_cast<size_t>(cfg_.ssm_state_floats());
+        const size_t floats = static_cast<size_t>(cfg_.sequence_state_floats());
         for (long start = 0; start < T;)
         {
             long end = start;

@@ -1,3 +1,12 @@
+## 2026-12-23 — Calculer Qwen 4 sur le GPU (9.20.0)
+
+- **Quoi** : la passe de Qwen 4 sur le GPU (flux élargi, suites de mots, attention par groupes choisis, porte sigmoïde des couches linéaires) ; la table de 11,5 Go reste au processeur. Le contrôle au chargement peut se faire en floats seuls (`set_gpu_prompts`, pour les tests).
+- **Fichiers** : `engine/cpu_runtime_metal.cpp`, `engine/cpu_runtime.h`, `engine/cpu_qwen4.cpp`, `engine/model_file.h`, `engine/metal_kernels.metal`, `engine/metal_device.{h,cpp}`, `tests/tiny_gguf.h`, `tests/test_runtime.cpp`, documents.
+- **Pourquoi** : étape g4 du plan `logs/plan-qwen4.md`.
+- **Étapes** : `test_runtime synthetic` et `test_metal` passent ; perplexité du vrai modèle 7,8450 (llama.cpp : 7,8450 sur le processeur, 7,8832 sur le GPU) ; Qwen3.5 4B et Qwen3 4B inchangés (12,3682 et 16,4835). Test complet réussi (« failed steps: 0 »).
+- **Pas fait** : vitesse mesurée sur un Mac chargé, sans alternance ; vitesse des autres modèles non remesurée ; pas d'essai par le service.
+- **Priorité notée** : Mistral 5 Nano passe devant, pour la mesure du lundi 28 décembre (demande de l'humain).
+
 ## 2026-12-23 — Écrire les noyaux du GPU pour Qwen 4 (9.19.1)
 
 - **Quoi** : noyaux Metal du flux élargi (`hyper_*`), des suites de mots (`ngram_*`) et de l'attention par groupes choisis (`index_*`, `attention_groups`) ; aucun modèle ne les emploie encore.

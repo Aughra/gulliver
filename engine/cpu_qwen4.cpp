@@ -128,9 +128,12 @@ namespace gulliver
         if (index_groups_.size() <= static_cast<size_t>(seq)) index_groups_.resize(static_cast<size_t>(seq) + 1);
         auto& slots = index_groups_[static_cast<size_t>(seq)];
         slots.resize(static_cast<size_t>(cfg_.n_attention_layers()));
+        // Sans limite, seule la place des couches est préparée.
+        if (length == std::numeric_limits<long>::max()) return;
         const size_t floats = static_cast<size_t>(length / cfg_.index_group * cfg_.index_dim);
         for (auto& groups : slots)
             if (groups.size() > floats) groups.resize(floats);
+        forget_gpu_groups(seq, length / cfg_.index_group);
     }
 
     void cpu_runtime::copy_index_groups(int from, int to, long length)
@@ -231,24 +234,15 @@ namespace gulliver
 
     // Plongements de n-grammes
 
-    void cpu_runtime::ngram_embedding(const forward_batch& batch)
+    void cpu_runtime::ngram_rows(const forward_batch& batch)
     {
-        const layer& L = layers_[static_cast<size_t>(cfg_.ple_layer)];
         const long T = static_cast<long>(batch.tokens.size());
-        const long d = cfg_.d_model;
-        const long S = cfg_.stream_width();
-        const long H = cfg_.hc_streams;
         const long n = cfg_.ple_ngram;
         const long per = cfg_.ple_heads_per_ngram;
-        const long heads = cfg_.ple_heads();
         const long pd = cfg_.ple_dim;
-        const long E = heads * pd;
-        const long K = cfg_.ple_conv;
-        const long dilation = n;
-        const long kept = (K - 1) * dilation;
-        const float eps = static_cast<float>(cfg_.rms_eps);
-        const size_t history_offset = ngram_state_offset();
-        const size_t tokens_offset = history_offset + static_cast<size_t>(kept * S);
+        const long E = cfg_.ple_heads() * pd;
+        const size_t tokens_offset
+            = ngram_state_offset() + static_cast<size_t>((cfg_.ple_conv - 1) * n * cfg_.stream_width());
 
         // Les lignes de la table que lit chaque token : ses n-grammes hachés dans chaque tête.
         std::vector<int64_t> ids(static_cast<size_t>(T * n));
@@ -303,6 +297,24 @@ namespace gulliver
                 }
             }
         });
+    }
+
+    void cpu_runtime::ngram_embedding(const forward_batch& batch)
+    {
+        const layer& L = layers_[static_cast<size_t>(cfg_.ple_layer)];
+        const long T = static_cast<long>(batch.tokens.size());
+        const long d = cfg_.d_model;
+        const long S = cfg_.stream_width();
+        const long H = cfg_.hc_streams;
+        const long n = cfg_.ple_ngram;
+        const long E = cfg_.ple_heads() * cfg_.ple_dim;
+        const long K = cfg_.ple_conv;
+        const long dilation = n;
+        const long kept = (K - 1) * dilation;
+        const float eps = static_cast<float>(cfg_.rms_eps);
+        const size_t history_offset = ngram_state_offset();
+
+        ngram_rows(batch);
 
         // Les clés des copies du flux, la valeur qu'elles partagent, et leurs portes.
         aligned_floats& keys = hmix_;

@@ -2333,6 +2333,7 @@ struct gdn_args
     uint segments;
     float eps;
     float qscale;
+    uint sigmoid;
 };
 
 // Convolution causale de chaque canal sur la fenêtre de sa séquence, puis SiLU : grille (canaux, segments).
@@ -2453,7 +2454,7 @@ kernel void gdn_delta(device const float* mix [[buffer(0)]], device const float*
     }
 }
 
-// La norme RMS de chaque tête, multipliée par SiLU(z) : grille (Hv, tokens).
+// La norme RMS de chaque tête, multipliée par SiLU(z), ou par sigmoid(z) pour Qwen 4 : grille (Hv, tokens).
 kernel void gdn_norm(device float* out [[buffer(0)]], device const float* z [[buffer(1)]],
     device const float* w [[buffer(2)]], constant gdn_args& a [[buffer(3)]], uint2 gid [[thread_position_in_grid]])
 {
@@ -2463,7 +2464,7 @@ kernel void gdn_norm(device float* out [[buffer(0)]], device const float* z [[bu
     float ss = 0.0f;
     for (uint i = 0; i < a.S; ++i) ss += o[i] * o[i];
     const float sc = 1.0f / sqrt(ss / float(a.S) + a.eps);
-    for (uint i = 0; i < a.S; ++i) o[i] = o[i] * sc * w[i] * (zz[i] / (1.0f + exp(-zz[i])));
+    for (uint i = 0; i < a.S; ++i) o[i] = o[i] * sc * w[i] * ((a.sigmoid ? 1.0f : zz[i]) / (1.0f + exp(-zz[i])));
 }
 
 // La requête et la porte de l'attention de qwen35, rangées tête par tête dans qg : grille (hd, têtes, tokens).
