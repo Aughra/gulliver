@@ -6,7 +6,7 @@
 # paquets npm, et écrit les versions installées dans web/vendor/components.json :
 #
 #   tools/update_web_vendor.sh <marked> <dompurify> <highlight.js> <swagger-ui-dist>
-#   tools/update_web_vendor.sh 18.1.1 3.4.17 11.12.0 5.33.2
+#   tools/update_web_vendor.sh 18.1.1 3.5.1 11.12.0 5.33.2
 #
 # L'application web tourne sans réseau : le service local sert chaque bibliothèque qu'elle utilise
 # depuis web/vendor et web/docs, chaque dossier avec la licence de son composant.  Les paquets

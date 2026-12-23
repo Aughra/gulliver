@@ -1,3 +1,10 @@
+## 2026-12-23 — Mettre DOMPurify à jour (9.25.1)
+
+- **Quoi** : DOMPurify 3.4.17 → 3.5.1, seule bibliothèque changée. Sert au carnet seulement.
+- **Fichiers** : `web/vendor/dompurify/purify.es.mjs`, `web/vendor/components.json`, `tools/update_web_vendor.sh` (exemple), version, documents.
+- **Pourquoi** : l'original est passé en 3.5.1 ; c'est un filtre de sécurité. La 3.5.2, publiée trois jours plus tôt, attendra.
+- **Étapes** : ancien et nouveau filtres comparés dans Chrome sur 113 documents (0 différence) et 8 pièges (0 passé) ; banc de la page `actions` (35 contrôles) ; test complet.
+
 ## 2026-12-23 — Préparer Gulliver et la mesure du lundi à Mistral 5 (9.25.0)
 
 - **Quoi** : un modèle qui, ajouté à ceux déjà chargés, dépasse 81 % de la mémoire est refusé (`memory_full`) ; « Choisir » propose de mettre les autres au repos, et les remet si le chargement échoue ; la mesure de la semaine passe les très gros modèles en dernier, service arrêté puis relancé, moteur arrêté s'il déborde sur le disque ; mode d'essai `BENCH_TRIAL`.
