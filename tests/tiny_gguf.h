@@ -97,21 +97,11 @@ namespace gulliver_test
             out_ = tiny_gguf();
             const long d = 64, ff = 128, heads = 4, kv_heads = 2, layers = 2;
             const long hd = head_dim_;
-            std::vector<std::string> tokens = byte_tokens();
-            std::vector<int32_t> types(tokens.size(), 1);
-            const char* control[] = { "<|endoftext|>", "<|im_start|>", "<|im_end|>" };
-            const char* user_defined[] = { "<tool_call>", "</tool_call>", "<tool_response>", "</tool_response>",
-                "<think>", "</think>" };
-            for (const char* t : control) { tokens.push_back(t); types.push_back(3); }
-            for (const char* t : user_defined) { tokens.push_back(t); types.push_back(4); }
-            while (tokens.size() % 32 != 0)
-            {
-                tokens.push_back("[PAD" + std::to_string(tokens.size()) + "]");
-                types.push_back(5);
-            }
+            std::vector<std::string> tokens;
+            std::vector<int32_t> types;
+            vocabulary(tokens, types);
             const long vocab = static_cast<long>(tokens.size());
 
-            struct tensor { std::string name; std::vector<uint64_t> dims; };
             std::vector<tensor> list;
             list.push_back({ "token_embd.weight", { uint64_t(d), uint64_t(vocab) } });
             for (long l = 0; l < layers; ++l)
@@ -164,6 +154,169 @@ namespace gulliver_test
             kv_str("tokenizer.chat_template", chat_template); ++kv;
             for (size_t i = 0; i < 8; ++i) out_.bytes[kv_count_at + i] = static_cast<unsigned char>(kv >> (8 * i));
 
+            write_tensors(list);
+            return out_;
+        }
+
+        // Un petit Qwen 4 (qwen4exp) : trois couches Gated DeltaNet puis une attention à index, deux copies du
+        // flux, quatre experts dont deux lus et un partagé, et des plongements de n-grammes avant la couche 1.
+        tiny_gguf build_qwen4()
+        {
+            out_ = tiny_gguf();
+            const uint64_t d = 32, heads = 4, kv_heads = 2, hd = 16, layers = 4, ff = 32;
+            const uint64_t streams = 2, rank = 8, flow = streams * d;
+            const uint64_t conv = 4, k_heads = 2, v_heads = 4, state = 16, inner = v_heads * state;
+            const uint64_t mix = 2 * k_heads * state + inner;
+            const uint64_t experts = 4, index_heads = 2, index_dim = 16;
+            const uint64_t ngram = 3, per_ngram = 2, ple_heads = (ngram - 1) * per_ngram, ple_dim = 8, rows = 101;
+            std::vector<std::string> tokens;
+            std::vector<int32_t> types;
+            vocabulary(tokens, types);
+            const uint64_t vocab = tokens.size();
+
+            std::vector<tensor> list;
+            list.push_back({ "token_embd.weight", { d, vocab } });
+            list.push_back({ "per_layer_token_embd.weight", { ple_dim, ple_heads * rows } });
+            for (uint64_t l = 0; l < layers; ++l)
+            {
+                const std::string p = "blk." + std::to_string(l) + ".";
+                for (const char* k : { "attn", "ffn" })
+                {
+                    const std::string h = p + "hc_" + k;
+                    list.push_back({ h + "_norm.weight", { flow } });
+                    list.push_back({ h + "_down_inject.weight", { flow, rank + streams } });
+                    list.push_back({ h + "_up.weight", { rank, flow } });
+                }
+                if (l == 1)
+                {
+                    list.push_back({ p + "ple_key.weight", { ple_heads * ple_dim, flow } });
+                    list.push_back({ p + "ple_value.weight", { ple_heads * ple_dim, d } });
+                    list.push_back({ p + "ple_norm_key.weight", { flow } });
+                    list.push_back({ p + "ple_norm_query.weight", { flow } });
+                    list.push_back({ p + "ple_norm_conv.weight", { flow } });
+                    list.push_back({ p + "ple_conv1d.weight", { conv, flow } });
+                }
+                if (l + 1 < layers)
+                {
+                    list.push_back({ p + "attn_qkv_gate.weight", { d, mix + inner } });
+                    list.push_back({ p + "ssm_beta_alpha.weight", { d, 2 * v_heads } });
+                    list.push_back({ p + "ssm_out.weight", { inner, d } });
+                    list.push_back({ p + "ssm_conv1d.weight", { conv, mix } });
+                    list.push_back({ p + "ssm_dt.bias", { v_heads } });
+                    list.push_back({ p + "ssm_a", { v_heads } });
+                    list.push_back({ p + "ssm_norm.weight", { state } });
+                }
+                else
+                {
+                    list.push_back({ p + "attn_q.weight", { d, 2 * heads * hd } });
+                    list.push_back({ p + "attn_k.weight", { d, kv_heads * hd } });
+                    list.push_back({ p + "attn_v.weight", { d, kv_heads * hd } });
+                    list.push_back({ p + "attn_output.weight", { heads * hd, d } });
+                    list.push_back({ p + "attn_q_norm.weight", { hd } });
+                    list.push_back({ p + "attn_k_norm.weight", { hd } });
+                    list.push_back({ p + "indexer.q_proj.weight", { d, index_heads * index_dim } });
+                    list.push_back({ p + "indexer.k_proj.weight", { d, index_dim } });
+                    list.push_back({ p + "indexer.q_norm.weight", { index_dim } });
+                    list.push_back({ p + "indexer.k_norm.weight", { index_dim } });
+                }
+                list.push_back({ p + "ffn_gate_inp.weight", { d, experts } });
+                list.push_back({ p + "ffn_gate_exps.weight", { d, ff, experts } });
+                list.push_back({ p + "ffn_up_exps.weight", { d, ff, experts } });
+                list.push_back({ p + "ffn_down_exps.weight", { ff, d, experts } });
+                list.push_back({ p + "ffn_gate_shexp.weight", { d, ff } });
+                list.push_back({ p + "ffn_up_shexp.weight", { d, ff } });
+                list.push_back({ p + "ffn_down_shexp.weight", { ff, d } });
+                list.push_back({ p + "ffn_gate_inp_shexp.weight", { d } });
+            }
+            list.push_back({ "output_hc_norm.weight", { flow } });
+            list.push_back({ "output_hc_down.weight", { flow, rank } });
+            list.push_back({ "output_hc_up.weight", { rank, flow } });
+
+            u32(0x46554747u);
+            u32(3);
+            u64(list.size());
+            const size_t kv_count_at = out_.bytes.size();
+            u64(0);
+            uint64_t kv = 0;
+            const std::string a = "qwen4exp.";
+            auto number = [&](const std::string& k, uint64_t v) { kv_u64(a + k, v); ++kv; };
+            auto numbers = [&](const std::string& k, const std::vector<int32_t>& v) { kv_ints(a + k, v); ++kv; };
+            kv_str("general.architecture", "qwen4exp"); ++kv;
+            kv_str("general.name", "tiny-qwen4"); ++kv;
+            kv_u64("general.alignment", 32); ++kv;
+            number("block_count", layers);
+            number("context_length", 4096);
+            number("embedding_length", d);
+            number("feed_forward_length", ff);
+            number("attention.head_count", heads);
+            number("attention.head_count_kv", kv_heads);
+            number("attention.key_length", hd);
+            number("attention.value_length", hd);
+            number("rope.dimension_count", 8);
+            kv_f32(a + "attention.layer_norm_rms_epsilon", 1e-6f); ++kv;
+            kv_f32(a + "rope.freq_base", 1000000.0f); ++kv;
+            number("expert_count", experts);
+            number("expert_used_count", 2);
+            number("expert_feed_forward_length", ff);
+            number("expert_shared_feed_forward_length", ff);
+            number("full_attention_interval", layers);
+            number("ssm.conv_kernel", conv);
+            number("ssm.group_count", k_heads);
+            number("ssm.time_step_rank", v_heads);
+            number("ssm.state_size", state);
+            number("ssm.inner_size", inner);
+            number("hyper_connection.count", streams);
+            number("hyper_connection.low_rank", rank);
+            numbers("attention.recurrent_layers", { 1, 1, 1, 0 });
+            numbers("attention.compress_ratios", { 0, 0, 0, 4 });
+            number("attention.indexer.head_count", index_heads);
+            number("attention.indexer.key_length", index_dim);
+            // Seize groupes de quatre positions : l'index choisit dès la 65e position.
+            number("attention.indexer.top_k", 64);
+            numbers("ple.layers", { 1 });
+            number("ple.ngram_size", ngram);
+            number("ple.heads_per_ngram", per_ngram);
+            number("ple.conv_kernel", conv);
+            number("ple.eos_token_id", 256);
+            number("embedding_length_per_layer_input", ple_dim);
+            numbers("ple.layer_multipliers", { 1000003, 7919, 104729 });
+            numbers("ple.head_offsets", { 0, 101, 202, 303 });
+            numbers("ple.head_vocab_sizes", { 101, 97, 89, 83 });
+            kv_str("tokenizer.ggml.model", "gpt2"); ++kv;
+            kv_str("tokenizer.ggml.pre", "qwen2"); ++kv;
+            kv_strings("tokenizer.ggml.tokens", tokens); ++kv;
+            kv_ints("tokenizer.ggml.token_type", types); ++kv;
+            kv_strings("tokenizer.ggml.merges", { "\xc4\xa0 t", "h e" }); ++kv;
+            kv_u64("tokenizer.ggml.eos_token_id", 258); ++kv;
+            kv_str("tokenizer.chat_template", switchable_template()); ++kv;
+            for (size_t i = 0; i < 8; ++i) out_.bytes[kv_count_at + i] = static_cast<unsigned char>(kv >> (8 * i));
+            write_tensors(list);
+            return out_;
+        }
+
+    private:
+        struct tensor { std::string name; std::vector<uint64_t> dims; };
+        long head_dim_ = 16;
+
+        static void vocabulary(std::vector<std::string>& tokens, std::vector<int32_t>& types)
+        {
+            tokens = byte_tokens();
+            types.assign(tokens.size(), 1);
+            const char* control[] = { "<|endoftext|>", "<|im_start|>", "<|im_end|>" };
+            const char* user_defined[] = { "<tool_call>", "</tool_call>", "<tool_response>", "</tool_response>",
+                "<think>", "</think>" };
+            for (const char* t : control) { tokens.push_back(t); types.push_back(3); }
+            for (const char* t : user_defined) { tokens.push_back(t); types.push_back(4); }
+            while (tokens.size() % 32 != 0)
+            {
+                tokens.push_back("[PAD" + std::to_string(tokens.size()) + "]");
+                types.push_back(5);
+            }
+        }
+
+        // Les descriptions des tenseurs, tous en F32, puis leurs valeurs tirées d'une suite fixe.
+        void write_tensors(const std::vector<tensor>& list)
+        {
             uint64_t offset = 0;
             std::vector<uint64_t> offsets;
             for (const auto& t : list)
@@ -194,20 +347,18 @@ namespace gulliver_test
                 uint64_t n = 1;
                 for (uint64_t x : list[i].dims) n *= x;
                 const bool norm = list[i].dims.size() == 1;
+                const bool decay = list[i].name.ends_with(".ssm_a");
                 for (uint64_t k = 0; k < n; ++k)
                 {
                     state = state * 1664525u + 1013904223u;
-                    const float v = norm ? 1.0f : (static_cast<float>(state >> 8) / 16777216.0f - 0.5f) * 0.4f;
+                    // ssm_a est négatif : l'état d'une couche Gated DeltaNet s'efface avec le temps.
+                    const float v = decay ? -1.0f : norm ? 1.0f : (static_cast<float>(state >> 8) / 16777216.0f - 0.5f) * 0.4f;
                     unsigned char b[4];
                     std::memcpy(b, &v, 4);
                     out_.bytes.insert(out_.bytes.end(), b, b + 4);
                 }
             }
-            return out_;
         }
-
-    private:
-        long head_dim_ = 16;
 
         static std::vector<std::string> byte_tokens()
         {

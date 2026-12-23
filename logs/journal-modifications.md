@@ -1,3 +1,11 @@
+## 2026-12-23 — Parler à Qwen 4 dans son format (9.18.1)
+
+- **Quoi** : un format de discussion `qwen4` : premier tour système avec l'effort de raisonnement et les outils, raisonnement gardé dans les réponses passées, appels en XML collés à la réponse, résultats rangés dans l'ordre des appels. Réglages d'écriture du fichier. Type et nombre de paramètres sans la table des suites de mots.
+- **Fichiers** : `engine/chat_format.{h,cpp}`, `engine/engine.cpp`, `tests/test_chat_format.cpp`, `tests/tiny_gguf.h` (petit `qwen4exp` fabriqué), `tests/test_runtime.cpp`, `tests/test_model_assess.cpp`, documents.
+- **Pourquoi** : étape 10f. Erreur de la 9.18.0 : le modèle était traité comme un Qwen ordinaire, donc hors du format de son entraînement.
+- **Étapes** : 14 conversations rendues par le gabarit du fichier dans llama.cpp, 14 prompts identiques. Le petit modèle fabriqué couvre la copie, la coupure et la reprise d'une conversation (écart maximal 7,66e-06). Test complet : 150 PASS, « failed steps: 0 », code 0
+- **Pas fait** : réponse gloutonne comparée à llama.cpp, affichage sur le vrai modèle, GPU, service.
+
 ## 2026-12-22 — Calculer Qwen 4 sur le processeur (9.18.0)
 
 - **Quoi** : le moteur charge et calcule l'architecture `qwen4exp` : quatre copies du flux, table des suites de mots, attention à index au-delà de 2 048 positions. Texte seulement, sur le processeur ; le GPU refuse avec sa raison.

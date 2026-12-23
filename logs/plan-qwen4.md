@@ -68,6 +68,50 @@ Gulliver charge `Qwen4-35B-A3B-UD-Q4_K_M` (deux fichiers, 35,2 Go), répond just
   sur un calcul faux ; les tomes sont posés dans une seule plage d'adresses au lieu de plusieurs blocs donnés au GPU,
   ce qui laisse `cpu_runtime_metal.cpp` presque intact.
 
+## Plan détaillé de 10g : Qwen 4 sur le GPU
+
+But : le modèle entier sur le GPU, conversation longue comprise, avec les mêmes réponses que le processeur.
+Critères : `test_metal` passe ; le petit modèle fabriqué donne sur le GPU les logits du processeur (moins de 1 %, même
+premier choix), au-delà du budget de l'index aussi ; perplexité du vrai modèle à moins de 0,05 de celle du processeur ;
+écriture et lecture mesurées en alternance contre llama.cpp.
+
+| Étape | Fichiers | Ce qui se vérifie |
+|---|---|---|
+| **g1** IQ4_XS sur le GPU, pour tous les modèles : bloc développé (`dq8_iq4_xs`), produits d'une étape (`mv_iq4_xs`, `_id`), produits des prompts (`dequant`, `dequant_h`, `mm_id`), accélérateurs du M5 | `metal_formats.metal`, `metal_kernels.metal`, `metal_kernels_nax.metal`, `metal_device.cpp`, `cpu_runtime_metal.cpp` (formats admis), `test_metal.cpp` | chaque noyau contre `gguf_dq_iq4_xs` sur des matrices au hasard |
+| **g2** Flux élargi et n-grammes : lire les quatre copies (`hyper_norm`, `hyper_mix`), y écrire (`hyper_write`), portes et convolution dilatée des n-grammes (`ngram_gate`, `ngram_conv`) | mêmes fichiers de noyaux, `metal_device.{h,cpp}` | chaque noyau contre la même formule en C++ dans `test_metal` |
+| **g3** Index de l'attention : clés des groupes (`index_groups`), notes (`index_scores`), choix des 512 meilleurs (`index_select`), attention sur les groupes choisis (`attention_groups`) | idem | choix identique à celui du processeur, égalités comprises ; attention contre la référence |
+| **g4** Branchement : tampons, passe, points de reprise, contrôle au chargement | `cpu_runtime_metal.cpp`, `cpu_runtime.h`, `cpu_qwen4.cpp` | `test_runtime synthetic` avec le GPU : lecture d'un coup, par morceaux, copie, coupure, reprise, plusieurs séquences |
+| **g5** Vrai modèle : perplexité, vitesse, mémoire ; documents, version | `docs/`, `web/changelog.md` | mesures alternées |
+
+Choix de conception :
+
+- **La table de 11,5 Go reste au processeur** : ses lignes ne dépendent que des tokens. Il les prépare avant la passe
+  (128 × 16 valeurs par token) et les dépose dans un tampon du GPU. Le GPU ne reçoit que la première partie du fichier.
+- **Les matrices BF16** (index, clés et valeurs des n-grammes) et la convolution F16 sont développées une fois en floats
+  dans un tampon à part (environ 85 Mo) : pas de noyau de plus pour un format rare.
+- **Un bloc lit le flux mélangé et rend sa sortie dans un tampon à part** (`g.out`), que `hyper_write` ajoute aux quatre
+  copies : les couches linéaires, l'attention et les experts gardent leur code, seules leur entrée et leur sortie changent.
+- **Les clés des groupes** vivent chez le processeur (elles suivent les coupures et les copies) et en double sur le GPU, qui
+  ne reçoit que les groupes qui lui manquent ; après la passe, les nouveaux reviennent au processeur.
+- **Choix des groupes** : les notes sont positives, donc leurs bits se comparent comme des entiers. On cherche la note du
+  512ᵉ par dichotomie sur les 31 bits, puis on range les gagnants dans l'ordre ; à égalité le plus ancien l'emporte.
+- **Attention sur les groupes** : un seul noyau pour l'écriture et la lecture. Au-delà de 2 050 positions chaque token a
+  sa propre liste, un produit commun à tout le prompt ne s'y prête pas.
+
+Ce qui peut casser : l'ordre de la liste des noyaux et celui de l'énumération (les deux se suivent) ; les décalages dans le
+fichier quand il y a deux parties ; les points de reprise, plus grands ; les autres modèles, dont la passe ne doit pas
+bouger (perplexité identique sur Qwen3 4B et le modèle à experts du service, vitesse sans perte).
+
+Relectures :
+
+1. **Retirer** : le noyau BF16 (développé une fois à la place) ; le noyau de la table des n-grammes (au processeur) ; les
+   têtes de vision et la prédiction de plusieurs tokens.
+2. **Ajouter** : l'attention clairsemée dans cette étape, écartée d'abord : sans elle, toute conversation de plus de
+   2 050 tokens retomberait sur le processeur, soit presque toutes ; la copie en retour des queues d'index, pour qu'une
+   séquence passe du GPU au processeur et inversement.
+3. **Changer** : g1 sort seul, dans sa propre version, puisqu'il sert à d'autres modèles ; le petit modèle fabriqué juge
+   le branchement avant le vrai, qui prend 24 Go et se partage la mémoire avec le service.
+
 ## Avancement
 
 - 10a faite (9.17.0) : fichiers en plusieurs parties ; le vrai modèle s'ouvre (912 tenseurs, 35,18 Go, 23,66 Go
@@ -77,25 +121,17 @@ Gulliver charge `Qwen4-35B-A3B-UD-Q4_K_M` (deux fichiers, 35,2 Go), répond just
 - 10c et 10d faites (9.18.0) : `read_qwen4_config` et `engine/cpu_qwen4.cpp`. Le modèle se charge par le moteur et
   répond de façon cohérente ; le GPU refuse avec sa raison.
 - 10e presque finie : perplexité 7,9223 contre 7,8450 (llama.cpp, 4 × 512), 5,3164 contre 5,3061 (1 × 4 096).
-- 10f commencée : découpage du texte, 30 textes sur 31 identiques à llama.cpp (le dernier : accents décomposés, que
-  Gulliver recompose, llama.cpp non).
+- 10f faite (9.18.1) : découpage du texte, 30 textes sur 31 identiques à llama.cpp (le dernier : accents décomposés,
+  que Gulliver recompose, llama.cpp non) ; format de discussion `qwen4`, 14 prompts sur 14 identiques ; réglages
+  d'écriture ; un petit `qwen4exp` fabriqué pour les tests de coupure, de copie et de reprise.
 
-## Mémo de reprise (pause demandée par l'humain, 2026-12-22)
+## Mémo de reprise
 
 À faire dans cet ordre :
 
-1. **Finir 10e.** Perplexité avec la mémoire sur 8 bits (mesure interrompue, à relancer) :
-   `build/macos-gulliver/tests/perplexity_runtime build/essais-qwen4/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf build/bench-moteurs/texte.txt 512 4 q8`,
-   à comparer à 7,9223. Puis une réponse gloutonne face à `llama-completion`.
-2. **Finir 10f.**
-   - Réglages d'écriture conseillés : `advised_sampling` (`engine/engine.cpp`) n'a pas de cas `qwen4exp` ; le fichier
-     demande température 1.0, top_p 0.95, top_k 20.
-   - Affichage : `quantization` dit « IQ4_NL » et `parameters` 56,4 milliards, à cause de la grande table ; ne pas la
-     compter.
-   - Gabarit de discussion : comparer au gabarit du fichier.
-   - Tests : `test_runtime` sur le vrai modèle (étapes, coupure, lots) ; copie et points de reprise d'un état
-     récurrent, qu'aucun test ne couvre ; un petit `qwen4exp` fabriqué serait le mieux (`tests/tiny_gguf.h` n'écrit que
-     `qwen3`) ; un cas `qwen4exp` dans `tests/test_model_assess.cpp`.
+1. **Finir 10e** : une réponse gloutonne face à `llama-completion`, un moteur à la fois. (Mémoire sur 8 bits :
+   7,8629, fait.)
+2. Regarder sur le vrai modèle le type et le nombre de paramètres affichés.
 3. **10g, le GPU.** `gpu_format` et `step_format` (`engine/cpu_runtime_metal.cpp`) ne lisent ni IQ4_XS, ni IQ4_NL, ni
    BF16. Ne donner au GPU que la première partie du fichier, sans la table de 11,5 Go.
 4. **10h, le service**, puis l'épisode de blog (première réponse de Qwen 4 dans Gulliver) ; images ensuite.

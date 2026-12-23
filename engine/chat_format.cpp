@@ -2707,6 +2707,156 @@ namespace gulliver
             }
         };
 
+        // Qwen 4
+
+        /*
+            Le ChatML de Qwen 4 : chaque prompt s'ouvre par un tour système du gabarit, qui dit l'effort de
+            raisonnement et déclare les outils ; les messages système de la conversation gardent leur propre
+            tour, après lui.  Une réponse commence par son raisonnement entre <think> et </think>, sans saut
+            de ligne, vide quand elle n'en a pas, et celui des réponses précédentes est gardé.  Les appels sont
+            sous forme XML, collés à la réponse et entre eux, et leurs résultats ont un tour <|im_start|>tool,
+            dans l'ordre des appels.
+        */
+        class qwen4_format : public chat_format
+        {
+        public:
+            explicit qwen4_format(const gulliver::hf_tokenizer& tok)
+            {
+                for (const char* t : { "<|im_end|>", "<|endoftext|>" })
+                {
+                    const int id = tok.token_id(t);
+                    if (id >= 0) stop_tokens_.push_back(id);
+                }
+                add_markers(tok, { "<think>", "</think>", "<tool_call>", "</tool_call>" });
+            }
+
+            const char* name() const override { return "qwen4"; }
+            bool supports_tools() const override { return true; }
+            bool supports_reasoning() const override { return true; }
+            std::vector<prompt_piece> reasoning_close() const override { return closing("</think>", ""); }
+
+            void render(const std::vector<chat_message>& messages, const render_options& opt,
+                std::vector<prompt_piece>& out) const override
+            {
+                piece_writer w{ out };
+                w.markup("<|im_start|>system\nReasoning effort is set to ");
+                w.markup(opt.reasoning ? "high." : "off.");
+                if (opt.tools.is_array() && !opt.tools.empty())
+                {
+                    w.markup("\n\n# Tools\n\nYou may call one or more functions to assist with the user query.\n\n"
+                        "You are provided with function signatures within <tools></tools> XML tags:\n<tools>\n");
+                    for (const auto& t : opt.tools.elements())
+                    {
+                        json tool = t;
+                        if (!t.contains("function") || t["type"].as_string() != "function")
+                        {
+                            tool = json::object();
+                            tool["type"] = "function";
+                            tool["function"] = t.contains("function") ? t["function"] : t;
+                        }
+                        w.text(tool.dump_formatted());
+                        w.markup("\n");
+                    }
+                    w.markup("</tools>\n\nIf you choose to call a function, use exactly this format:\n<tool_call>\n"
+                        "<function={function-name}>\n<parameter={parameter-name}>\n{parameter-value}\n</parameter>\n"
+                        "</function>\n</tool_call>");
+                }
+                w.markup("<|im_end|>\n");
+
+                // Les appels de la dernière réponse, dans l'ordre desquels leurs résultats se rangent.
+                const std::vector<tool_call_data>* calls = nullptr;
+                for (size_t i = 0; i < messages.size(); ++i)
+                {
+                    const chat_message& m = messages[i];
+                    if (m.role == "tool")
+                    {
+                        size_t end = i;
+                        while (end < messages.size() && messages[end].role == "tool") ++end;
+                        for (const chat_message* r : in_call_order(messages, i, end, calls))
+                        {
+                            w.markup("<|im_start|>tool\n");
+                            w.text(r->content);
+                            w.markup("\n<|im_end|>\n");
+                        }
+                        i = end - 1;
+                        continue;
+                    }
+                    if (m.role != "assistant")
+                    {
+                        w.markup(m.role == "user" ? "<|im_start|>user\n" : "<|im_start|>system\n");
+                        w.text(m.content);
+                        w.markup("<|im_end|>\n");
+                        continue;
+                    }
+                    calls = &m.tool_calls;
+                    w.markup("<|im_start|>assistant\n<think>");
+                    w.text(strip_spaces(m.reasoning));
+                    w.markup("</think>");
+                    w.text(strip_spaces(m.content));
+                    for (const auto& call : m.tool_calls)
+                    {
+                        w.markup("<tool_call>\n<function=");
+                        w.text(call.name);
+                        w.markup(">\n");
+                        const json args = json::parse_or_null(call.arguments);
+                        for (const auto& kv : args.items())
+                        {
+                            w.markup("<parameter=");
+                            w.text(kv.first);
+                            w.markup(">\n");
+                            w.text(kv.second.is_string() ? kv.second.as_string() : kv.second.dump_formatted());
+                            w.markup("\n</parameter>\n");
+                        }
+                        w.markup("</function>\n</tool_call>");
+                    }
+                    w.markup("<|im_end|>\n");
+                }
+                if (opt.add_generation_prompt)
+                    w.markup(opt.reasoning ? "<|im_start|>assistant\n<think>"
+                        : "<|im_start|>assistant\n<think></think>");
+            }
+
+            std::unique_ptr<output_parser> make_parser(const render_options& opt) const override
+            {
+                parser_config c;
+                c.think_open = "<think>";
+                c.think_close = "</think>";
+                c.starts_in_reasoning = opt.add_generation_prompt && opt.reasoning;
+                if (opt.tools.is_array() && !opt.tools.empty())
+                {
+                    c.calls = call_style::xml_function;
+                    c.call_open = "<tool_call>";
+                    c.call_close = "</tool_call>";
+                    c.tools = opt.tools;
+                }
+                return std::unique_ptr<output_parser>(new tag_parser(c));
+            }
+
+        private:
+            // Les résultats [begin, end) dans l'ordre des appels, ou tels quels quand l'un d'eux n'en nomme aucun.
+            static std::vector<const chat_message*> in_call_order(const std::vector<chat_message>& messages,
+                size_t begin, size_t end, const std::vector<tool_call_data>* calls)
+            {
+                std::vector<const chat_message*> given;
+                std::vector<std::pair<size_t, const chat_message*>> placed;
+                for (size_t i = begin; i < end; ++i)
+                {
+                    given.push_back(&messages[i]);
+                    for (size_t c = 0; calls && c < calls->size(); ++c)
+                        if (!messages[i].tool_call_id.empty() && (*calls)[c].id == messages[i].tool_call_id)
+                        {
+                            placed.emplace_back(c, &messages[i]);
+                            break;
+                        }
+                }
+                if (placed.size() != given.size()) return given;
+                std::stable_sort(placed.begin(), placed.end(),
+                    [](const auto& a, const auto& b) { return a.first < b.first; });
+                for (size_t i = 0; i < placed.size(); ++i) given[i] = placed[i].second;
+                return given;
+            }
+        };
+
         /*
             Le format de Foundation-Sec-8B-Reasoning, tel que son template le dispose une fois rendu
             avec les sauts de ligne après les balises et les espaces avant elles retirés, comme le
@@ -3770,6 +3920,8 @@ namespace gulliver
         const bool chatml = tok.token_id("<|im_start|>") >= 0 && tok.token_id("<|im_end|>") >= 0;
         if (chatml && has("List of tools: ") && tok.token_id("<|tool_call_start|>") >= 0)
             return std::unique_ptr<chat_format>(new lfm2_format(tok, tmpl));
+        if (chatml && has("Reasoning effort is set to "))
+            return std::unique_ptr<chat_format>(new qwen4_format(tok));
         if (chatml && has("<function=") && has("<think></think>"))
             return std::unique_ptr<chat_format>(new granite4_format(tok));
         if (chatml)

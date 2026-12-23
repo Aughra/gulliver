@@ -487,6 +487,79 @@ int main()
         expect(none.calls.empty() && none.content == text, "text kept: " + none.content);
     }
 
+    // Qwen 4 : l'effort de raisonnement et les outils dans un premier tour système, des appels XML collés à la
+    // réponse, des résultats rangés dans l'ordre des appels.
+    {
+        const std::unique_ptr<chat_format> q = chat_format::detect(tok,
+            "{{- '<|im_start|>system\\n' + 'Reasoning effort is set to ' + effort + '.' -}}"
+            "{{- '<tool_call>\\n<function=' ~ name ~ '>\\n' -}}");
+        expect(std::string(q->name()) == "qwen4" && q->supports_tools() && q->supports_reasoning(),
+            "Qwen 4 detected");
+        render_options qopt;
+        qopt.reasoning = true;
+        qopt.tools = json::parse_or_null("[{\"type\": \"function\", \"function\": {\"name\": \"meteo\", "
+            "\"parameters\": {\"type\": \"object\", \"properties\": {\"ville\": {\"type\": \"string\"}, \"jours\": "
+            "{\"type\": \"integer\"}}}}}]");
+        std::vector<chat_message> m(6);
+        m[0].role = "system";
+        m[0].content = "Tu es bref.";
+        m[1].role = "user";
+        m[1].content = "Paris et Rome ?";
+        m[2].role = "assistant";
+        m[2].reasoning = "Deux appels.\n";
+        for (const char* city : { "Paris", "Rome" })
+        {
+            tool_call_data c;
+            c.id = city;
+            c.name = "meteo";
+            c.arguments = "{\"ville\": \"" + std::string(city) + "\", \"jours\": 2}";
+            m[2].tool_calls.push_back(c);
+        }
+        m[3].role = "tool";
+        m[3].tool_call_id = "Rome";
+        m[3].content = "20";
+        m[4].role = "tool";
+        m[4].tool_call_id = "Paris";
+        m[4].content = "12";
+        m[5].role = "user";
+        m[5].content = "Merci.";
+        // La forme que donne le gabarit de Qwen4-35B-A3B.
+        const std::string head = "<|im_start|>system\nReasoning effort is set to ";
+        const std::string tools = "\n\n# Tools\n\nYou may call one or more functions to assist with the user query."
+            "\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>\n{\"type\": "
+            "\"function\", \"function\": {\"name\": \"meteo\", \"parameters\": {\"type\": \"object\", \"properties\": "
+            "{\"ville\": {\"type\": \"string\"}, \"jours\": {\"type\": \"integer\"}}}}}\n</tools>\n\nIf you choose to "
+            "call a function, use exactly this format:\n<tool_call>\n<function={function-name}>\n"
+            "<parameter={parameter-name}>\n{parameter-value}\n</parameter>\n</function>\n</tool_call>";
+        const std::string turns = "<|im_end|>\n<|im_start|>system\nTu es bref.<|im_end|>\n<|im_start|>user\nParis et "
+            "Rome ?<|im_end|>\n<|im_start|>assistant\n<think>Deux appels.</think><tool_call>\n<function=meteo>\n"
+            "<parameter=ville>\nParis\n</parameter>\n<parameter=jours>\n2\n</parameter>\n</function>\n</tool_call>"
+            "<tool_call>\n<function=meteo>\n<parameter=ville>\nRome\n</parameter>\n<parameter=jours>\n2\n"
+            "</parameter>\n</function>\n</tool_call><|im_end|>\n";
+        const std::string in_order = "<|im_start|>tool\n12\n<|im_end|>\n<|im_start|>tool\n20\n<|im_end|>\n";
+        const std::string as_given = "<|im_start|>tool\n20\n<|im_end|>\n<|im_start|>tool\n12\n<|im_end|>\n";
+        const std::string end = "<|im_start|>user\nMerci.<|im_end|>\n<|im_start|>assistant\n<think>";
+        std::string got = render(*q, m, qopt);
+        expect(got == head + "high." + tools + turns + in_order + end, "Qwen 4 prompt:\n" + got);
+        // Un résultat qui ne nomme aucun appel : l'ordre donné est gardé.
+        m[4].tool_call_id.clear();
+        qopt.reasoning = false;
+        got = render(*q, m, qopt);
+        expect(got == head + "off." + tools + turns + as_given + end + "</think>", "Qwen 4 prompt, no reasoning:\n"
+            + got);
+
+        qopt.reasoning = true;
+        const parsed p = read_all_ways(*q, qopt, "Je cherche.</think>Voici :<tool_call>\n<function=meteo>\n"
+            "<parameter=ville>\nParis\n</parameter>\n<parameter=jours>\n3\n</parameter>\n</function>\n</tool_call>"
+            "<tool_call>\n<function=meteo>\n<parameter=ville>\nRome\n</parameter>\n</function>\n</tool_call>",
+            "two Qwen 4 calls");
+        expect(p.reasoning == "Je cherche." && p.content == "Voici :" && p.calls.size() == 2,
+            "Qwen 4 answer: " + p.reasoning + " | " + p.content);
+        if (p.calls.size() == 2)
+            expect(p.calls[0].arguments == "{\"ville\": \"Paris\", \"jours\": 3}"
+                && p.calls[1].arguments == "{\"ville\": \"Rome\"}", "Qwen 4 arguments: " + p.calls[0].arguments);
+    }
+
     // Foundation-Sec-8B-Reasoning : des tours <|system|>, <|user|>, <|assistant|>, une réponse après le
     // raisonnement.
     {

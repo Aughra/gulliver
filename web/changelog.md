@@ -2,6 +2,18 @@
 
 Gulliver, le service de chat local pour macOS sur puce Apple, dérivé d'Albireo Community Edition (Cydral Technology) et maintenu par papy cyber. Les numéros suivent la gestion sémantique des versions : majeur pour une rupture, mineur pour une fonction nouvelle, correctif pour une correction. Les versions sont présentées de la plus récente à la plus ancienne. (Les sections antérieures à la 6.0.0 nomment le service « Albireo », son nom avant le renommage.)
 
+## 9.18.1
+
+### Corrections
+
+- **Qwen 4 reçoit ses discussions dans son propre format.** La 9.18.0 lui écrivait celui des Qwen précédents : effort
+  de raisonnement absent, outils déclarés et appelés dans une autre forme. Les prompts sont identiques à ceux de
+  llama.cpp sur 14 conversations, avec et sans raisonnement, outils compris.
+- Réglages d'écriture conseillés pour Qwen 4, ceux de son fichier : température 1,0, top-p 0,95, top-k 20.
+- Le type et le nombre de paramètres affichés pour Qwen 4 ne comptent plus sa table des suites de mots.
+
+---
+
 ## 9.18.0
 
 ### Moteur

@@ -125,6 +125,10 @@ namespace gulliver
                   des appels d'outils sous forme XML (éléments <function=name> et
                   <parameter=key> dans <tool_call>) et un raisonnement fermé aussitôt par
                   "<think></think>" quand la requête n'en demande pas.
+                - qwen4 : Qwen 4, ChatML avec un tour système du gabarit en tête, qui dit l'effort
+                  de raisonnement et déclare les outils, le raisonnement de chaque réponse gardé
+                  entre <think> et </think>, des appels sous forme XML et leurs résultats dans des
+                  tours "tool".
                 - phi : Phi-4-mini, chaque message entre <|role|> et <|end|>.
                 - gemma4 : Gemma 4 (fork pour macOS), chaque tour entre <|turn>rôle et <turn|>,
                   le raisonnement demandé par <|think|> dans le tour système et écrit entre

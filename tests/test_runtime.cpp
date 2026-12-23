@@ -154,6 +154,107 @@ namespace
         return got;
     }
 
+    // Lit count tokens à partir de la position from et ajoute les logits de chacun à out.
+    void read_on(cpu_runtime& rt, int seq, const std::vector<int>& tokens, long from, long count, std::vector<float>& out)
+    {
+        expect(rt.reserve_sequence(seq, from + count), "reserve");
+        forward_batch b;
+        b.tokens.assign(tokens.begin() + from, tokens.begin() + from + count);
+        b.segments.push_back({ seq, 0, count });
+        for (long i = 0; i < count; ++i) b.logit_rows.push_back(i);
+        std::vector<float> logits;
+        rt.forward(b, logits);
+        out.insert(out.end(), logits.begin(), logits.begin() + count * rt.config().vocab);
+    }
+
+    /*
+        Un petit Qwen 4 : une séquence lue d'un coup, par morceaux inégaux ou token par token donne les mêmes
+        logits ; une copie à sa longueur ou à un point de reprise et un retour en arrière aussi.  L'index des
+        couches d'attention (au-delà de 64 positions), les états récurrents et l'historique des n-grammes
+        suivent donc la séquence.
+    */
+    void synthetic_qwen4(const std::string& folder)
+    {
+        const std::string path = folder + "test_runtime_qwen4.gguf";
+        const gulliver_test::tiny_gguf model = gulliver_test::tiny_gguf_writer().build_qwen4();
+        if (!model.save(path, model.bytes))
+        {
+            expect(false, "write the small Qwen 4 model");
+            return;
+        }
+        {
+            auto file = std::make_shared<model_file>(path);
+            const model_config cfg = read_model_config(*file);
+            std::printf("%s\n", describe(cfg).c_str());
+            const long T = 900, V = cfg.vocab;
+            std::vector<int> tokens(static_cast<size_t>(T));
+            uint32_t state = 11;
+            for (auto& t : tokens)
+            {
+                state = state * 1664525u + 1013904223u;
+                t = static_cast<int>((state >> 8) % 257);   // 256 : la fin de texte, qui coupe les n-grammes
+            }
+            thread_pool pool(4);
+            cpu_runtime rt(file, cfg, pool, size_t(64) << 20, 16, kv_format::f16);
+            const std::vector<float> whole = run_whole(rt, tokens);
+            auto same = [&](const std::vector<float>& got, long from, const char* what) {
+                const long rows = static_cast<long>(got.size()) / V;
+                const stats d = compare(whole.data() + from * V, got.data(), rows, V);
+                report(what, d);
+                expect(rows > 0 && d.scale > 0 && d.max_abs <= 1e-3 * std::max(1.0, d.scale), what);
+            };
+
+            const int a = rt.create_sequence();
+            std::vector<float> pieces;
+            const long cuts[] = { 1, 2, 7, 60, 131, 300, 640, 880 };
+            long at = 0;
+            for (long c : cuts)
+            {
+                read_on(rt, a, tokens, at, c - at, pieces);
+                at = c;
+            }
+            while (at < T) read_on(rt, a, tokens, at++, 1, pieces);
+            same(pieces, 0, "qwen4, uneven pieces");
+
+            // Une copie à la longueur de la source, lue en même temps qu'elle dans un seul lot.
+            const int s = rt.create_sequence(), c = rt.create_sequence();
+            std::vector<float> out;
+            read_on(rt, s, tokens, 0, 803, out);
+            expect(rt.copy_sequence(s, c, 803), "qwen4, copy at the length of the source");
+            expect(rt.reserve_sequence(s, T) && rt.reserve_sequence(c, T), "reserve the two sequences");
+            forward_batch b;
+            for (int seq : { s, c })
+            {
+                b.segments.push_back({ seq, static_cast<long>(b.tokens.size()), T - 803 });
+                b.tokens.insert(b.tokens.end(), tokens.begin() + 803, tokens.end());
+            }
+            for (long i = 0; i < 2 * (T - 803); ++i) b.logit_rows.push_back(i);
+            std::vector<float> both;
+            rt.forward(b, both);
+            const auto middle = both.begin() + (T - 803) * V;
+            same(std::vector<float>(both.begin(), middle), 803, "qwen4, source of a copy");
+            same(std::vector<float>(middle, both.begin() + 2 * (T - 803) * V), 803, "qwen4, copy");
+
+            // Les points de reprise tombent tous les 256 tokens.
+            expect(!rt.copy_sequence(s, c, 500), "qwen4, no copy between two checkpoints");
+            expect(rt.copy_sequence(s, c, 512), "qwen4, copy at a checkpoint");
+            out.clear();
+            read_on(rt, c, tokens, 512, 200, out);
+            same(out, 512, "qwen4, copy at a checkpoint");
+            rt.truncate_sequence(s, 768);
+            out.clear();
+            read_on(rt, s, tokens, 768, 100, out);
+            same(out, 768, "qwen4, back to a checkpoint");
+            rt.truncate_sequence(s, 0);
+            out.clear();
+            read_on(rt, s, tokens, 0, 90, out);
+            same(out, 0, "qwen4, back to the start");
+            for (int seq : { a, s, c }) rt.release_sequence(seq);
+            expect(rt.kv_bytes_used() == 0, "qwen4, every block returned");
+        }
+        std::remove(path.c_str());
+    }
+
     int synthetic(const std::string& folder)
     {
         const std::string path = folder + "test_runtime_synthetic.gguf";
@@ -204,6 +305,7 @@ namespace
             expect(q.mean_kl < 1e-3, "8-bit keys and values against half precision");
         }
         std::remove(path.c_str());
+        synthetic_qwen4(folder);
         if (failures)
         {
             std::printf("%d checks FAILED\n", failures);

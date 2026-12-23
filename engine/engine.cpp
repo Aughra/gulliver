@@ -533,6 +533,7 @@ namespace gulliver
                   raisonnement, sans top-k ;
                 - Ministral 3 : température 0.1 ; Devstral et les autres modèles Mistral sans
                   raisonnement : température 0.15 ; sans top-p ni top-k ;
+                - Qwen 4 : température 1.0, top-p 0.95 et top-k 20 (general.sampling.* du fichier) ;
                 - les autres modèles : température 0.6, top-p 0.95 et top-k 20 quand ils
                   raisonnent, 0.7, 0.9 et 40 sinon.
             Aucun d'eux ne sélectionne par min-p.
@@ -611,6 +612,12 @@ namespace gulliver
                 p.temperature = name.find("ministral") != std::string::npos ? 0.1f : 0.15f;
                 p.top_p = 1.0f;
                 p.top_k = 0;
+            }
+            else if (arch == "qwen4exp")
+            {
+                p.temperature = 1.0f;
+                p.top_p = 0.95f;
+                p.top_k = 20;
             }
             else if (reasoning)
             {
@@ -1658,10 +1665,12 @@ namespace gulliver
                 }
             }
 
-        // Taille et type de stockage dominant des poids.
+        // Taille et type de stockage dominant des poids, sans la table des n-grammes de Qwen 4 : un token n'en
+        // lit que quelques lignes, et elle pèserait plus que n'importe quel type des vrais poids.
         std::map<std::string, uint64_t> by_type;
         for (const auto& t : m->file->tensors())
         {
+            if (m->cfg.qwen4() && t.name == "per_layer_token_embd.weight") continue;
             m->parameters += t.elements();
             by_type[type_name(t.type)] += t.nbytes;
         }

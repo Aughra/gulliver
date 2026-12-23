@@ -1,14 +1,15 @@
 # Reprise — portage Mac de Dlib-Transformer-extensions
 
-> À lire en premier à chaque session (règle de CLAUDE.md). Dernière mise à jour : 2026-12-22, sur le **Mac mini M5 Pro** (machine actuelle ; le M2 reste joignable par `ssh m2`). Ce fichier va **du plus récent au plus ancien** : l'état actuel, ce qui est en cours et à faire, puis ce qui est fait et les décisions (antéchronologiques), les problèmes ouverts et les commandes. Le détail de chaque étape est dans `logs/journal-modifications.md`.
+> À lire en premier à chaque session (règle de CLAUDE.md). Dernière mise à jour : 2026-12-23, sur le **Mac mini M5 Pro** (machine actuelle ; le M2 reste joignable par `ssh m2`). Ce fichier va **du plus récent au plus ancien** : l'état actuel, ce qui est en cours et à faire, puis ce qui est fait et les décisions (antéchronologiques), les problèmes ouverts et les commandes. Le détail de chaque étape est dans `logs/journal-modifications.md`.
 
 ## État actuel
 
-- **2026-12-22 : PAUSE demandée par l'humain, à la 9.18.0.** Le service est arrêté à sa demande (il reviendra à la prochaine ouverture de session, en 9.18.0) ; pour le relancer : `launchctl kickstart gui/$(id -u)/fr.fork.gulliver.service`.
-  **Pour reprendre : `logs/plan-qwen4.md`, rubrique « Mémo de reprise ».**
-- **Partie C, étape 10, Qwen4 35B A3B, en pause.** Faites : 10a, 10b (9.17.0), 10c, 10d (9.18.0). Le modèle répond
-  sur le processeur, avec la même justesse que llama.cpp ; ni GPU, ni images, ni essai par le service. Restent la fin de 10e
-  et 10f, puis 10g (GPU) et 10h (service, blog).
+- **2026-12-23 : pause levée par l'humain, service relancé.** Partie C, étape 10, Qwen4 35B A3B, en cours. Faites :
+  10a, 10b (9.17.0), 10c, 10d (9.18.0), 10f (9.18.1). Le modèle répond sur le processeur, avec la même justesse que
+  llama.cpp ; ni GPU, ni images, ni essai par le service. Reste de 10e : la réponse gloutonne face à llama.cpp.
+  **Prochain : 10g (GPU)**, puis 10h (service, blog). Détail : `logs/plan-qwen4.md`.
+  Mémoire : ne jamais charger Qwen4 dans deux moteurs à la fois, ni à côté du gros modèle du service sans regarder
+  `sysctl vm.swapusage` (le 23 décembre, le Mac a débordé de 34 Go sur le SSD).
   Ensuite : Olala ; 11, l'atelier (garder le meilleur élève) ; 12, LoRA puis QLoRA ; 13, amincissement ;
   partie D, morceaux 14 à 16 du JavaScript.
 - **2026-12-22 : partie B, Temper, commencée.** Étape 7 faite : `docs/temper/plan.md` (tri fichier par fichier,
