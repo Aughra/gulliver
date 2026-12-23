@@ -21,6 +21,13 @@
 # (programme epreuve, une note sur 100, lignes « quiz|id|note ») sur chaque modèle ; le conseil s'appuie sur elle et
 # désigne le dernier du classement, que bench_hebdo.sh retire ensuite (programme retrait_modeles).
 #
+# Un modèle trop gros pour tenir en mémoire à côté de ceux du service (Mistral 5, 9.25.0) est mesuré en dernier, le
+# service arrêté proprement, puis relancé, même si la mesure s'interrompt ; un moteur qui fait déborder la mémoire sur le
+# disque est arrêté.  Sans l'agent du service (launchd), ou s'il ne s'arrête pas, ces modèles sont passés, et c'est dit.
+#
+# BENCH_TRIAL="id id…" essaie le script sur ces modèles seulement, le premier servant de référence : tout s'écrit dans
+# build/bench/essai (copie de la page comprise), sans toucher au conseil ni à docs/, et sans bench_service ni test_rag.
+#
 # Lignes brutes : id|nom|images|taille|mémoire|lecture|écriture|calcul (gpu, processeur, nonlu) ; ppl|id|perplexité.
 # L'identifiant de llama.cpp et de MLX est « llama.cpp:<id> » et « mlx:<id> » (pas un modèle de Gulliver).
 
@@ -31,7 +38,10 @@ SIZES=${BENCH_SIZES:-512 4096}
 STEPS=64
 BENCH=$ROOT/build/macos-gulliver/tests/bench_runtime
 PPL=$ROOT/build/macos-gulliver/tests/perplexity_runtime
+TRIAL=${BENCH_TRIAL:-}
 HEBDO=$ROOT/build/bench/hebdo
+DOC=$ROOT/docs/mesures/tests-de-vitesse.md
+[ -n "$TRIAL" ] && HEBDO=$ROOT/build/bench/essai
 LLAMA=$(command -v llama-bench)
 LLAMA_PPL=$(command -v llama-perplexity)
 MLX=$ROOT/build/mlx-venv/bin/mlx_lm.benchmark
@@ -44,6 +54,7 @@ mkdir -p "$(dirname "$TEXT")" "$HEBDO"
 
 STAMP=$(date +%Y%m%d-%H%M)
 OUTDIR=$ROOT/build/bench
+[ -n "$TRIAL" ] && OUTDIR=$HEBDO && cp "$DOC" "$HEBDO/page.md" && DOC=$HEBDO/page.md
 RAW=$OUTDIR/modeles-$STAMP.raw
 LOG=$OUTDIR/modeles-$STAMP.log
 OUT=$OUTDIR/modeles-$STAMP.md
@@ -55,6 +66,7 @@ PREVIOUS=$("$JSON_GET" "$HEBDO/conseil.json" advice.0.id)
 NEW=$("$JSON_GET" "$HEBDO/nouveaux.json" ids)
 
 LIST=$("$ROOT/build/macos-gulliver/bin/modeles_installes" "${GULLIVER_HOME:-$ROOT/build/gulliver-home}")
+[ -n "$TRIAL" ] && PREVIOUS=${TRIAL%% *}
 [ -n "$LIST" ] || { echo "the Gulliver service gives no model: is it running?"; exit 1; }
 rank() {  # 0 : le choix de la semaine dernière ; 1 : un nouveau ; 2 : les autres
   local id=$1
@@ -62,13 +74,21 @@ rank() {  # 0 : le choix de la semaine dernière ; 1 : un nouveau ; 2 : les autr
   for n in $NEW; do [ "$n" = "$id" ] && { echo 1; return; }; done
   echo 2
 }
-MODELS=()
+MODELS=() ACTIVE_BYTES=0
+bytes_of() {  # un fichier GGUF, avec ses suites s'il est coupé (-00001-of-00002.gguf)
+  local f=$1 total=0 part
+  case "$f" in *-00001-of-*.gguf) set -- "${f%-00001-of-*}"-0*-of-*.gguf ;; *) set -- "$f" ;; esac
+  for part in "$@"; do total=$((total + $(stat -f %z "$part" 2>/dev/null || echo 0))); done
+  echo "$total"
+}
 REF_ID="" REF_NAME="" REF_FILE="" ACTIVE_ID="" ACTIVE_ALL=""
 while IFS='|' read -r name file id active image; do
   [ -n "$id" ] || continue
-  MODELS+=("$(rank "$id")|$name|$file|$id|$image")
+  [ "$active" = 1 ] && ACTIVE_BYTES=$((ACTIVE_BYTES + $(bytes_of "$file")))
   [ "$active" = 1 ] && [ -z "$ACTIVE_ID" ] && ACTIVE_ID=$id
   [ "$active" = 1 ] && ACTIVE_ALL="$ACTIVE_ALL $id"
+  case " ${TRIAL:-$id} " in *" $id "*) ;; *) continue ;; esac
+  MODELS+=("$(rank "$id")|$name|$file|$id|$image")
 done <<< "$LIST"
 # Le modèle de référence : le choix de la semaine dernière, sinon le modèle actif ; llama.cpp et MLX le mesurent.
 REF_ID=${PREVIOUS:-$ACTIVE_ID}
@@ -122,58 +142,121 @@ engines() {  # llama.cpp et MLX sur le modèle de référence, pour une taille
     echo "mlx:$REF_ID|MLX · $REF_NAME (son fichier 4 bits)|0|$n|q8|${p:-—}|${g:-—}|gpu" >> "$RAW"
   fi
 }
-for ((r = 1; r <= ROUNDS; ++r)); do
-  for entry in "${MODELS[@]}"; do
-    IFS='|' read -r _ name file id image <<< "$entry"
-    for n in $SIZES; do
-      echo "essai $r : $name, $n tokens"
-      measure "$id" "$name" "$file" "$image" "$n" q8
-      measure "$id" "$name" "$file" "$image" "$n" f16
-    done
-  done
-  if [ -n "$REF_ID" ]; then
-    for n in $SIZES; do echo "essai $r : llama.cpp et MLX, $n tokens"; engines "$n"; done
-  fi
-done
-for entry in "${MODELS[@]}"; do
-  IFS='|' read -r _ name file id image <<< "$entry"
-  echo "justesse : $name"
-  out=$("$PPL" "$file" "$TEXT" 512 8 q8 metal 2>&1)
-  printf '== perplexité %s\n%s\n' "$id" "$out" >> "$LOG"
-  echo "ppl|$id|$(printf '%s\n' "$out" | sed -n 's/^perplexity: \([0-9.]*\) .*/\1/p' | head -1)" >> "$RAW"
-  # Les modèles qui partagent K=V sur leurs couches globales (Gemma 4 12B, 26B-A4B, 31B) : leur perplexité ne se
-  # compare pas à celle des autres, et le conseil l'en avertit (2026-12-07).
-  printf '%s\n' "$out" | grep -q "shared K=V" && echo "kveq|$id" >> "$RAW" || true
-done
-# L'épreuve : 40 questions en français, une note sur 100 par modèle (de quelques secondes à quelques minutes chacun).
-# Puis les 32 sondes de cybersécurité (7.21.0), une par une depuis la 9.16.1 : la note de chaque modèle va dans $CYBER_JSON, que lit le conseil.
 CYBER_JSON=$OUTDIR/cyber-$STAMP.json
+campaign() {  # $1 : 1 quand llama.cpp et MLX mesurent aussi le modèle de référence ; puis les modèles
+  local with_ref=$1 r n entry name file id image out note p
+  shift
+  for ((r = 1; r <= ROUNDS; ++r)); do
+    for entry in "$@"; do
+      IFS='|' read -r _ name file id image <<< "$entry"
+      for n in $SIZES; do
+        echo "essai $r : $name, $n tokens"
+        measure "$id" "$name" "$file" "$image" "$n" q8
+        measure "$id" "$name" "$file" "$image" "$n" f16
+      done
+    done
+    if [ "$with_ref" = 1 ]; then
+      for n in $SIZES; do echo "essai $r : llama.cpp et MLX, $n tokens"; engines "$n"; done
+    fi
+  done
+  for entry in "$@"; do
+    IFS='|' read -r _ name file id image <<< "$entry"
+    echo "justesse : $name"
+    out=$("$PPL" "$file" "$TEXT" 512 8 q8 metal 2>&1)
+    printf '== perplexité %s\n%s\n' "$id" "$out" >> "$LOG"
+    echo "ppl|$id|$(printf '%s\n' "$out" | sed -n 's/^perplexity: \([0-9.]*\) .*/\1/p' | head -1)" >> "$RAW"
+    # Les modèles qui partagent K=V sur leurs couches globales (Gemma 4 12B, 26B-A4B, 31B) : leur perplexité ne se
+    # compare pas à celle des autres, et le conseil l'en avertit (2026-12-07).
+    printf '%s\n' "$out" | grep -q "shared K=V" && echo "kveq|$id" >> "$RAW" || true
+  done
+  # L'épreuve : 40 questions en français, une note sur 100 par modèle (de quelques secondes à quelques minutes chacun).
+  # Puis les 32 sondes de cybersécurité (7.21.0), une par une depuis la 9.16.1 : la note de chaque modèle va dans $CYBER_JSON, que lit le conseil.
+  for entry in "$@"; do
+    IFS='|' read -r _ name file id image <<< "$entry"
+    grep -q "^$id|.*|nonlu$" "$RAW" && continue
+    echo "épreuve : $name"
+    out=$("$ROOT/build/macos-gulliver/bin/epreuve" "$file" --json "$OUTDIR/epreuve-$STAMP-$id.json" \
+      --cyber "$CYBER_JSON" --id "$id" --cyber-detail "$OUTDIR/sondes-$STAMP-$id.json" 2>&1)
+    printf '== épreuve %s\n%s\n' "$id" "$out" >> "$LOG"
+    note=$(printf '%s\n' "$out" | sed -n 's/^epreuve: \([0-9]*\) .*/\1/p' | tail -1)
+    [ -n "$note" ] && echo "quiz|$id|$note" >> "$RAW"
+  done
+  if [ "$with_ref" = 1 ]; then
+    if [ -n "$LLAMA_PPL" ] && [ -f "$REF_FILE" ]; then
+      p=$("$LLAMA_PPL" -m "$REF_FILE" -f "$TEXT" -c 512 --chunks 8 -ngl 99 2>&1 | tee -a "$LOG" \
+        | sed -n 's/.*Final estimate: PPL = \([0-9.]*\) .*/\1/p')
+      echo "ppl|llama.cpp:$REF_ID|$p" >> "$RAW"
+    fi
+    if [ -n "$REF_MLX" ] && [ -d "$REF_MLX" ] && [ -x "$MLXPY" ]; then
+      p=$("$MLXPY" -I "$TOOLS/perplexity_mlx.py" "$REF_MLX" "$TEXT" 512 8 2>&1 | tee -a "$LOG" \
+        | sed -n 's/^perplexity: \([0-9.]*\) .*/\1/p')
+      echo "ppl|mlx:$REF_ID|$p" >> "$RAW"
+    fi
+  fi
+}
+
+# Ce qui tient à côté des modèles du service, et ce qui n'y tient pas : au-delà de 70 % de la mémoire à eux tous.
+ROOM=$(( $(sysctl -n hw.memsize) / 100 * ${BENCH_ROOM_PERCENT:-70} ))
+SMALL=() BIG=() REF_BIG=0
 for entry in "${MODELS[@]}"; do
   IFS='|' read -r _ name file id image <<< "$entry"
-  grep -q "^$id|.*|nonlu$" "$RAW" && continue
-  echo "épreuve : $name"
-  out=$("$ROOT/build/macos-gulliver/bin/epreuve" "$file" --json "$OUTDIR/epreuve-$STAMP-$id.json" \
-    --cyber "$CYBER_JSON" --id "$id" --cyber-detail "$OUTDIR/sondes-$STAMP-$id.json" 2>&1)
-  printf '== épreuve %s\n%s\n' "$id" "$out" >> "$LOG"
-  note=$(printf '%s\n' "$out" | sed -n 's/^epreuve: \([0-9]*\) .*/\1/p' | tail -1)
-  [ -n "$note" ] && echo "quiz|$id|$note" >> "$RAW"
+  beside=$ACTIVE_BYTES
+  if [ $(( $(bytes_of "$file") + beside )) -gt "$ROOM" ] && [ "$beside" -gt 0 ]; then
+    BIG+=("$entry"); [ "$id" = "$REF_ID" ] && REF_BIG=1
+  else
+    SMALL+=("$entry")
+  fi
 done
-if [ -n "$REF_ID" ]; then
-  if [ -n "$LLAMA_PPL" ] && [ -f "$REF_FILE" ]; then
-    p=$("$LLAMA_PPL" -m "$REF_FILE" -f "$TEXT" -c 512 --chunks 8 -ngl 99 2>&1 | tee -a "$LOG" \
-      | sed -n 's/.*Final estimate: PPL = \([0-9.]*\) .*/\1/p')
-    echo "ppl|llama.cpp:$REF_ID|$p" >> "$RAW"
+
+AGENT=gui/$(id -u)/fr.fork.gulliver.service
+service_pid() { launchctl print "$AGENT" 2>/dev/null | awk '$1 == "pid" {print $3; exit}'; }
+SERVICE_DOWN=0 GUARD=""
+restore_service() {
+  [ -n "$GUARD" ] && kill "$GUARD" 2>/dev/null
+  GUARD=""
+  [ "$SERVICE_DOWN" = 1 ] || return 0
+  launchctl kickstart "$AGENT" && SERVICE_DOWN=0 && echo "service relancé"
+  for _ in $(seq 1 90); do  # le retrait, le conseil et le mail lui parlent ensuite
+    [ -n "$("$ROOT/build/macos-gulliver/bin/modeles_installes" "${GULLIVER_HOME:-$ROOT/build/gulliver-home}")" ] && return 0
+    sleep 2
+  done
+  echo "le service ne répond pas encore"
+}
+stop_service() {
+  [ -n "$(service_pid)" ] || return 1
+  SERVICE_DOWN=1
+  launchctl kill SIGTERM "$AGENT"
+  for _ in $(seq 1 60); do [ -z "$(service_pid)" ] && return 0; sleep 2; done
+  return 1
+}
+swap_mb() { sysctl -n vm.swapusage | sed 's/.*used = \([0-9]*\).*/\1/'; }
+memory_guard() {  # arrête le moteur de cette mesure, et lui seul, quand le disque a pris 6 Go de mémoire de plus
+  local start=$(swap_mb) group=$(ps -o pgid= $$ | tr -d ' ')
+  while sleep 2; do
+    [ $(( $(swap_mb) - start )) -gt 6000 ] || continue
+    echo "== mémoire débordée sur le disque : moteur arrêté" >> "$LOG"
+    pkill -g "$group" -x 'bench_runtime|perplexity_runtime|epreuve|llama-bench|llama-perplexity'
+    start=$(swap_mb)
+  done
+}
+trap restore_service EXIT
+trap 'exit 1' INT TERM HUP
+
+[ ${#SMALL[@]} -gt 0 ] && campaign "$([ -n "$REF_ID" ] && [ "$REF_BIG" = 0 ] && echo 1 || echo 0)" "${SMALL[@]}"
+if [ ${#BIG[@]} -gt 0 ]; then
+  echo "modèles trop gros à côté du service : ${#BIG[@]}, service arrêté le temps de leur mesure"
+  if stop_service; then
+    memory_guard & GUARD=$!
+    campaign "$REF_BIG" "${BIG[@]}"
+  else
+    echo "le service ne s'arrête pas : ces modèles ne sont pas mesurés cette semaine"
   fi
-  if [ -n "$REF_MLX" ] && [ -d "$REF_MLX" ] && [ -x "$MLXPY" ]; then
-    p=$("$MLXPY" -I "$TOOLS/perplexity_mlx.py" "$REF_MLX" "$TEXT" 512 8 2>&1 | tee -a "$LOG" \
-      | sed -n 's/^perplexity: \([0-9.]*\) .*/\1/p')
-    echo "ppl|mlx:$REF_ID|$p" >> "$RAW"
-  fi
+  restore_service
 fi
 # Les mesures « comme un utilisateur » (programme bench_service), par le service, sur le modèle de référence : un service
 # d'essai isolé et llama-server, jamais le service de l'utilisateur.  La température et la charge restent relevées.
 SERVICE_JSON=""
-if [ -f "$REF_FILE" ]; then
+if [ -z "$TRIAL" ] && [ -f "$REF_FILE" ] && [ "$REF_BIG" = 0 ]; then
   echo "comme un utilisateur : $REF_NAME"
   if "$ROOT/build/macos-gulliver/bin/bench_service" "$REF_FILE" --name "$REF_NAME" --llama --json "$OUTDIR/service-$STAMP.json" >> "$LOG" 2>&1; then
     SERVICE_JSON=$OUTDIR/service-$STAMP.json
@@ -182,8 +265,8 @@ fi
 # La justesse de la recherche dans les documents (programme test_rag) : 40 questions figées sur les épisodes du blog, par un
 # service d'essai isolé (quelques minutes).
 RAG_JSON=""
-echo "recherche dans les documents"
-if "$ROOT/build/macos-gulliver/bin/test_rag" --json "$OUTDIR/rag-$STAMP.json" >> "$LOG" 2>&1; then
+[ -z "$TRIAL" ] && echo "recherche dans les documents"
+if [ -z "$TRIAL" ] && "$ROOT/build/macos-gulliver/bin/test_rag" --json "$OUTDIR/rag-$STAMP.json" >> "$LOG" 2>&1; then
   RAG_JSON=$OUTDIR/rag-$STAMP.json
 fi
 kill "$SAMPLER" 2>/dev/null
@@ -195,7 +278,7 @@ TEMP_MEAN=$(awk 'NF >= 3 {for (i = 1; i <= 3; ++i) {v = $i + 0; s[i] += v; if (n
 
 "$ROOT/build/macos-gulliver/bin/conseil" "$RAW" --previous "$PREVIOUS" --new "$NEW" --rounds "$ROUNDS" \
   --machine "$(sysctl -n hw.model)|$(sysctl -n machdep.cpu.brand_string), $(( $(sysctl -n hw.memsize) / 1073741824 )) Go|$(sw_vers -productVersion) ($(sw_vers -buildVersion))|$(sed -n 's/.*GULLIVER_VERSION "\(.*\)".*/\1/p' "$ROOT/common/version.h" | head -1) ($(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null))|$LOAD_START au début, $LOAD_END à la fin|${TEMP_START:-?} au début, ${TEMP_END:-?} à la fin" \
-  --temperature "$TEMP_MEAN" --doc "$ROOT/docs/mesures/tests-de-vitesse.md" ${SERVICE_JSON:+--service "$SERVICE_JSON"} ${RAG_JSON:+--rag "$RAG_JSON"} \
+  --temperature "$TEMP_MEAN" --doc "$DOC" ${SERVICE_JSON:+--service "$SERVICE_JSON"} ${RAG_JSON:+--rag "$RAG_JSON"} \
   $( [ -s "$CYBER_JSON" ] && printf -- "--cyber %s" "$CYBER_JSON") \
   --keep "$ACTIVE_ALL" --removed "$HEBDO/retires.json" --json "$HEBDO/conseil.json" > "$OUT"
 echo "table: $OUT"

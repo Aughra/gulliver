@@ -54,7 +54,7 @@ int main(int argc, char** argv)
         std::string name = m["name"].str().empty() ? id : m["name"].str();
         const std::string quant = m["quantization"].str();
         if (!quant.empty() && name.find(quant) == std::string::npos) name += " " + quant;
-        if (m["arch"].str().find("moe") != std::string::npos) name += " (MoE)";
+        if (m["assessment"]["moe"].as_bool()) name += " (MoE)";
         for (char& c : name)
             if (c == '|') c = '/';
         std::printf("%s|%s|%s|%d|%d\n", name.c_str(), file.c_str(), id.c_str(), active.count(id) ? 1 : 0,

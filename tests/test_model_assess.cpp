@@ -86,6 +86,10 @@ int main(int argc, char** argv)
     const json unknown = assess_model(model("qwen3-4b", "qwen3", "Q4_K_M", 2.5e9), 0);
     check(unknown["level"].as_string() == "inconnu", "without the memory of the Mac the advice is unknown");
 
+    const uint64_t gb = 1000000000;
+    check(!model_fits(41 * gb, 25 * gb, ram) && model_fits(25 * gb, 25 * gb, ram) && model_fits(60 * gb, 0, ram)
+        && model_fits(41 * gb, 25 * gb, 0), "a model is refused only when it overflows the memory beside the others");
+
     std::printf(failures ? "%d check(s) failed\n" : "all checks passed\n", failures);
     return failures ? 1 : 0;
 }

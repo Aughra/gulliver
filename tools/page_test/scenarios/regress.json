@@ -167,6 +167,14 @@
   "expect": true
  },
  {
+  "name": "models tab: a model too large takes the place of the others, put back when it fails",
+  "eval": "const real=window.fetch, ask=window.confirm; const calls=[], said=[]; let full=true; window.confirm=(t)=>{said.push(t);return true;}; window.fetch=(u,o)=>{ const m=/models\\/([^/]+)\\/(activate|deactivate)$/.exec(String(u)); if(!m||!o||o.method!=='POST') return real(u,o); calls.push(m[2]); const no=(code)=>Promise.resolve(new Response(JSON.stringify({ok:false,error:'x',code}),{status:400,headers:{'Content-Type':'application/json'}})); if(m[2]==='activate'&&calls.length===1) return no('memory_full'); if(m[2]==='activate'&&full){ full=false; return no('load_failed'); } return Promise.resolve(new Response('{\"ok\":true}',{status:200,headers:{'Content-Type':'application/json'}})); }; const b=[...document.querySelectorAll('.dialog button')].find(x=>x.innerText.trim()==='Choisir'&&!x.closest('.advice-card')); if(!b){ window.fetch=real; window.confirm=ask; return 'no button'; } b.disabled=false; b.click(); for(let i=0;i<30&&calls.length<5;i++) await new Promise(r=>setTimeout(r,100)); await new Promise(r=>setTimeout(r,800)); window.fetch=real; window.confirm=ask; return [calls.slice(0,5).join(' '), said.some(t=>t.includes('ne tient pas dans la mémoire du Mac')&&t.includes('Mettre au repos'))]",
+  "expect": [
+   "activate deactivate activate deactivate activate",
+   true
+  ]
+ },
+ {
   "name": "models tab: « Choisir » applies the advice and shows what changed",
   "eval": "window.confirm=()=>true; const b=document.querySelector('.dialog .advice-card .advice-row button'); if(!b) return 'no button'; b.click(); for(let i=0;i<60;i++){ await new Promise(r=>setTimeout(r,500)); const ds=[...document.querySelectorAll('.dialog')]; const c=ds.find(x=>x.innerText.includes('Ce qui a changé')); if(c){ const m=await (await fetch('/gulliver/v1/models')).json(); const ok=m.active&&m.active.general==='qwen3-vl-2b-test'&&c.innerText.includes('Modèle qui répond'); const close=[...c.querySelectorAll('button')].find(x=>x.innerText.trim()==='Fermer'); if(close) close.click(); return ok; } } return 'no dialog'",
   "expect": true

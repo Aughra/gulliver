@@ -286,11 +286,45 @@ export function modelsTab(body, env) {
     if (busy && body.isConnected) timer = setTimeout(load, 1500);
   }
 
+  /*
+      Active un modèle pour la discussion, le code et la sécurité.  Un modèle trop gros pour tenir à côté de ceux en
+      service (code memory_full, depuis Gulliver 9.25.0) prend leur place : ils sont mis au repos après confirmation, et
+      remis si le nouveau ne se charge pas.  Rend false quand la personne renonce.
+  */
+  async function activateAll(m) {
+    const roles = ['general', 'code', 'security'];
+    const post = (id, action, role) => api.postJSON('/gulliver/v1/models/' + encodeURIComponent(id) + '/' + action, { role });
+    try {
+      for (const role of roles) await post(m.id, 'activate', role);
+      return true;
+    } catch (e) {
+      if (e.code !== 'memory_full') throw e;
+    }
+    const before = Object.assign({}, data.active);
+    const others = [...new Set(roles.map((r) => before[r]).filter((id) => id && id !== m.id))];
+    const names = others.map((id) => ((data.models || []).find((x) => x.id === id) || {}).name || id).join(', ');
+    const full = m.name + ' ne tient pas dans la mémoire du Mac à côté des modèles déjà chargés';
+    if (!others.length) throw new Error(full + '. Un profil en utilise peut-être un autre (onglet Profils).');
+    if (!window.confirm(full + '.\n\nMettre au repos ' + names + ' pour lui laisser la place ? Les profils qui l’avaient ' +
+      'choisi reprendront le modèle commun.')) return false;
+    try {
+      for (const id of others) await post(id, 'deactivate');
+      for (const role of roles) await post(m.id, 'activate', role);
+      return true;
+    } catch (e) {
+      try {
+        await post(m.id, 'deactivate');
+        for (const role of roles) if (before[role]) await post(before[role], 'activate', role);
+      } catch (x) {
+        throw new Error('Aucun modèle n’a pu être remis en service : choisissez-en un dans la liste. (' + x.message + ')');
+      }
+      throw e.code === 'memory_full' ? new Error(full + '. Le modèle d’avant est remis.') : e;
+    }
+  }
+
   async function choose(m) {
     try {
-      for (const role of ['general', 'code', 'security']) {
-        await api.postJSON('/gulliver/v1/models/' + encodeURIComponent(m.id) + '/activate', { role });
-      }
+      if (!await activateAll(m)) return;
       toast(m.name + ' répond désormais ; il se charge.');
       if (env.refreshStatus) env.refreshStatus();
       load();
@@ -330,9 +364,7 @@ export function modelsTab(body, env) {
     if (Object.keys(changes).length) lines.push('', 'Le service redémarrera (quelques secondes).');
     if (!window.confirm('Choisir le conseil de la mesure de la semaine ?\n\n' + lines.join('\n'))) return;
     try {
-      for (const role of ['general', 'code', 'security']) {
-        await api.postJSON('/gulliver/v1/models/' + encodeURIComponent(m.id) + '/activate', { role });
-      }
+      if (!await activateAll(m)) return;
       if (Object.keys(changes).length) {
         const r = await api.putJSON('/gulliver/v1/settings', changes);
         if (r && r.restart) {

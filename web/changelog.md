@@ -2,6 +2,27 @@
 
 Gulliver, le service de chat local pour macOS sur puce Apple, dérivé d'Albireo Community Edition (Cydral Technology) et maintenu par papy cyber. Les numéros suivent la gestion sémantique des versions : majeur pour une rupture, mineur pour une fonction nouvelle, correctif pour une correction. Les versions sont présentées de la plus récente à la plus ancienne. (Les sections antérieures à la 6.0.0 nomment le service « Albireo », son nom avant le renommage.)
 
+## 9.25.0
+
+### Accès et documents
+
+- **Un modèle qui ne tient pas en mémoire à côté des autres est refusé avant d'être chargé**, avec un message qui le dit.
+  La limite est celle du processeur graphique : 81 % de la mémoire du Mac pour tous les modèles chargés. Auparavant, le Mac
+  débordait sur le disque et tout ralentissait.
+- **Choisir un très gros modèle** propose de mettre les autres au repos, et les remet en service si le chargement échoue.
+- La liste des modèles signale « (MoE) » d'après l'architecture du fichier, et non d'après son nom.
+
+### Performances
+
+- **La mesure de la semaine prend les très gros modèles** : ils passent en dernier, le service arrêté le temps de leur
+  mesure puis relancé, même si elle s'interrompt. Un moteur qui déborde sur le disque est arrêté.
+- **Le débit de lecture mesuré est celui d'un modèle déjà en mémoire** : une première lecture se fait à part, le temps de
+  charger les poids. Mistral 5 Nano lit ainsi 512 tokens à 362 tokens par seconde. Les relevés antérieurs comptaient cette
+  première lecture ; l'écart est faible pour les petits modèles.
+- La mesure de la semaine peut s'essayer sur quelques modèles choisis, sans toucher au conseil.
+
+---
+
 ## 9.24.0
 
 ### Performances

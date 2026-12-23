@@ -202,7 +202,9 @@ export function accountError(e) {
     last_admin: 'L’administrateur principal garde toujours son rôle.',
     principal_required: 'Seul l’administrateur principal peut faire cela.',
     admin_needs_email: 'Un administrateur a besoin d’une adresse mail pour se connecter.',
-    not_yours: 'Ce document commun a été déposé par un autre profil : seul lui ou l’administrateur le supprime.'
+    not_yours: 'Ce document commun a été déposé par un autre profil : seul lui ou l’administrateur le supprime.',
+    memory_full: 'Ce modèle ne tient pas dans la mémoire du Mac à côté des modèles déjà chargés : l’administrateur peut ' +
+      'le choisir pour tous dans l’onglet Modèles.'
   }[e.code] || e.message;
 }
 

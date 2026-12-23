@@ -2,7 +2,7 @@
 
 *Un assistant de discussion qui tourne sur le Mac lui-même : les modèles, les documents et les conversations restent à la maison.*
 
-Version décrite : **Gulliver 9.24.0**. Ce manuel dit comment se servir de Gulliver ; la façon dont il est construit est dans le [mémo du portage](memo-portage-macos-arm64.md), et son histoire dans le [blog](../blog/README.md).
+Version décrite : **Gulliver 9.25.0**. Ce manuel dit comment se servir de Gulliver ; la façon dont il est construit est dans le [mémo du portage](memo-portage-macos-arm64.md), et son histoire dans le [blog](../blog/README.md).
 
 ---
 
@@ -191,6 +191,8 @@ Un modèle venu de Hugging Face, de la bibliothèque du Mac ou d'un fichier envo
 
 Si un fichier de modèle change après son installation (fichier remplacé, abîmé), Gulliver le voit avant de le charger et refuse de s'en servir : le journal du service le dit. Les modèles téléchargés par la veille du lundi depuis Hugging Face arrivent non signés, comme les autres : à valider avant de les choisir.
 
+**Les très gros modèles** (depuis la 9.25.0). Tous les modèles chargés ensemble ne peuvent pas dépasser 81 % de la mémoire du Mac, la part que le processeur graphique accepte. Un modèle qui n'y tient pas à côté des autres est refusé, et les autres continuent de répondre. « Choisir » propose alors de mettre les autres au repos ; si le gros modèle ne se charge pas, ils sont remis en service. Mistral 5 Nano (41 Go) est dans ce cas : il se charge en une minute environ quand il est seul, en plusieurs minutes quand d'autres programmes occupent déjà la mémoire.
+
 Le modèle de recherche dans les documents n'a pas de carte dans l'onglet : s'il n'est pas dans le catalogue signé, il se valide depuis le Mac par `curl -sk -X POST https://localhost:18443/gulliver/v1/models/<identifiant>/approve`.
 
 Limite à connaître : la clé de validation n'est pas protégée par un code (le service tourne sans écran). Elle empêche qu'une copie de la base serve sur une autre machine et qu'un fichier modifié se charge, mais pas qu'un programme hostile déjà installé sous votre compte valide un modèle.
@@ -293,7 +295,7 @@ La page s'adapte au téléphone. Les **documents du portage** se lisent dans le 
 | Quand | Quoi |
 |---|---|
 | Le lundi à 1 h | L'agent des modèles tient le catalogue à jour, télécharge les nouveaux modèles qui tiennent dans le Mac, et écrit à l'administrateur ce qu'il a trouvé |
-| Le lundi à 8 h | La mesure de la semaine : chaque modèle mesuré (vitesse, justesse, une épreuve de 40 questions en français, 32 sondes de cybersécurité posées une par une, comme dans une évaluation), le conseil écrit, le dernier du classement retiré, un mail à l'administrateur |
+| Le lundi à 8 h | La mesure de la semaine : chaque modèle mesuré (vitesse, justesse, une épreuve de 40 questions en français, 32 sondes de cybersécurité posées une par une, comme dans une évaluation), le conseil écrit, le dernier du classement retiré, un mail à l'administrateur. Pendant la mesure des modèles trop gros pour tenir à côté des autres, à la fin, le service est arrêté, puis relancé ; la page ne répond pas pendant ce temps |
 | En continu | Le surveillant : un programme qui garde le Mac en souci (processeur à 80 % ou puce à 95 °C pendant 30 minutes) est arrêté, avec un mail |
 | Chaque minute | La bibliothèque repasse sur les dossiers de documents |
 

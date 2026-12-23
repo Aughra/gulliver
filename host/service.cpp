@@ -31,6 +31,7 @@
 #include "crypto.h"
 #include "http_fetch.h"
 #include "hub.h"
+#include "model_assess.h"
 #include "model_check.h"
 #include "relay.h"
 #include "web_access.h"
@@ -1657,7 +1658,7 @@ namespace gulliver
         }
     }
 
-    bool service::load_model(const installed_model& m, std::string& error)
+    bool service::load_model(const installed_model& m, std::string& error, std::string* code)
     {
         {
             std::lock_guard<std::mutex> lock(m_);
@@ -1680,6 +1681,40 @@ namespace gulliver
         {
             if (file.empty() || folder_admin_only(parent_path(file))) continue;
             error = "the folder of " + file + " lets accounts other than the administrators change its files";
+            std::lock_guard<std::mutex> lock(m_);
+            load_state_[m.id] = error;
+            log_error("models: " + m.id + " not loaded: " + error);
+            return false;
+        }
+        // La place en mémoire, à côté des autres modèles ; ceux qui s'en vont encore sont attendus d'abord.
+        const uint64_t ram = read_memory_info().total;
+        const auto beside = [&]() {
+            uint64_t sum = 0;
+            for (const std::string& id : engine_.loaded_models())
+            {
+                installed_model other;
+                if (id != m.id && db_->find_model(id, other)) sum += other.size;
+            }
+            return sum;
+        };
+        std::set<std::string> leaving;
+        {
+            std::lock_guard<std::mutex> lock(retire_m_);
+            leaving = retiring_;
+        }
+        uint64_t going = 0;
+        for (const std::string& id : leaving)
+        {
+            installed_model other;
+            if (id != m.id && db_->find_model(id, other)) going += other.size;
+        }
+        if (going > 0 && !model_fits(m.size, beside() + going, ram))
+            for (const std::string& id : leaving)
+                if (id != m.id) wait_retired(id);
+        if (!model_fits(m.size, beside(), ram))
+        {
+            error = "the model does not fit in the memory beside the models already loaded";
+            if (code) *code = "memory_full";
             std::lock_guard<std::mutex> lock(m_);
             load_state_[m.id] = error;
             log_error("models: " + m.id + " not loaded: " + error);
@@ -1810,11 +1845,11 @@ namespace gulliver
             if (current != st.active.end() && current->second == id) return true;
         }
         const std::vector<std::string> loaded = engine_.loaded_models();
-        std::string load_error;
+        std::string load_error, load_code = "load_failed";
         if (engine_.running() && std::find(loaded.begin(), loaded.end(), id) == loaded.end()
-            && !load_model(m, load_error))
+            && !load_model(m, load_error, &load_code))
         {
-            error.set(load_error, "load_failed").arg("m", name).arg("e", load_error);
+            error.set(load_error, load_code).arg("m", name).arg("e", load_error);
             return false;
         }
         // Les réglages ont pu changer pendant le chargement du modèle : la fonction est fixée dans
@@ -1880,11 +1915,11 @@ namespace gulliver
             if (engine_.keep_model(id)) log_info("models: " + id + " stays loaded");
             wait_retired(id);
             const std::vector<std::string> loaded = engine_.loaded_models();
-            std::string load_error;
+            std::string load_error, load_code = "load_failed";
             if (engine_.running() && std::find(loaded.begin(), loaded.end(), id) == loaded.end()
-                && !load_model(m, load_error))
+                && !load_model(m, load_error, &load_code))
             {
-                error.set(load_error, "load_failed").arg("m", m.name.empty() ? id : m.name).arg("e", load_error);
+                error.set(load_error, load_code).arg("m", m.name.empty() ? id : m.name).arg("e", load_error);
                 return false;
             }
             profile_models_[profile][role] = id;

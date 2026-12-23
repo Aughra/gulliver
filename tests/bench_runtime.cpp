@@ -89,13 +89,29 @@ int main(int argc, char** argv)
     // Prompt.
     std::vector<int> tokens(static_cast<size_t>(prompt));
     for (long i = 0; i < prompt; ++i) tokens[static_cast<size_t>(i)] = static_cast<int>((i * 7919 + 13) % cfg.vocab);
+    std::vector<float> logits;
+    forward_batch b;
+    // Une première lecture à part (9.25.0), sur une séquence rendue aussitôt : elle amène en mémoire les poids que la
+    // question touche, plusieurs secondes pour un modèle de 40 Go.  Le débit annoncé est celui de la lecture suivante, un
+    // modèle déjà en service ; llama-bench fait de même.
+    {
+        const int cold = rt.create_sequence();
+        rt.reserve_sequence(cold, prompt);
+        b.tokens = tokens;
+        b.segments.push_back({ cold, 0, prompt });
+        b.logit_rows.push_back(prompt - 1);
+        const auto t0 = clock_type::now();
+        rt.forward(b, logits);
+        const double cms = since(t0);
+        std::printf("first read: %ld tokens in %.1f ms, %.1f tokens/s\n", prompt, cms, 1000.0 * prompt / cms);
+        rt.release_sequence(cold);
+        b.clear();
+    }
     const int seq = rt.create_sequence();
     rt.reserve_sequence(seq, prompt + steps);
-    forward_batch b;
     b.tokens = tokens;
     b.segments.push_back({ seq, 0, prompt });
     b.logit_rows.push_back(prompt - 1);
-    std::vector<float> logits;
     auto t = clock_type::now();
     rt.forward(b, logits);
     const double pms = since(t);

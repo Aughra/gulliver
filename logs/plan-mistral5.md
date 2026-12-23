@@ -41,6 +41,7 @@ Chacune compile, se teste, se commite et se pousse avant la suivante.
 5. **m5, formats sur le GPU** : Q2_K, Q3_K, IQ3_XXS, IQ3_S, IQ2_S, MXFP4 dans `engine/metal_formats.metal`, `metal_kernels.metal`, `metal_kernels_nax.metal`, `metal_device.*`. Test : `test_metal`.
 6. **m6, calcul sur le GPU** : `engine/cpu_runtime_metal.cpp` et les noyaux de l'étage à mémoire. Test : petit modèle inventé, perplexité du vrai fichier.
 7. **m7, service et lundi** : import, approbation, place en mémoire, liste de la mesure, manuel, différences, épisode du blog.
+8. **m8, longues conversations sur le GPU** : la sélection au-delà de 2 048 positions, que seul le processeur calcule (48 tokens/s en lecture, 3 en écriture).
 
 Si m6 n'est pas fini dimanche, le modèle passe lundi sur le processeur, plus lent, et la mesure le dit.
 
@@ -122,8 +123,31 @@ Si m6 n'est pas fini dimanche, le modèle passe lundi sur le processeur, plus le
 2. **Ajouté** : la surveillance de la mémoire pendant les gros modèles ; la relance du service par un `trap`.
 3. **Changé** : les gros modèles passent tous à la fin, pour un seul arrêt du service au lieu de quatre par modèle.
 
+## m8 en détail : la sélection au-delà de 2 048 positions, sur le GPU
+
+**Constat** : à 4 096 tokens, Mistral 5 lit à 48 tokens/s et écrit à 3, contre 362 et 30 sous 2 048 positions : le GPU refuse la séquence et le processeur reprend tout. Une conversation avec un document dépasse vite cette longueur.
+
+**Le calcul** (`engine/cpu_mistral5.cpp`, `single_key_attention`) : chaque position a une petite clé (une fiche de bibliothèque) ; le token pose sa question par plusieurs têtes, chacune avec un poids **signé** ; score = somme des max(0, question·clé) × poids ; on garde les 2 048 meilleures positions, la plus ancienne gagne en cas d'égalité. Qwen 4 fait la même chose par groupes de positions, sans poids : ses noyaux servent de base.
+
+| Ordre | Fichier | Changement | Vérification |
+|---|---|---|---|
+| 1 | `engine/metal_kernels.metal`, `metal_device.{h,cpp}` | noyau neuf `index_scores_weighted` (poids par tête, score signé rangé dans un entier qui garde l'ordre) ; `index_select` part du bit 31 dans ce cas, du bit 30 sinon ; `layer_norm` écrit dans un tampon à part | `test_metal` : ordre comparé à une référence en C++, poids négatifs, égalités, groupes de 1 ; cas de Qwen 4 inchangés |
+| 2 | `engine/cpu_runtime_metal.cpp` | poids `index_q`, `index_proj` et leur norme sur le GPU, tampons, calcul de la question et des poids, clés du passage copiées, puis la branche commune ; refus au-delà de 2 048 retiré | `test_runtime synthetic` : lecture et écriture qui traversent la limite, écart au processeur borné et non nul |
+| 3 | vrai fichier | service arrêté, puis relancé | perplexité à 4 096 contre le processeur et b13642 ; vitesse à 4 096 ; mémoire |
+| 4 | non-régression | Qwen3-4B 16,4835 et Qwen3.5-4B 12,3682 | perplexité identique |
+| 5 | test complet, version, documents | | |
+
+**Ce qui pourrait casser** : Qwen 4 (noyaux partagés) ; la vitesse de Mistral sous 2 048 positions ; la reprise d'une conversation du GPU vers le processeur, dont les clés de sélection doivent rester justes des deux côtés.
+
+**Relectures** :
+
+1. **Retiré** : le facteur d'échelle des scores, positif, qui ne change pas l'ordre ; un second noyau de sélection, un champ suffit.
+2. **Ajouté** : le refus du GPU si la largeur des clés n'est pas un multiple de 4 (le noyau lit par quatre) ; le zéro négatif ramené à zéro, sinon deux scores égaux seraient classés ; des passages d'écriture (8 tokens au plus) au-delà de la limite dans le test.
+3. **Changé** : les clés ne montent sur le GPU qu'au premier passage au-delà de la limite, et non à chaque passage : la lecture courte garde sa vitesse.
+
 ## Avancement
 
+- 2026-12-23 : **m7 fait (9.25.0)** : refus d'un modèle qui ne tient pas, page, import et essais par le service, mesure de la semaine essayée sur Mistral et un petit modèle. Répétition de la mesure de la semaine (512 tokens, un tour, Mac chargé à 15-19) : code 0, service relancé, réglages identiques, conseil intact. Mistral : écriture 31,8 tokens/s, perplexité 7,76 (8 morceaux), épreuve 100/100, cybersécurité 4/10 (3 échecs sur 32). Qwen3.5 4B : 54,7 tokens/s, 11,50, 92/100, 6/10. La lecture de Mistral y était donnée à 58 tokens/s : `bench_runtime` chronométrait la première lecture, poids encore à charger. Il en fait maintenant une à part (« first read ») : 48 et 103 tokens/s la première fois, 362 ensuite, deux fois sur deux ; Qwen3.5 4B : 1 011 à 1 154, puis 1 184 à 1 200. À 4 096 tokens, Mistral passe sur le processeur : lecture 48 tokens/s, écriture 3,1 (un essai, Mac chargé, swap presque plein) ; la mesure du lundi donnera ce chiffre-là aussi.
 - 2026-12-23 : **m6 fait (9.24.0)** : calcul sur le GPU, perplexité 10,0566 (llama.cpp : 10,0571), écriture 35 à 36 tokens/s ; les autres modèles ne changent pas. m7 en cours.
 - 2026-12-23 : **m4 et m5 faits (9.23.0)** : vrai fichier au processeur (10,0320), formats des experts sur le GPU.
 - 2026-12-23 : **m3 fait (9.22.0)** : calcul sur le processeur, jugé contre une référence indépendante en double précision, sur un petit modèle inventé. m4 en cours : fichier téléchargé dans `build/essais-mistral5/`.

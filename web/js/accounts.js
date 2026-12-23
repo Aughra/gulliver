@@ -261,7 +261,7 @@ function myModels(body) {
           toast(label + ' : ' + (chosen ? modelName(chosen) : 'le modèle commun') + '.');
           await refreshStatus();
         } catch (e) {
-          error.textContent = e.message;
+          error.textContent = e.code === 'memory_full' ? accountError(e) : e.message;
           select.value = (state.profileModels || {})[role] || '';
         } finally {
           select.disabled = false;
