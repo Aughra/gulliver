@@ -17,12 +17,20 @@ namespace gulliver { class database; }
 namespace gulliver
 {
 
+    // Un tome suivant d'un modèle publié en plusieurs fichiers (« -00002-of-00003.gguf »).
+    struct installed_part
+    {
+        std::string file;            // chemin absolu, à côté du premier tome
+        uint64_t size = 0;
+        std::string sha256;
+    };
+
     struct installed_model
     {
         std::string id;              // identifiant du catalogue, ou de l'import
         std::string name;
-        std::string file;            // chemin absolu du fichier GGUF
-        uint64_t size = 0;
+        std::string file;            // chemin absolu du fichier GGUF (du premier tome, s'il y en a plusieurs)
+        uint64_t size = 0;           // de tous ses tomes, sans le projecteur
         std::string sha256;          // du fichier tel qu'installé
         std::string source;          // "catalog", "import" ou "builtin"
         int64_t installed_at = 0;
@@ -34,6 +42,16 @@ namespace gulliver
         std::string projector;
         uint64_t projector_size = 0;
         std::string projector_sha256;
+        // Les tomes après le premier, dans l'ordre ; vide pour un modèle en un seul fichier.
+        std::vector<installed_part> parts;
+
+        // La taille du premier fichier seul.
+        uint64_t first_size() const
+        {
+            uint64_t others = 0;
+            for (const auto& p : parts) others += p.size;
+            return size > others ? size - others : 0;
+        }
     };
 
     // Un projecteur arrivé sans son décodeur, gardé dans le dossier des modèles jusqu'à

@@ -380,7 +380,7 @@ namespace gulliver
         // Enregistre le modèle id de file, avec son projecteur quand projector n'est pas vide.
         bool install_file(const std::string& id, const std::string& file, const json& descriptor,
             const std::string& sha, const std::string& source, const std::string& projector,
-            const std::string& projector_sha, std::string& error);
+            const std::string& projector_sha, std::string& error, const std::vector<installed_part>& parts = {});
         /*!
             ensures
                 - Ouvre item.path sans passer par aucun lien depuis item.base, avec un nom unique,
@@ -396,6 +396,8 @@ namespace gulliver
                   item.
         !*/
         void import_items(std::vector<import_item>& items, bool move);
+        // Rattache à leur premier tome les tomes suivants des modèles publiés en plusieurs fichiers.
+        void gather_parts(std::vector<import_item>& items);
         // La réponse d'un import : imported, already, pending, errors et files, d'après les résultats de
         // items.
         static json import_result(const std::vector<import_item>& items);
@@ -530,6 +532,13 @@ namespace gulliver
             - "error" quand le fichier ne peut pas être lu.
     !*/
     json describe_gguf(const std::string& path);
+
+    // Le nom d'un tome d'un modèle publié en plusieurs fichiers, « <racine>-00001-of-00002.gguf » : sa racine, son
+    // rang (depuis 1) et leur nombre ; false pour un autre nom.  split_file_name() l'écrit.
+    bool split_name_of(const std::string& name, std::string& stem, int& no, int& count);
+    std::string split_file_name(const std::string& stem, int no, int count);
+    // Ajoute à la description du premier tome les paramètres et les types des autres.
+    void merge_part_descriptions(json& first, const std::vector<json>& others);
 
     // Indique si les décodeurs d'une architecture prennent les tokens de vision d'un projecteur : qwen3vl,
     // qwen3vlmoe.

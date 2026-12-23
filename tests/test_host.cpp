@@ -96,6 +96,8 @@
 #include "../host/accounts.h"
 #include "../host/crypto.h"
 #include "../host/http_fetch.h"
+#include "../host/hub.h"
+#include "../host/sqlite_db.h"
 #include "../host/models.h"
 #include "../host/doc_extract.h"
 #include "../host/pdf_render.h"
@@ -108,6 +110,7 @@
 #include "../host/settings.h"
 #include "../host/store.h"
 #include "../host/web_access.h"
+#include "split_gguf.h"
 #include "tiny_gguf.h"
 
 namespace
@@ -1240,6 +1243,90 @@ int main(int argc, char** argv)
             "a second unknown file of that name takes the next free name (" + u2.dump() + ")");
         gulliver::remove_file(unknown);
 
+        // Un modèle publié en deux tomes : un seul modèle, ses deux fichiers.
+        {
+            std::string stem;
+            int no = 0, count = 0;
+            check(gulliver::split_name_of("a-b-00002-of-00012.gguf", stem, no, count) && stem == "a-b" && no == 2
+                && count == 12 && gulliver::split_file_name(stem, no, count) == "a-b-00002-of-00012.gguf",
+                "the name of a part gives its model, its rank and their number");
+            check(!gulliver::split_name_of("a-00003-of-00002.gguf", stem, no, count)
+                && !gulliver::split_name_of("a-00001-of-00001.gguf", stem, no, count)
+                && !gulliver::split_name_of("-00001-of-00002.gguf", stem, no, count)
+                && !gulliver::split_name_of("a-0001-of-0002.gguf", stem, no, count), "other names are not parts");
+            const size_t n = gulliver::gguf_reader(tiny_model.bytes.data(), tiny_model.bytes.size()).tensors().size();
+            const auto bytes_1 = gulliver_test::make_part(tiny_model, 0, n / 2, { 0, 2, n });
+            const auto bytes_2 = gulliver_test::make_part(tiny_model, n / 2, n, { 1, 2, n });
+            const std::string one = gulliver::join_path(inbox, "tome-00001-of-00002.gguf");
+            const std::string two = gulliver::join_path(inbox, "tome-00002-of-00002.gguf");
+            tiny_model.save(one, bytes_1);
+            json s = m.import_path(one, inbox, false);
+            check(s["imported"].size() == 0 && s.dump().find("tome-00002-of-00002.gguf of this model is missing")
+                != std::string::npos, "a first part alone is refused (" + s.dump() + ")");
+            tiny_model.save(two, bytes_1);
+            s = m.import_path(one, inbox, false);
+            check(s["imported"].size() == 0 && s.dump().find("is not the part its name announces") != std::string::npos,
+                "a part that is not the one its name announces is refused (" + s.dump() + ")");
+            tiny_model.save(two, bytes_2);
+            s = m.import_path(two, inbox, false);
+            check(s["imported"].size() == 0 && s.dump().find("is the part 2 of 2") != std::string::npos,
+                "a second part alone is refused (" + s.dump() + ")");
+            s = m.import_path(one, inbox, false);
+            gulliver::installed_model split;
+            const std::string kept_one = gulliver::join_path(dir, "tome-00001-of-00002.gguf");
+            const std::string kept_two = gulliver::join_path(dir, "tome-00002-of-00002.gguf");
+            check(installed(db, "tome", split) && split.file == kept_one && split.parts.size() == 1
+                && split.parts[0].file == kept_two && split.parts[0].size == bytes_2.size()
+                && split.size == bytes_1.size() + bytes_2.size() && split.first_size() == bytes_1.size()
+                && split.parts[0].sha256 == gulliver::sha256_file(two) && gulliver::file_exists(kept_two),
+                "the first part brings the second one and makes one model (" + s.dump() + ")");
+            const json described = split.descriptor;
+            check(described["parameters"].as_int(0) == gulliver::describe_gguf(one)["parameters"].as_int(0)
+                    + gulliver::describe_gguf(two)["parameters"].as_int(0) && !described.contains("split_no")
+                && described["quantization"].as_string() == "F32",
+                "the description counts the parameters of both parts (" + described.dump() + ")");
+            {
+                // Une table lue ligne par ligne, plus lourde que les poids calculés, ne donne pas son format au modèle.
+                std::string g("GGUF");
+                auto number = [&](uint64_t x, int bytes) { for (int i = 0; i < bytes; ++i) g += static_cast<char>(x >> (8 * i)); };
+                auto tensor = [&](const std::string& name, uint64_t n, uint32_t type, uint64_t offset) {
+                    number(name.size(), 8); g += name;
+                    number(1, 4); number(n, 8); number(type, 4); number(offset, 8);
+                };
+                number(3, 4); number(2, 8); number(0, 8);
+                tensor("output_norm.weight", 8, 0, 0);
+                tensor("per_layer_token_embd.weight", 64, 1, 32);
+                while (g.size() % 32 != 0) g += '\0';
+                g.append(32 + 128, '\0');
+                const std::string table = gulliver::join_path(dir, "table.gguf");
+                std::ofstream(table, std::ios::binary) << g;
+                const json seen = gulliver::describe_gguf(table);
+                check(seen["parameters"].as_int(0) == 72 && seen["quantization"].as_string() == "F32",
+                    "a lookup table counts in the parameters, not in the format (" + seen.dump() + ")");
+            }
+            json v = m.verify("tome");
+            check(v["local_match"].as_bool(false) && v["parts_match"].as_bool(false), "both parts verify (" + v.dump() + ")");
+            s = m.import_path(one, inbox, false);
+            check(s["imported"].size() == 0 && s.dump().find("already") != std::string::npos,
+                "a split model imported twice stays one (" + s.dump() + ")");
+            std::vector<unsigned char> damaged = bytes_2;
+            damaged.back() ^= 0x5a;
+            tiny_model.save(kept_two, damaged);
+            v = m.verify("tome");
+            check(!v["local_match"].as_bool(true) && !v["parts_match"].as_bool(true), "a changed second part is seen");
+            tiny_model.save(kept_two, bytes_2);
+            std::string why;
+            check(m.remove("tome", why) && !gulliver::file_exists(kept_one) && !gulliver::file_exists(kept_two)
+                && gulliver::file_exists(gulliver::join_path(reserve_dir, gulliver::sha256_file(two) + ".gguf")),
+                "removing it removes both files and keeps them in the reserve (" + why + ")");
+            // Déplacé dans le service, il n'en reste rien dans le dossier d'où il vient.
+            s = m.import_path(inbox, inbox, true);
+            check(installed(db, "tome", split) && !gulliver::file_exists(one) && !gulliver::file_exists(two)
+                && gulliver::file_exists(kept_one) && gulliver::file_exists(kept_two),
+                "a folder moved in takes both parts (" + s.dump() + ")");
+            check(m.remove("tome", why), "the moved model is removed (" + why + ")");
+        }
+
         const int network_before_restore = official_count("other.bin");
         std::string remove_error;
         const std::string reserved = gulliver::join_path(reserve_dir, gulliver::sha256_hex(other) + ".gguf");
@@ -1681,6 +1768,173 @@ int main(int argc, char** argv)
     }
 
     {
+        // Un modèle publié en deux tomes : téléchargé, repris, gardé en réserve et rendu tome par tome.
+        gulliver::store db(gulliver::join_path(work, "gulliver-4.db"));
+        const std::string eyes = blob(3000, 'e');
+        const auto part_of = [&](const std::string& content, const std::string& address) {
+            const json e = catalog_entry("part", content, official + address);
+            json p = json::object();
+            for (const char* key : { "size", "sha256", "files" }) p[key] = e[key];
+            return p;
+        };
+        json volumes = catalog_entry("volumes", first_part, official + "v1.bin");
+        json splits = json::array();
+        splits.push_back(part_of(second_part, "v2.bin"));
+        volumes["splits"] = splits;
+        volumes["projector"] = part_of(eyes, "eyes.bin");
+        json invalid = catalog_entry("invalid", first_part, official + "v1.bin");
+        json nameless = part_of(second_part, "v2.bin");
+        nameless["sha256"] = "";
+        json bad = json::array();
+        bad.push_back(nameless);
+        invalid["splits"] = bad;
+        json catalog = json::object();
+        catalog["updated"] = "2026-11-01T00:00:00Z";
+        json list = json::array();
+        list.push_back(volumes);
+        list.push_back(invalid);
+        catalog["models"] = list;
+        db.set_value("catalog", catalog.dump());
+        const std::string reserve_dir = gulliver::join_path(work, "reserve-4");
+        gulliver::model_manager m(db, gulliver::join_path(work, "models-4"), reserve_dir);
+        const std::string one = gulliver::join_path(m.models_dir(), "volumes-00001-of-00002.gguf");
+        const std::string two = gulliver::join_path(m.models_dir(), "volumes-00002-of-00002.gguf");
+        const auto row = [&]() {
+            const json o = m.overview("fr");
+            for (const auto& e : o["models"].elements())
+                if (e["id"].as_string() == "volumes") return e;
+            return json();
+        };
+        gulliver::user_error started;
+        gulliver::installed_model im;
+        check(!m.start_download("invalid", started) && started.code == "catalog_entry",
+            "an entry whose part has no hash is refused (" + started.code + ")");
+
+        // Le second tome manque à son adresse : le premier reçu reste, et la reprise ne le redemande pas.
+        official_serve("v1.bin", first_part);
+        official_serve("eyes.bin", eyes);
+        check(m.start_download("volumes", started), "the download of a model in two files starts");
+        json d = wait_download(m, "volumes");
+        check(d["state"].as_string() == "error" && !installed(db, "volumes", im) && !gulliver::file_exists(one)
+            && gulliver::file_exists(one + ".partial") && gulliver::file_exists(two + ".partial"),
+            "a model whose second file is missing is not installed (" + d.dump() + ")");
+        m.cancel_download("volumes");
+        check(!gulliver::file_exists(one + ".partial") && !gulliver::file_exists(two + ".partial")
+            && !db.download_state("volumes").is_object(), "abandoning it removes the partial files of both parts");
+        // D'autres octets à la bonne taille : refusés.
+        std::string other_bytes = second_part;
+        other_bytes[10] ^= 1;
+        official_serve("v2.bin", other_bytes);
+        check(m.start_download("volumes", started), "the download of a model with a wrong second file starts");
+        d = wait_download(m, "volumes");
+        check(d["state"].as_string() == "error" && d["code"].as_string() == "download_hash"
+            && !installed(db, "volumes", im) && !gulliver::file_exists(two),
+            "a second file with other bytes is refused (" + d.dump() + ")");
+        // Une progression enregistrée pour d'autres tomes ne sert pas ; celle des mêmes tomes est reprise.
+        official_serve("v2.bin", second_part);
+        write_text(one + ".partial", first_part);
+        write_text(two + ".partial", other_bytes);
+        const std::string eyes_partial = gulliver::join_path(m.models_dir(), "volumes.mmproj.gguf.partial");
+        json state = json::object();
+        state["sha256"] = gulliver::sha256_hex(first_part);
+        state["projector_sha256"] = gulliver::sha256_hex(eyes);
+        state["splits_sha256"] = gulliver::sha256_hex(other_bytes);
+        json done = json::array();
+        for (const auto& content : { first_part, second_part, eyes })
+            done.push_back(static_cast<unsigned long long>(content.size()));
+        state["done"] = done;
+        db.set_download_state("volumes", state);
+        const int asked_first = official_count("v1.bin");
+        check(m.start_download("volumes", started), "the download starts over the progress of other parts");
+        d = wait_download(m, "volumes");
+        check(d["state"].as_string() == "done" && installed(db, "volumes", im) && im.file == one
+            && im.parts.size() == 1 && im.parts[0].file == two && read_text(one) == first_part
+            && read_text(two) == second_part && im.parts[0].sha256 == gulliver::sha256_hex(second_part)
+            && im.size == first_part.size() + second_part.size() && read_text(im.projector) == eyes
+            && official_count("v1.bin") > asked_first && !gulliver::file_exists(eyes_partial),
+            "both files and the projector are installed under the names the engine follows (" + d.dump() + ")");
+        json r = row();
+        check(r["up_to_date"].as_bool(false) && r["in_reserve"].as_bool(false)
+            && r["total_size"].as_int(0) == static_cast<long long>(first_part.size() + second_part.size() + eyes.size()),
+            "the list gives the size of all the files and an up to date model");
+        const auto reserved = [&](const std::string& content) {
+            return gulliver::join_path(reserve_dir, gulliver::sha256_hex(content) + ".gguf");
+        };
+        bool named = false;
+        for (const auto& f : m.reserve_status()["files"].elements())
+            named = named || (f["part"].as_int(0) == 2 && f["model"].as_string() == "volumes"
+                && f["installed"].as_bool(false) && !f["projector"].as_bool(true));
+        m.reserve_limit([]() { return static_cast<uint64_t>(0); });
+        m.trim_reserve();
+        check(named && gulliver::file_exists(reserved(second_part)),
+            "the reserve names the second file and keeps it while the model is installed");
+        m.reserve_limit([]() { return 200ull << 30; });
+
+        // Rendu par la réserve, sans réseau ; puis avec un seul tome à redemander.
+        std::string why;
+        check(m.remove("volumes", why) && !gulliver::file_exists(one) && !gulliver::file_exists(two),
+            "the model is removed (" + why + ")");
+        const int asked = official_count("v1.bin"), asked_two = official_count("v2.bin");
+        check(row()["in_reserve"].as_bool(false) && m.start_download("volumes", started, true),
+            "its local restoration starts");
+        d = wait_download(m, "volumes");
+        check(d["state"].as_string() == "done" && installed(db, "volumes", im) && im.parts.size() == 1
+            && read_text(two) == second_part && official_count("v1.bin") == asked
+            && official_count("v2.bin") == asked_two, "both files come back without a network request");
+        check(m.remove("volumes", why) && gulliver::remove_file(reserved(second_part))
+            && !row()["in_reserve"].as_bool(true), "a reserve without the second file cannot give the model");
+        check(m.start_download("volumes", started), "the download of the missing file starts");
+        d = wait_download(m, "volumes");
+        check(d["state"].as_string() == "done" && read_text(two) == second_part
+            && official_count("v1.bin") == asked && official_count("v2.bin") > asked_two,
+            "only the missing file is asked for again");
+        m.stop();
+
+        // Une base d'avant les tomes, sans leur colonne : ses modèles restent, et la colonne revient.
+        {
+            const std::string old = gulliver::join_path(work, "gulliver-5.db");
+            {
+                gulliver::store before(old);
+                gulliver::installed_model kept;
+                kept.id = "kept";
+                kept.name = "Kept";
+                kept.file = "/kept.gguf";
+                kept.size = 1234;
+                kept.sha256 = gulliver::sha256_hex("kept");
+                kept.source = "import";
+                before.put_model(kept);
+            }
+            {
+                gulliver::database raw(old);
+                raw.exec("ALTER TABLE models DROP COLUMN parts");
+            }
+            gulliver::store after(old);
+            check(installed(after, "kept", im) && im.size == 1234 && im.parts.empty(),
+                "a database written before the models in several files keeps its models");
+            im.parts.push_back({ "/kept-2.gguf", 56, "hash" });
+            after.put_model(im);
+            check(installed(after, "kept", im) && im.parts.size() == 1 && im.parts[0].size == 56,
+                "and keeps the parts of a model afterwards");
+        }
+
+        // La taille d'un modèle en tomes dans la liste d'un dépôt.
+        json tree = json::array();
+        for (int k = 1; k <= 3; ++k)
+        {
+            json f = json::object();
+            f["type"] = "file";
+            f["path"] = "UD/big-Q4_K_M-0000" + std::to_string(k) + "-of-00003.gguf";
+            f["size"] = 100 * k;
+            tree.push_back(f);
+        }
+        uint64_t whole = 0;
+        check(gulliver::hub_split_size(tree, "UD/big-Q4_K_M-00001-of-00003.gguf", whole) && whole == 600
+            && !gulliver::hub_split_size(tree, "UD/big-Q4_K_M-00001-of-00004.gguf", whole)
+            && !gulliver::hub_split_size(tree, "UD/big-Q4_K_M.gguf", whole),
+            "a repository gives the size of all the parts, and tells a missing one");
+    }
+
+    {
         /*
             Les échecs du réseau, avec les bornes des attentes raccourcies à 1 s et celle d'une requête entière
             à 2 s : une page web, un blocage ou une réinitialisation font échouer le transfert avant qu'aucun
@@ -1963,6 +2217,28 @@ int main(int argc, char** argv)
             check(cm.revoke("local-model", revoke_error) && cm.trust(local) == "unsigned" && !cm.may_load(local, why),
                 "a withdrawn approval refuses the model again (" + revoke_error + ")");
             check(!cm.revoke("local-model", revoke_error), "withdrawing an approval that is not there fails");
+
+            // Un modèle en deux tomes : l'approbation vaut pour les deux.
+            gulliver::installed_model volumes = put("volumes-local", blob(4000, 'V'));
+            gulliver::installed_part second;
+            second.file = gulliver::join_path(trust_dir, "volumes-local-00002-of-00002.gguf");
+            write_text(second.file, blob(5000, 'W'));
+            second.size = 5000;
+            second.sha256 = gulliver::sha256_hex(blob(5000, 'W'));
+            volumes.parts.push_back(second);
+            volumes.size += second.size;
+            cdb.put_model(volumes);
+            why.clear();
+            check(cm.approve("volumes-local", approve_error) && cm.may_load(volumes, why),
+                "a model in two files is approved and loads (" + approve_error + why + ")");
+            gulliver::installed_model swapped = volumes;
+            swapped.parts[0].sha256 = gulliver::sha256_hex(blob(5000, 'X'));
+            check(cm.trust(swapped) == "unsigned", "another hash of its second file undoes the approval");
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            write_text(second.file, blob(5000, 'X'));
+            why.clear();
+            check(!cm.may_load(volumes, why) && why.find("changed since its installation") != std::string::npos,
+                "a second file changed after the approval is refused (" + why + ")");
         }
         cm.stop();
 

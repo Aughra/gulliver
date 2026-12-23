@@ -67,7 +67,9 @@ namespace gulliver
             worst = std::max(worst, check_file(row, path, size, expected, cancel));
             files.push_back(row);
         };
-        check("model", model.file, model.size, model.sha256);
+        check("model", model.file, model.first_size(), model.sha256);
+        for (const auto& part : model.parts)
+            if (!(cancel && *cancel)) check("part", part.file, part.size, part.sha256);
         if (!model.projector.empty() && !(cancel && *cancel))
             check("projector", model.projector, model.projector_size, model.projector_sha256);
         json out = json::object();

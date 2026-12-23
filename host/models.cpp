@@ -336,6 +336,60 @@ namespace gulliver
         return pair;
     }
 
+    namespace
+    {
+        // Le type de tenseur qui occupe le plus d'octets : celui qui donne son nom à la quantification.
+        std::string main_type(const std::map<std::string, uint64_t>& by_type)
+        {
+            static const std::map<std::string, std::string> names = { { "0", "F32" }, { "1", "F16" }, { "2", "Q4_0" },
+                { "3", "Q4_1" }, { "6", "Q5_0" }, { "7", "Q5_1" }, { "8", "Q8_0" }, { "10", "Q2_K" }, { "11", "Q3_K" },
+                { "12", "Q4_K" }, { "13", "Q5_K" }, { "14", "Q6_K" }, { "18", "IQ3_XXS" }, { "20", "IQ4_NL" },
+                { "21", "IQ3_S" }, { "22", "IQ2_S" }, { "23", "IQ4_XS" }, { "30", "BF16" }, { "39", "MXFP4" } };
+            uint64_t most = 0;
+            std::string q;
+            for (const auto& kv : by_type)
+                if (kv.second > most) { most = kv.second; q = kv.first; }
+            return names.count(q) ? names.at(q) : q;
+        }
+    }
+
+    bool split_name_of(const std::string& name, std::string& stem, int& no, int& count)
+    {
+        // « -00001-of-00002.gguf » : 20 caractères.
+        const std::string model = "-00000-of-00000.gguf";
+        if (name.size() <= model.size()) return false;
+        const std::string end = name.substr(name.size() - model.size());
+        for (size_t i = 0; i < model.size(); ++i)
+            if (model[i] == '0' ? !std::isdigit(static_cast<unsigned char>(end[i])) : end[i] != model[i]) return false;
+        no = std::atoi(end.substr(1, 5).c_str());
+        count = std::atoi(end.substr(10, 5).c_str());
+        if (count < 2 || count > 999 || no < 1 || no > count) return false;
+        stem = name.substr(0, name.size() - model.size());
+        return true;
+    }
+
+    std::string split_file_name(const std::string& stem, int no, int count)
+    {
+        char end[32];
+        std::snprintf(end, sizeof(end), "-%05d-of-%05d.gguf", no, count);
+        return stem + end;
+    }
+
+    void merge_part_descriptions(json& first, const std::vector<json>& others)
+    {
+        std::map<std::string, uint64_t> by_type;
+        unsigned long long parameters = 0;
+        const auto add = [&](const json& d) {
+            parameters += static_cast<unsigned long long>(d["parameters"].as_int(0));
+            for (const auto& kv : d["type_bytes"].items()) by_type[kv.first] += static_cast<uint64_t>(kv.second.as_int(0));
+        };
+        add(first);
+        for (const auto& d : others) add(d);
+        first["parameters"] = parameters;
+        first["quantization"] = main_type(by_type);
+        for (const char* internal : { "split_no", "split_count", "type_bytes" }) first.erase(internal);
+    }
+
     json describe_gguf(const std::string& path)
     {
         json d = json::object();
@@ -355,18 +409,28 @@ namespace gulliver
             for (const auto& t : g.tensors())
             {
                 params += t.n_elements();
+                // Les tables où l'on ne fait que lire une ligne par token (jusqu'à 20 milliards de nombres dans
+                // Qwen 4) ne disent rien du format des poids calculés : elles comptent dans les paramètres seuls.
+                if (t.name == "per_layer_token_embd.weight") continue;
                 by_type[std::to_string(static_cast<unsigned>(t.type))] += t.nbytes;
             }
             d["parameters"] = static_cast<unsigned long long>(params);
-            static const std::map<std::string, std::string> names = { { "0", "F32" }, { "1", "F16" }, { "2", "Q4_0" },
-                { "3", "Q4_1" }, { "6", "Q5_0" }, { "7", "Q5_1" }, { "8", "Q8_0" }, { "10", "Q2_K" }, { "11", "Q3_K" },
-                { "12", "Q4_K" }, { "13", "Q5_K" }, { "14", "Q6_K" }, { "18", "IQ3_XXS" }, { "20", "IQ4_NL" },
-                { "21", "IQ3_S" }, { "22", "IQ2_S" }, { "23", "IQ4_XS" }, { "30", "BF16" }, { "39", "MXFP4" } };
-            uint64_t most = 0;
-            std::string q;
-            for (const auto& kv : by_type)
-                if (kv.second > most) { most = kv.second; q = kv.first; }
-            d["quantization"] = names.count(q) ? names.at(q) : q;
+            d["quantization"] = main_type(by_type);
+            /*
+                Un tome d'un modèle publié en plusieurs fichiers : son rang, leur nombre, et les octets de chaque
+                type, que merge_part_descriptions() ajoute à ceux des autres.  Seul le premier tome décrit le
+                modèle.
+            */
+            const long long split_count = static_cast<long long>(g.get_int("split.count", 0));
+            if (split_count > 1)
+            {
+                d["split_no"] = static_cast<long long>(g.get_int("split.no", 0));
+                d["split_count"] = split_count;
+                json bytes = json::object();
+                for (const auto& kv : by_type) bytes[kv.first] = static_cast<unsigned long long>(kv.second);
+                d["type_bytes"] = bytes;
+                if (d["split_no"].as_int(0) != 0) return d;
+            }
             // Les largeurs des tokens de vision, bornées pour qu'un en-tête abîmé ne donne aucune largeur.
             auto width_of = [](int64_t width, int64_t layers) -> long long {
                 if (width <= 0 || width > (int64_t(1) << 20) || layers < 0 || layers > 256) return 0;
@@ -493,9 +557,11 @@ namespace gulliver
             size_t file = 0;          // 0 : le décodeur, 1 : le projecteur
         };
 
-        // Un fichier du modèle : le décodeur, et le projecteur d'un modèle qui lit les images.
+        // Un fichier du modèle : le décodeur, ses tomes suivants, et le projecteur d'un modèle qui lit les images.
         struct output_file
         {
+            bool projector = false;
+            long long declared = -1;  // la taille que l'entrée donne au fichier, -1 quand elle n'en donne pas
             std::string target, partial, staged;
             uint64_t size = 0;
             std::string sha256;
@@ -523,6 +589,30 @@ namespace gulliver
     namespace
     {
         std::string catalog_key();
+
+        // Les empreintes des tomes suivants d'une entrée, dans leur ordre ; vide pour un modèle d'un seul fichier.
+        std::vector<std::string> split_hashes(const json& entry)
+        {
+            std::vector<std::string> out;
+            for (const auto& part : entry["splits"].elements()) out.push_back(part["sha256"].as_string());
+            return out;
+        }
+
+        // Les mêmes en un texte, que la progression enregistrée garde pour reconnaître le modèle.
+        std::string joined(const std::vector<std::string>& hashes)
+        {
+            std::string out;
+            for (const auto& h : hashes) out += (out.empty() ? "" : ",") + h;
+            return out;
+        }
+
+        // La taille de tous les fichiers d'une entrée.
+        unsigned long long entry_size(const json& entry)
+        {
+            long long size = entry["size"].as_int(0) + entry["projector"]["size"].as_int(0);
+            for (const auto& part : entry["splits"].elements()) size += part["size"].as_int(0);
+            return static_cast<unsigned long long>(std::max(0ll, size));
+        }
     }
 
     model_manager::model_manager(store& db, const std::string& models_dir, const std::string& reserve_dir)
@@ -831,15 +921,20 @@ namespace gulliver
             {
                 if (!e["sha256"].as_string().empty()) signed_hashes_.insert(e["sha256"].as_string());
                 if (!e["projector"]["sha256"].as_string().empty()) signed_hashes_.insert(e["projector"]["sha256"].as_string());
+                for (const auto& part : e["splits"].elements())
+                    if (!part["sha256"].as_string().empty()) signed_hashes_.insert(part["sha256"].as_string());
             }
     }
 
     namespace
     {
-        // Le texte que signe la validation d'un modèle : l'identifiant et les empreintes de ses fichiers.
+        // Le texte que signe la validation d'un modèle : l'identifiant et les empreintes de ses fichiers.  Les tomes
+        // suivants ne s'y ajoutent que s'il y en a : les validations déjà signées restent bonnes.
         std::string approval_message(const installed_model& m)
         {
-            return "gulliver-model-approval-v1\n" + m.id + "\n" + m.sha256 + "\n" + m.projector_sha256 + "\n";
+            std::string text = "gulliver-model-approval-v1\n" + m.id + "\n" + m.sha256 + "\n" + m.projector_sha256 + "\n";
+            for (const auto& part : m.parts) text += part.sha256 + "\n";
+            return text;
         }
 
         // Le relevé d'un fichier : taille, date de modification (en nanosecondes) et numéro du fichier.
@@ -867,7 +962,9 @@ namespace gulliver
         {
             std::lock_guard<std::mutex> lock(m_);
             if (!m.sha256.empty() && signed_hashes_.count(m.sha256)
-                && (m.projector_sha256.empty() || signed_hashes_.count(m.projector_sha256)))
+                && (m.projector_sha256.empty() || signed_hashes_.count(m.projector_sha256))
+                && std::all_of(m.parts.begin(), m.parts.end(),
+                    [this](const installed_part& part) { return signed_hashes_.count(part.sha256) != 0; }))
                 return "catalog";
         }
         const json approvals = json::parse_or_null(db_.value("model_approvals", "{}"));
@@ -886,19 +983,40 @@ namespace gulliver
         // Lu en constant : sur un json modifiable, [] ajouterait une clé vide.
         const json& kept = static_cast<const json&>(stamps)[m.id];
         const json file = file_stamp(m.file), projector = file_stamp(m.projector);
-        if (!file.is_object() || (!m.projector.empty() && !projector.is_object()))
+        // Les tomes suivants : le relevé de chacun, avec l'empreinte attendue.
+        json parts = json::array();
+        bool present = file.is_object() && (m.projector.empty() || projector.is_object());
+        for (const auto& part : m.parts)
+        {
+            json one = file_stamp(part.file);
+            present = present && one.is_object();
+            if (one.is_object()) one["sha256"] = part.sha256;
+            parts.push_back(one);
+        }
+        if (!present)
         {
             error = "a file of the model " + m.id + " is missing";
             return false;
         }
+        const auto same_parts = [&]() {
+            const auto& before = kept["parts"].elements();
+            const auto& now = static_cast<const json&>(parts).elements();
+            if (before.size() != now.size()) return false;
+            for (size_t i = 0; i < now.size(); ++i)
+                if (!same_stamp(before[i], now[i]) || before[i]["sha256"].as_string() != now[i]["sha256"].as_string())
+                    return false;
+            return true;
+        };
         // Le même fichier, à la même taille et à la même date, que lors du dernier contrôle complet.
         if (!rehash && kept.is_object() && kept["sha256"].as_string() == m.sha256
             && kept["projector_sha256"].as_string() == m.projector_sha256 && same_stamp(kept["file"], file)
-            && (m.projector.empty() || same_stamp(kept["projector"], projector)))
+            && (m.projector.empty() || same_stamp(kept["projector"], projector)) && same_parts())
             return true;
         // Sinon, les empreintes entières, comparées à celles de l'installation.
         log_info("models: " + m.id + ": checking the SHA-256 of its files");
-        if (sha256_file(m.file) != m.sha256 || (!m.projector.empty() && sha256_file(m.projector) != m.projector_sha256))
+        if (sha256_file(m.file) != m.sha256 || (!m.projector.empty() && sha256_file(m.projector) != m.projector_sha256)
+            || std::any_of(m.parts.begin(), m.parts.end(),
+                [](const installed_part& part) { return sha256_file(part.file) != part.sha256; }))
         {
             error = "a file of the model " + m.id + " changed since its installation (its SHA-256 is no longer the one "
                 "recorded): it is not loaded";
@@ -909,6 +1027,7 @@ namespace gulliver
         s["projector_sha256"] = m.projector_sha256;
         s["file"] = file;
         if (!m.projector.empty()) s["projector"] = projector;
+        if (!m.parts.empty()) s["parts"] = parts;
         stamps[m.id] = s;
         db_.set_value("model_stamps", stamps.dump());
         return true;
@@ -1048,6 +1167,9 @@ namespace gulliver
                 m["projector"] = p;
             }
             m["total_size"] = static_cast<unsigned long long>(im.size + im.projector_size);
+            // Les tomes d'un modèle publié en plusieurs fichiers, le premier compris.
+            m.erase("splits");
+            if (!im.parts.empty()) m["file_count"] = static_cast<long long>(im.parts.size() + 1);
         };
         // Les modèles livrés avec Gulliver d'abord, dans l'ordre de leur manifeste.
         for (const auto& im : installed)
@@ -1086,11 +1208,14 @@ namespace gulliver
             m["description"] = localized(e["description"], language);
             m["installed"] = false;
             m["inputs"] = entry_inputs(e);
-            m["total_size"] = static_cast<unsigned long long>(e["size"].as_int(0) + e["projector"]["size"].as_int(0));
+            m["total_size"] = entry_size(e);
+            const std::vector<std::string> further = split_hashes(e);
             // Tous ses fichiers sont dans la réserve : il se restaure sans réseau.
             const std::string psha = e["projector"]["sha256"].as_string();
             m["in_reserve"] = reserved.count(e["sha256"].as_string()) > 0
-                && (!e["projector"].is_object() || psha.empty() || reserved.count(psha) > 0);
+                && (!e["projector"].is_object() || psha.empty() || reserved.count(psha) > 0)
+                && std::all_of(further.begin(), further.end(),
+                    [&](const std::string& sha) { return reserved.count(sha) > 0; });
             const std::string id = e["id"].as_string();
             for (const auto& im : installed)
                 if (im.id == id)
@@ -1099,7 +1224,9 @@ namespace gulliver
                     // À jour : les fichiers de l'entrée, le projecteur qu'elle nomme compris.
                     const std::string wanted = e["projector"]["sha256"].as_string();
                     m["up_to_date"] = im.sha256 == e["sha256"].as_string()
-                        && (wanted.empty() || im.projector_sha256 == wanted);
+                        && (wanted.empty() || im.projector_sha256 == wanted)
+                        && std::equal(im.parts.begin(), im.parts.end(), further.begin(), further.end(),
+                            [](const installed_part& part, const std::string& sha) { return part.sha256 == sha; });
                 }
             seen[id] = true;
             out.push_back(m);
@@ -1230,17 +1357,41 @@ namespace gulliver
         j->id = id;
         j->entry = entry;
         j->local_only = local_only;
-        // Le décodeur, et le projecteur d'un modèle qui lit les images, chacun dans son propre fichier partiel.
+        // Le décodeur, ses tomes suivants quand il est publié en plusieurs fichiers, puis le projecteur d'un modèle
+        // qui lit les images, chacun dans son propre fichier partiel.  Les tomes gardent la fin de nom
+        // « -00001-of-00002.gguf », par laquelle le moteur trouve les suivants.
         const json& e = j->entry;
+        const size_t count = 1 + e["splits"].size();
+        const auto part_name = [&](size_t no) {
+            return count == 1 ? id + ".gguf" : split_file_name(id, static_cast<int>(no), static_cast<int>(count));
+        };
         job::output_file decoder;
-        decoder.target = join_path(dir_, id + ".gguf");
+        decoder.target = join_path(dir_, part_name(1));
+        decoder.declared = e["size"].as_int(-1);
         decoder.partial = decoder.target + ".partial";
         decoder.sha256 = e["sha256"].as_string();
         decoder.parts = e["files"];
         j->files.push_back(decoder);
+        for (const auto& split : e["splits"].elements())
+        {
+            job::output_file next;
+            next.target = join_path(dir_, part_name(j->files.size() + 1));
+            next.partial = next.target + ".partial";
+            next.declared = split["size"].as_int(-1);
+            next.sha256 = split["sha256"].as_string();
+            next.parts = split["files"];
+            if (count > 999 || next.sha256.size() != 64 || next.parts.size() == 0)
+            {
+                error.set("the catalog entry of '" + id + "' lists an invalid part", "catalog_entry").arg("m", name);
+                return false;
+            }
+            j->files.push_back(next);
+        }
         if (e["projector"].is_object())
         {
             job::output_file projector;
+            projector.projector = true;
+            projector.declared = e["projector"]["size"].as_int(-1);
             projector.target = join_path(dir_, id + projector_suffix);
             projector.partial = projector.target + ".partial";
             projector.sha256 = e["projector"]["sha256"].as_string();
@@ -1316,8 +1467,7 @@ namespace gulliver
                 ++part;
             }
             // La taille du fichier, quand l'entrée la donne, est celle de ses parties.
-            const long long declared = fi == 0 ? e["size"].as_int(-1) : e["projector"]["size"].as_int(-1);
-            if ((declared >= 0 && static_cast<uint64_t>(declared) != offset) || offset == 0)
+            if ((out.declared >= 0 && static_cast<uint64_t>(out.declared) != offset) || offset == 0)
             {
                 error.set("the sizes of the parts of '" + id + "' do not add up to the size of the model",
                     "catalog_entry").arg("m", name);
@@ -1344,9 +1494,10 @@ namespace gulliver
         const json saved = local_only ? json() : db_.download_state(id);
         bool partials = true;
         for (const auto& f : j->files) partials = partials && file_exists(f.partial);
-        const std::string saved_projector = j->files.size() > 1 ? j->files[1].sha256 : std::string();
+        const std::string saved_projector = j->files.back().projector ? j->files.back().sha256 : std::string();
         if (saved.is_object() && saved["sha256"].as_string() == e["sha256"].as_string()
-            && saved["projector_sha256"].as_string() == saved_projector && partials
+            && saved["projector_sha256"].as_string() == saved_projector
+            && saved["splits_sha256"].as_string() == joined(split_hashes(e)) && partials
             && saved["done"].size() == j->chunks.size())
         {
             for (size_t i = 0; i < j->chunks.size(); ++i)
@@ -1466,9 +1617,18 @@ namespace gulliver
             it->second->state = "cancelled";
             it->second->error = user_error();
         }
-        // Les fichiers partiels du décodeur et du projecteur.
+        // Les fichiers partiels du décodeur, de ses tomes et du projecteur.
         if (safe_id(id) && direct_path(dir_))
         {
+            const std::string partial = ".partial";
+            for (const auto& name : list_dir(dir_))
+            {
+                std::string stem;
+                int no = 0, count = 0;
+                if (name.size() > partial.size() && name.compare(name.size() - partial.size(), partial.size(), partial) == 0
+                    && split_name_of(name.substr(0, name.size() - partial.size()), stem, no, count) && stem == id)
+                    remove_file(join_path(dir_, name));
+            }
             remove_file(join_path(dir_, id + ".gguf.partial"));
             remove_file(join_path(dir_, id + projector_suffix + std::string(".partial")));
         }
@@ -1688,6 +1848,7 @@ namespace gulliver
         {
             if (!im.sha256.empty()) out.insert(im.sha256);
             if (!im.projector_sha256.empty()) out.insert(im.projector_sha256);
+            for (const auto& part : im.parts) out.insert(part.sha256);
         }
         return out;
     }
@@ -1745,22 +1906,33 @@ namespace gulliver
             o["size"] = static_cast<unsigned long long>(f.size);
             o["saved"] = static_cast<long long>(f.saved);
             bool is_installed = false, projector = false;
+            // Le rang du fichier parmi les tomes de son modèle, 0 pour un premier fichier ou un projecteur.
+            size_t part = 0;
             std::string model, name;
             for (const auto& im : installed)
-                if (im.sha256 == f.sha256 || im.projector_sha256 == f.sha256)
+            {
+                size_t rank = 0;
+                for (size_t i = 0; i < im.parts.size(); ++i)
+                    if (im.parts[i].sha256 == f.sha256) rank = i + 2;
+                if (im.sha256 == f.sha256 || im.projector_sha256 == f.sha256 || rank > 0)
                 {
                     is_installed = true;
+                    part = rank;
                     projector = im.projector_sha256 == f.sha256;
                     model = im.id;
                     name = im.name;
                 }
+            }
             for (const auto& e : cat["models"].elements())
             {
                 if (!model.empty()) break;
                 const bool decoder = e["sha256"].as_string() == f.sha256;
-                if (decoder || e["projector"]["sha256"].as_string() == f.sha256)
+                const std::vector<std::string> further = split_hashes(e);
+                const auto split = std::find(further.begin(), further.end(), f.sha256);
+                if (decoder || split != further.end() || e["projector"]["sha256"].as_string() == f.sha256)
                 {
-                    projector = !decoder;
+                    if (!decoder && split != further.end()) part = static_cast<size_t>(split - further.begin()) + 2;
+                    projector = !decoder && part == 0;
                     model = e["id"].as_string();
                     name = e["name"].str(model);
                 }
@@ -1770,6 +1942,7 @@ namespace gulliver
             o["model"] = model;
             o["name"] = name;
             o["projector"] = projector;
+            if (part > 0) o["part"] = static_cast<long long>(part);
             files.push_back(o);
         }
         out["limit"] = static_cast<unsigned long long>(limit);
@@ -1785,8 +1958,11 @@ namespace gulliver
         filler_ = std::thread([this]() {
             size_t kept = 0;
             for (const auto& im : db_.models())
-                for (const auto& f : { std::make_pair(im.file, im.sha256),
-                        std::make_pair(im.projector, im.projector_sha256) })
+            {
+                std::vector<std::pair<std::string, std::string>> kept_files{ { im.file, im.sha256 },
+                    { im.projector, im.projector_sha256 } };
+                for (const auto& part : im.parts) kept_files.emplace_back(part.file, part.sha256);
+                for (const auto& f : kept_files)
                 {
                     if (stopped_) return;
                     if (f.first.empty() || !valid_sha256(f.second) || parent_path(f.first) != dir_
@@ -1800,6 +1976,7 @@ namespace gulliver
                     if (save_in_reserve(f.first, f.second, why)) ++kept;
                     else log_warning("models: " + im.id + " is not kept in the local reserve: " + why);
                 }
+            }
             if (kept)
                 log_info("models: " + std::to_string(kept) + " files of the installed models are kept in the local "
                     "reserve");
@@ -1866,7 +2043,8 @@ namespace gulliver
             const json& e = j->entry;
             json st = json::object();
             st["sha256"] = e["sha256"];
-            st["projector_sha256"] = j->files.size() > 1 ? j->files[1].sha256 : std::string();
+            st["projector_sha256"] = j->files.back().projector ? j->files.back().sha256 : std::string();
+            if (e["splits"].size() > 0) st["splits_sha256"] = joined(split_hashes(e));
             json done = json::array();
             for (const auto& c : j->chunks) done.push_back(static_cast<unsigned long long>(c->done.load()));
             st["done"] = done;
@@ -1904,7 +2082,7 @@ namespace gulliver
                     c->done = c->length;
                     j->received += (c->gzip ? c->output : c->length) - before;
                 }
-                log_info("models: " + std::string(i == 0 ? "the file" : "the projector") + " of " + j->id
+                log_info("models: " + (f.projector ? std::string("the projector") : file_name(f.target)) + " of " + j->id
                     + " is restored from the local reserve, the rest is downloaded");
             }
             save();
@@ -1923,7 +2101,8 @@ namespace gulliver
             log_warning("models: the local reserve cannot restore " + j->id);
             return;
         }
-        const bool with_projector = j->files.size() > 1;
+        const bool with_projector = j->files.back().projector;
+        const size_t decoders = j->files.size() - (with_projector ? 1 : 0);
         log_info("models: " + std::string(restored ? "restoring " : "downloading ") + j->id + " ("
             + std::to_string(j->total >> 20) + " MB, "
             + std::to_string(j->chunks.size()) + " segments" + (with_projector ? ", with its projector)" : ")"));
@@ -2237,8 +2416,9 @@ namespace gulliver
                                 c->done = 0;
                             }
                         any = true;
-                        log_warning("models: part " + std::to_string(part) + " of " + (fi == 0 ? std::string()
-                            : std::string("the projector of ")) + j->id + " is corrupt, fetched again");
+                        log_warning("models: part " + std::to_string(part) + " of " + (f.projector
+                            ? "the projector of " + j->id : decoders > 1 ? file_name(f.target) : j->id)
+                            + " is corrupt, fetched again");
                     }
                     offset += size;
                     ++part;
@@ -2253,6 +2433,9 @@ namespace gulliver
                     les installe.
                 */
                 std::string error;
+                std::vector<installed_part> further;
+                for (size_t i = 1; i < decoders; ++i)
+                    further.push_back({ j->files[i].target, j->files[i].size, shas[i] });
                 size_t placed = 0;
                 // Une version plus récente d'un modèle installé prend ses noms pendant que le moteur ne tient aucun
                 // de ses fichiers.
@@ -2263,8 +2446,8 @@ namespace gulliver
                     return placed == j->files.size();
                 });
                 if (placed < j->files.size() || !install_file(j->id, j->files[0].target, j->entry, shas[0], "catalog",
-                        with_projector ? j->files[1].target : std::string(), with_projector ? shas[1] : std::string(),
-                        error))
+                        with_projector ? j->files.back().target : std::string(),
+                        with_projector ? shas.back() : std::string(), error, further))
                 {
                     for (size_t i = 0; i < placed; ++i) place(j->files[i].target, j->files[i].partial);
                     if (error.empty())
@@ -2276,7 +2459,7 @@ namespace gulliver
                 db_.remove_download_state(j->id);
                 if (restored && direct_path(dir_))
                     for (const auto& f : j->files) remove_partial(f.target + ".partial");
-                if (with_projector) drop_pending_copy(shas[1]);
+                if (with_projector) drop_pending_copy(shas.back());
                 // Chaque fichier téléchargé est gardé dans la réserve (un clone sur APFS), ce qui remplace
                 // aussi une copie abîmée ; un échec n'empêche pas l'installation.
                 if (!restored)
@@ -2305,7 +2488,7 @@ namespace gulliver
 
     bool model_manager::install_file(const std::string& id, const std::string& file, const json& descriptor,
         const std::string& sha, const std::string& source, const std::string& projector,
-        const std::string& projector_sha, std::string& error)
+        const std::string& projector_sha, std::string& error, const std::vector<installed_part>& parts)
     {
         installed_model m;
         m.id = id;
@@ -2325,6 +2508,19 @@ namespace gulliver
             error = file + " is empty";
             return false;
         }
+        m.parts = parts;
+        for (const auto& part : parts)
+        {
+            if (part.size == 0)
+            {
+                error = part.file + " is empty";
+                return false;
+            }
+            m.size += part.size;
+        }
+        // Les fichiers de la version remplacée qui ne servent plus : un modèle passé d'un fichier à plusieurs tomes,
+        // ou l'inverse.
+        std::vector<std::string> left;
         if (!projector.empty() && m.projector_size == 0)
         {
             error = projector + " is empty";
@@ -2339,6 +2535,14 @@ namespace gulliver
                 error = "the model " + id + " comes with Gulliver";
                 return false;
             }
+            std::set<std::string> kept{ m.file };
+            for (const auto& part : m.parts) kept.insert(part.file);
+            if (!existing.id.empty())
+            {
+                existing.parts.push_back({ existing.file, 0, existing.sha256 });
+                for (const auto& part : existing.parts)
+                    if (parent_path(part.file) == dir_ && !kept.count(part.file)) left.push_back(part.file);
+            }
             db_.put_model(m);
         }
         catch (const std::exception& e)
@@ -2347,6 +2551,9 @@ namespace gulliver
             error = "the model cannot be recorded: " + std::string(e.what());
             return false;
         }
+        for (const auto& old : left)
+            if (file_exists(old) && !remove_file(old)) log_warning("models: the former file " + old + " of " + id
+                + " cannot be deleted");
         // Le modèle est installé quelles que soient les fonctions qu'il reçoit.
         try
         {
@@ -2368,15 +2575,18 @@ namespace gulliver
             error = "the model '" + id + "' is not installed";
             return false;
         }
+        // Ses fichiers, et leurs empreintes : le premier tome, les suivants, le projecteur.
+        std::vector<std::pair<std::string, std::string>> files{ { m.file, m.sha256 } };
+        for (const auto& part : m.parts) files.emplace_back(part.file, part.sha256);
+        files.emplace_back(m.projector, m.projector_sha256);
         // Un fichier du dossier des modèles n'est supprimé que par le dossier atteint sans lien.
-        for (const std::string& f : { m.file, m.projector })
+        for (const auto& [f, sha] : files)
             if (!f.empty() && parent_path(f) == dir_ && !direct_path(dir_))
             {
                 error = "the models folder " + dir_ + " now leads elsewhere through a link";
                 return false;
             }
-        for (const auto& file : { std::make_pair(m.file, m.sha256),
-                std::make_pair(m.projector, m.projector_sha256) })
+        for (const auto& file : files)
         {
             if (file.first.empty() || !file_exists(file.first)) continue;
             std::string why;
@@ -2391,7 +2601,10 @@ namespace gulliver
             error = "cannot delete " + m.file + " (in use?)";
             return false;
         }
-        // Le projecteur va avec son décodeur.
+        // Les autres tomes et le projecteur vont avec lui.
+        for (const auto& part : m.parts)
+            if (file_exists(part.file) && !remove_file(part.file))
+                log_warning("models: the file " + part.file + " of " + id + " cannot be deleted");
         if (!m.projector.empty() && file_exists(m.projector) && !remove_file(m.projector))
             log_warning("models: the projector " + m.projector + " of " + id + " cannot be deleted");
         db_.remove_model(id);
@@ -2415,15 +2628,28 @@ namespace gulliver
         const std::string sha = sha256_file(m.file, nullptr, &stopped_);
         const std::string projector_sha = m.projector.empty() ? std::string()
             : sha256_file(m.projector, nullptr, &stopped_);
+        json part_shas = json::array();
+        bool parts_match = true;
+        for (const auto& part : m.parts)
+        {
+            const std::string found = stopped_ ? std::string() : sha256_file(part.file, nullptr, &stopped_);
+            parts_match = parts_match && !found.empty() && found == part.sha256;
+            part_shas.push_back(found);
+        }
         if (stopped_)
         {
             r["error"] = "the service stops";
             return r;
         }
-        const bool decoder_match = !sha.empty() && sha == m.sha256;
+        const bool decoder_match = !sha.empty() && sha == m.sha256 && parts_match;
         const bool projector_match = m.projector.empty()
             || (!projector_sha.empty() && projector_sha == m.projector_sha256);
         r["sha256"] = sha;
+        if (!m.parts.empty())
+        {
+            r["parts_sha256"] = part_shas;
+            r["parts_match"] = parts_match;
+        }
         if (!m.projector.empty())
         {
             r["projector_sha256"] = projector_sha;
@@ -2435,7 +2661,11 @@ namespace gulliver
         {
             const json& entry = found;
             r["catalog_sha256"] = entry["sha256"];
-            r["catalog_match"] = sha == entry["sha256"].as_string();
+            bool same = sha == entry["sha256"].as_string() && entry["splits"].size() == part_shas.size();
+            for (size_t i = 0; same && i < part_shas.size(); ++i)
+                same = entry["splits"].elements()[i]["sha256"].as_string()
+                    == static_cast<const json&>(part_shas).elements()[i].as_string();
+            r["catalog_match"] = same;
             if (entry["projector"].is_object())
             {
                 r["catalog_projector_sha256"] = entry["projector"]["sha256"];
@@ -2561,6 +2791,8 @@ namespace gulliver
         bool projector = false;
         std::unique_ptr<link_free_file> file;   // ouvert depuis inspect() jusqu'à ce que le fichier soit placé
         std::string identity;
+        std::vector<import_item*> parts;        // les tomes suivants, pour le premier tome d'un modèle
+        bool further_part = false;              // un tome suivant : son premier tome décide de son sort
         // Le résultat : "imported", "already", "pending" ou "error" ; le modèle concerné ; l'erreur.
         std::string result;
         std::string id;
@@ -2637,6 +2869,64 @@ namespace gulliver
         }
     }
 
+    void model_manager::gather_parts(std::vector<import_item>& items)
+    {
+        /*
+            Les tomes d'un modèle publié en plusieurs fichiers se reconnaissent à leur nom et à leur en-tête, dans
+            un même dossier.  Le premier porte la description du modèle ; un tome qui manque, ou qui ne dit pas le
+            même rang que son nom, refuse le modèle entier.
+        */
+        for (auto& first : items)
+        {
+            const json& d = first.description;
+            const int count = static_cast<int>(d["split_count"].as_int(0));
+            if (!first.error.empty() || count < 2 || d["split_no"].as_int(0) != 0) continue;
+            std::string stem;
+            int no = 0, named = 0;
+            if (!split_name_of(file_name(first.path), stem, no, named) || no != 1 || named != count)
+            {
+                first.error = "the file is the first of the " + std::to_string(count) + " parts of a model, and its name "
+                    "does not end with " + split_file_name("", 1, count);
+                continue;
+            }
+            std::vector<json> others;
+            for (int k = 2; k <= count && first.error.empty(); ++k)
+            {
+                const std::string wanted = split_file_name(stem, k, count);
+                import_item* part = nullptr;
+                for (auto& it : items)
+                    if (parent_path(it.path) == parent_path(first.path) && file_name(it.path) == wanted) part = &it;
+                if (!part) first.error = "the part " + wanted + " of this model is missing";
+                else if (!part->error.empty()) first.error = "the part " + wanted + " cannot be read: " + part->error;
+                else
+                {
+                    const json& pd = part->description;
+                    if (pd["split_no"].as_int(-1) != k - 1 || pd["split_count"].as_int(0) != count)
+                    {
+                        first.error = "the file " + wanted + " is not the part its name announces";
+                        continue;
+                    }
+                    first.parts.push_back(part);
+                    others.push_back(pd);
+                }
+            }
+            if (!first.error.empty())
+            {
+                first.parts.clear();
+                continue;
+            }
+            for (import_item* part : first.parts) part->further_part = true;
+            merge_part_descriptions(first.description, others);
+        }
+        for (auto& it : items)
+        {
+            const json& d = it.description;
+            if (it.error.empty() && !it.further_part && d["split_no"].as_int(0) > 0)
+                it.error = "the file is the part " + std::to_string(d["split_no"].as_int(0) + 1) + " of "
+                    + std::to_string(d["split_count"].as_int(0)) + " of a model: import it with all its parts";
+        }
+    }
+
     void model_manager::import_items(std::vector<import_item>& items, bool move)
     {
         auto fail = [](import_item& it, const std::string& error) {
@@ -2652,6 +2942,7 @@ namespace gulliver
             if (!it.projector) f.expected_projector = catalog_projector(it.sha256);
             return f;
         };
+        gather_parts(items);
         // Les fichiers qui n'ont pas pu être lus, les décodeurs et les projecteurs.
         std::vector<size_t> decoders, projectors;
         for (size_t i = 0; i < items.size(); ++i)
@@ -2659,6 +2950,8 @@ namespace gulliver
             import_item& it = items[i];
             if (!it.error.empty())
                 fail(it, it.error);
+            else if (it.further_part)
+                continue;
             else if (it.projector && !static_cast<const json&>(it.description)["vision"].as_bool(true))
                 fail(it, "the projector holds no vision encoder, and Gulliver reads images only");
             else if (it.projector)
@@ -2703,12 +2996,25 @@ namespace gulliver
             std::string error;
             // Un fichier qui répète un modèle installé, y compris un modèle livré avec Gulliver, n'est pas recopié.
             installed_model same;
-            if (installed_with_hash(d.sha256, same))
+            const auto same_parts = [&]() {
+                if (same.parts.size() != d.parts.size()) return false;
+                for (size_t k = 0; k < d.parts.size(); ++k)
+                    if (same.parts[k].sha256 != d.parts[k]->sha256) return false;
+                return true;
+            };
+            if (installed_with_hash(d.sha256, same) && same_parts())
             {
                 d.result = "already";
                 d.id = same.id;
                 d.file->close();
                 if (move && d.identity != file_identity(same.file)) remove_file(d.path);
+                for (size_t k = 0; k < d.parts.size(); ++k)
+                {
+                    d.parts[k]->result = "already";
+                    d.parts[k]->id = same.id;
+                    d.parts[k]->file->close();
+                    if (move && d.parts[k]->identity != file_identity(same.parts[k].file)) remove_file(d.parts[k]->path);
+                }
                 log_info("models: " + d.name + " holds " + same.id + ", installed already: not copied again"
                     + (move ? ", removed from its folder" : ""));
                 // Son projecteur vient du dossier quand le modèle installé n'en a pas.
@@ -2733,6 +3039,11 @@ namespace gulliver
             if (import_decoder(d, p, with_pending ? &pending : nullptr, move, error))
             {
                 d.result = "imported";
+                for (import_item* part : d.parts)
+                {
+                    part->result = "imported";
+                    part->id = d.id;
+                }
                 if (p)
                 {
                     p->result = "imported";
@@ -2744,6 +3055,7 @@ namespace gulliver
             else
             {
                 fail(d, error);
+                for (import_item* part : d.parts) fail(*part, "its first part " + file_name(d.name) + " cannot be installed");
                 if (p) fail(*p, "its decoder " + file_name(d.name) + " cannot be installed: " + error);
             }
         }
@@ -2943,11 +3255,14 @@ namespace gulliver
             std::lock_guard<std::mutex> lock(m_);
             const json& catalog = catalog_;
             for (const auto& e : catalog["models"].elements())
-                if (e["sha256"].as_string() == d.sha256)
-                {
-                    entry = e;
-                    known = true;
-                }
+            {
+                bool same = e["sha256"].as_string() == d.sha256 && e["splits"].size() == d.parts.size();
+                for (size_t k = 0; same && k < d.parts.size(); ++k)
+                    same = e["splits"].elements()[k]["sha256"].as_string() == d.parts[k]->sha256;
+                if (!same) continue;
+                entry = e;
+                known = true;
+            }
         }
         std::string id;
         if (known)
@@ -2963,7 +3278,9 @@ namespace gulliver
             }
             entry = d.description;
             std::string name = file_name(d.name);
-            if (name.size() > 5 && name.substr(name.size() - 5) == ".gguf") name = name.substr(0, name.size() - 5);
+            int no = 0, count = 0;
+            if (std::string stem; !d.parts.empty() && split_name_of(name, stem, no, count)) name = stem;
+            else if (name.size() > 5 && name.substr(name.size() - 5) == ".gguf") name = name.substr(0, name.size() - 5);
             for (char& c : name)
                 if (!(std::isalnum(static_cast<unsigned char>(c)) || c == '-' || c == '_' || c == '.')) c = '-';
             // Un modèle de Gulliver garde son identifiant.
@@ -3005,9 +3322,30 @@ namespace gulliver
             error = "the models folder " + dir_ + " now leads elsewhere through a link";
             return false;
         }
-        const std::string target = join_path(dir_, id + ".gguf");
+        // Le moteur retrouve les tomes suivants par le nom du premier : ils gardent la fin de nom convenue.
+        const int count = static_cast<int>(d.parts.size()) + 1;
+        const std::string target = join_path(dir_, count > 1 ? split_file_name(id, 1, count) : id + ".gguf");
         placement dh;
         if (!put_file(*d.file, d.path, d.base, d.sha256, move, target, dh, error, id)) return false;
+        std::vector<installed_part> parts;
+        std::vector<placement> parts_how;
+        const auto undo_decoder = [&]() {
+            undo_put(d.path, target, dh);
+            for (size_t k = 0; k < parts.size(); ++k) undo_put(d.parts[k]->path, parts[k].file, parts_how[k]);
+        };
+        for (size_t k = 0; k < d.parts.size(); ++k)
+        {
+            import_item& part = *d.parts[k];
+            const std::string place = join_path(dir_, split_file_name(id, static_cast<int>(k) + 2, count));
+            placement how;
+            if (!put_file(*part.file, part.path, part.base, part.sha256, move, place, how, error, id))
+            {
+                undo_decoder();
+                return false;
+            }
+            parts.push_back({ place, file_size(place), part.sha256 });
+            parts_how.push_back(how);
+        }
         // Le projecteur prend le nom du modèle : depuis les fichiers, ou depuis les projecteurs en attente.
         std::string projector, projector_sha;
         placement ph;
@@ -3017,7 +3355,7 @@ namespace gulliver
             projector_sha = p->sha256;
             if (!put_file(*p->file, p->path, p->base, p->sha256, move, projector, ph, error, id))
             {
-                undo_put(d.path, target, dh);
+                undo_decoder();
                 return false;
             }
         }
@@ -3033,12 +3371,12 @@ namespace gulliver
                 pending = nullptr;
             }
         }
-        if (!install_file(id, target, entry, d.sha256, known ? "catalog" : "import", projector, projector_sha, error))
+        if (!install_file(id, target, entry, d.sha256, known ? "catalog" : "import", projector, projector_sha, error, parts))
         {
             // Un modèle que la base ne peut pas enregistrer quitte le dossier des modèles : les fichiers
             // déplacés retournent d'où ils venaient, les copies sont supprimées, un projecteur en attente
             // attend de nouveau.
-            undo_put(d.path, target, dh);
+            undo_decoder();
             if (p) undo_put(p->path, projector, ph);
             if (pending) return_pending(*pending, projector);
             return false;
@@ -3046,6 +3384,8 @@ namespace gulliver
         d.id = id;
         // Les sources des copies partent une fois le modèle enregistré.
         if (move && dh.copied) remove_file(d.path);
+        for (size_t k = 0; k < parts.size(); ++k)
+            if (move && parts_how[k].copied) remove_file(d.parts[k]->path);
         if (p && move && ph.copied) remove_file(p->path);
         return true;
     }
@@ -3228,6 +3568,15 @@ namespace gulliver
         else
         {
             files.push_back(path);
+            // Le premier tome d'un modèle amène les autres, à côté de lui.
+            std::string stem;
+            int no = 0, count = 0;
+            if (split_name_of(file_name(path), stem, no, count) && no == 1)
+                for (int k = 2; k <= count; ++k)
+                {
+                    const std::string part = join_path(parent_path(path), split_file_name(stem, k, count));
+                    if (file_exists(part)) files.push_back(part);
+                }
         }
         return import_files(files, base, move);
     }
@@ -3300,6 +3649,15 @@ namespace gulliver
             const uint64_t size = static_cast<uint64_t>(e["size"].as_int(0));
             if (!safe_id(listed) || sha.size() != 64 || size == 0) continue;
             import_item d;
+            if (e["splits"].size() > 0)
+            {
+                // Un paquet range chaque modèle dans un seul fichier.
+                d.name = listed;
+                d.result = "error";
+                d.error = "the model " + listed + " is in several files, which a bundle does not carry: import its files";
+                items.push_back(std::move(d));
+                continue;
+            }
             if (!bundle_file(folder, e["files"], listed + ".gguf", sha, size, d))
             {
                 if (!d.error.empty())

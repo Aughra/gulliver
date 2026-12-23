@@ -80,6 +80,30 @@ namespace
         r = expect("fail", "critical", "projecteur changé");
         check(!r["files"][size_t(0)].contains("problem") && r["files"][size_t(1)].contains("problem"), "le bon fichier est désigné");
 
+        // Un modèle en deux tomes : chacun est relu, et la taille notée est celle de l'ensemble.
+        write_file_atomic(m.projector, content);
+        const std::string second = content + "suite";
+        installed_part part;
+        part.file = (work / "modele-00002-of-00002.gguf").string();
+        part.size = second.size();
+        part.sha256 = sha256_hex(second);
+        write_file_atomic(part.file, second);
+        m.parts.push_back(part);
+        m.size += part.size;
+        r = expect("pass", "low", "deux tomes et projecteur intacts");
+        size_t place = 0;
+        for (size_t k = 0; k < r["files"].size(); ++k)
+            if (r["files"][k]["role"].as_string() == "part") place = k;
+        check(r["files"].size() == 3 && r["files"][place]["file"].as_string() == "modele-00002-of-00002.gguf",
+            "le tome suivant est dit");
+        std::string damaged = second;
+        damaged[3000] = 'y';
+        write_file_atomic(part.file, damaged);
+        r = expect("fail", "critical", "tome suivant changé");
+        check(!r["files"][size_t(0)].contains("problem") && r["files"][place].contains("problem"), "le bon tome est désigné");
+        fs::remove(part.file);
+        expect("fail", "critical", "tome suivant absent");
+
         const std::atomic<bool> stop{ true };
         r = check_model_files(m, &stop);
         check(r.is_object() && r.empty(), "un contrôle arrêté ne rend rien");

@@ -10,7 +10,7 @@
 
 cmake_minimum_required(VERSION 3.26)
 # Swift (7.39.0) remplace l'Objective-C++ fichier par fichier ; CMake le compile avec Ninja.
-project(gulliver VERSION 9.26.0 LANGUAGES C CXX OBJCXX Swift)
+project(gulliver VERSION 9.27.0 LANGUAGES C CXX OBJCXX Swift)
 set(CMAKE_Swift_LANGUAGE_VERSION 6)
 
 # La version est écrite à quatre endroits qui doivent concorder : project() ci-dessus, les numéros et
@@ -418,7 +418,7 @@ endif()
 if (GULLIVER_TESTS AND GULLIVER_PROGRAMS)
    # Les fichiers que le service écrit dans son dossier de modèles et lit dans ses imports, les
    # téléchargements, les réglages, l'accès web et le relais, avec des serveurs locaux.
-   add_executable(test_host tests/test_host.cpp host/models.cpp host/approval_key.cpp host/store.cpp host/http_fetch.cpp
+   add_executable(test_host tests/test_host.cpp host/models.cpp host/hub.cpp host/approval_key.cpp host/store.cpp host/http_fetch.cpp
       host/crypto.cpp host/settings.cpp host/web_access.cpp host/certificates.cpp host/relay.cpp host/rag_engine.cpp
       host/pseudonyms.cpp host/pdf_render.cpp host/highlight.cpp host/markdown.cpp host/content_guard.cpp host/accounts.cpp host/tls_client.cpp host/tls_gate.cpp)
    gulliver_uses_swift(test_host)

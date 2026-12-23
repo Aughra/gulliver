@@ -19,7 +19,31 @@ namespace gulliver
     {
         // Les colonnes d'un modèle, dans l'ordre où model_of() les lit.
         const char* const model_columns = "id, name, file, size, sha256, source, installed_at, verified_at, "
-            "descriptor, projector, projector_size, projector_sha256";
+            "descriptor, projector, projector_size, projector_sha256, parts";
+
+        // Les tomes suivants d'un modèle, écrits en JSON dans une seule colonne.
+        std::string parts_text(const std::vector<installed_part>& parts)
+        {
+            json out = json::array();
+            for (const auto& p : parts)
+            {
+                json one = json::object();
+                one["file"] = p.file;
+                one["size"] = static_cast<unsigned long long>(p.size);
+                one["sha256"] = p.sha256;
+                out.push_back(one);
+            }
+            return out.dump();
+        }
+
+        std::vector<installed_part> parts_of(const std::string& text)
+        {
+            std::vector<installed_part> out;
+            const json parts = json::parse_or_null(text);
+            for (const auto& p : parts.elements())
+                out.push_back({ p["file"].as_string(), static_cast<uint64_t>(p["size"].as_int(0)), p["sha256"].as_string() });
+            return out;
+        }
 
         installed_model model_of(gulliver::statement& st)
         {
@@ -36,6 +60,7 @@ namespace gulliver
             m.projector = st.get_column_as_text(9);
             m.projector_size = static_cast<uint64_t>(st.get_column_as_int64(10));
             m.projector_sha256 = st.get_column_as_text(11);
+            m.parts = parts_of(st.get_column_as_text(12));
             return m;
         }
     }
@@ -61,8 +86,8 @@ namespace gulliver
             " sha256 TEXT NOT NULL, source TEXT NOT NULL, installed_at INTEGER NOT NULL,"
             " verified_at INTEGER NOT NULL DEFAULT 0, descriptor TEXT NOT NULL DEFAULT '{}',"
             " projector TEXT NOT NULL DEFAULT '', projector_size INTEGER NOT NULL DEFAULT 0,"
-            " projector_sha256 TEXT NOT NULL DEFAULT '')");
-        // Les colonnes des projecteurs, qui manquent aux bases des versions antérieures.
+            " projector_sha256 TEXT NOT NULL DEFAULT '', parts TEXT NOT NULL DEFAULT '[]')");
+        // Les colonnes des projecteurs et des tomes, qui manquent aux bases des versions antérieures.
         std::vector<std::string> columns;
         {
             gulliver::statement st(*db_, "PRAGMA table_info(models)");
@@ -70,7 +95,8 @@ namespace gulliver
             while (st.move_next()) columns.push_back(st.get_column_as_text(1));
         }
         const char* const added[][2] = { { "projector", "TEXT NOT NULL DEFAULT ''" },
-            { "projector_size", "INTEGER NOT NULL DEFAULT 0" }, { "projector_sha256", "TEXT NOT NULL DEFAULT ''" } };
+            { "projector_size", "INTEGER NOT NULL DEFAULT 0" }, { "projector_sha256", "TEXT NOT NULL DEFAULT ''" },
+            { "parts", "TEXT NOT NULL DEFAULT '[]'" } };
         for (const auto& c : added)
             if (std::find(columns.begin(), columns.end(), c[0]) == columns.end())
             {
@@ -299,8 +325,8 @@ namespace gulliver
         std::lock_guard<std::mutex> lock(m_);
         writing([&]() {
             gulliver::statement st(*db_, "INSERT OR REPLACE INTO models (id, name, file, size, sha256, source, "
-                "installed_at, verified_at, descriptor, projector, projector_size, projector_sha256) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+                "installed_at, verified_at, descriptor, projector, projector_size, projector_sha256, parts) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
             st.bind(1, m.id);
             st.bind(2, m.name);
             st.bind(3, m.file);
@@ -313,6 +339,7 @@ namespace gulliver
             st.bind(10, m.projector);
             st.bind_int64(11, static_cast<std::int64_t>(m.projector_size));
             st.bind(12, m.projector_sha256);
+            st.bind(13, parts_text(m.parts));
             st.exec();
         });
     }

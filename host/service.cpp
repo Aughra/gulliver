@@ -1282,9 +1282,38 @@ namespace gulliver
                 o["skipped"].push_back(s);
                 continue;
             }
-            const uint64_t size = f.size();
+            uint64_t size = f.size();
             f.close();
-            const json d = describe_gguf(path);
+            // Un modèle en plusieurs tomes tient en une ligne, celle du premier.
+            std::string stem;
+            int no = 0, count = 0;
+            const bool split = split_name_of(n, stem, no, count);
+            const auto held = [&](const std::string& name) { return std::binary_search(names.begin(), names.end(), name); };
+            if (split && no > 1 && held(split_file_name(stem, 1, count))) continue;
+            json d = describe_gguf(path);
+            json parts = json::array();
+            if (split && !d.contains("error"))
+            {
+                std::vector<json> others;
+                for (int k = no == 1 ? 2 : 1; k <= count; ++k)
+                {
+                    const std::string name = split_file_name(stem, k, count);
+                    link_free_file part;
+                    if (!held(name) || !part.open(join_path(folder, name), folder, why) || part.links() != 1) break;
+                    size += part.size();
+                    others.push_back(describe_gguf(join_path(folder, name)));
+                    parts.push_back(name);
+                }
+                if (static_cast<int>(others.size()) != count - 1)
+                {
+                    json s = json::object();
+                    s["file"] = n;
+                    s["reason"] = "missing part";
+                    o["skipped"].push_back(s);
+                    continue;
+                }
+                merge_part_descriptions(d, others);
+            }
             if (d.contains("error"))
             {
                 json s = json::object();
@@ -1308,6 +1337,7 @@ namespace gulliver
                 continue;
             }
             const std::string arch = d["arch"].as_string();
+            if (parts.size() > 0) row["parts"] = parts;
             row["quantization"] = d["quantization"];
             row["parameters"] = d["parameters"];
             const bool supported = engine_reads_architecture(arch);
@@ -1350,6 +1380,7 @@ namespace gulliver
             if (m["file"].as_string() == file)
             {
                 files.push_back(join_path(folder, file));
+                for (const auto& part : m["parts"].elements()) files.push_back(join_path(folder, part.as_string()));
                 if (m["projector"].is_object()) files.push_back(join_path(folder, m["projector"]["file"].as_string()));
             }
         for (const auto& p : list["projectors"].elements())
@@ -1677,7 +1708,9 @@ namespace gulliver
             Le moteur analyse les fichiers du modèle avec les droits du service : leurs dossiers doivent être
             ceux dont folder_admin_only() accepte le dossier parent.
         */
-        for (const std::string& file : { m.file, m.projector })
+        std::vector<std::string> files{ m.file, m.projector };
+        for (const auto& part : m.parts) files.push_back(part.file);
+        for (const std::string& file : files)
         {
             if (file.empty() || folder_admin_only(parent_path(file))) continue;
             error = "the folder of " + file + " lets accounts other than the administrators change its files";

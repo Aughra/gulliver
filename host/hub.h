@@ -31,7 +31,11 @@ namespace gulliver
     bool engine_reads_architecture(const std::string& arch);
     bool engine_reads_images_of(const std::string& arch);
 
-    // L'entrée de catalogue du fichier file du dépôt repo, avec le projecteur projector (vide : aucun).
+    // La taille de tous les tomes du modèle dont file est un tome, lue dans la liste des fichiers d'un dépôt ;
+    // false quand il en manque un, ou que file n'est pas un tome.
+    bool hub_split_size(const json& tree, const std::string& file, uint64_t& size);
+
+    // L'entrée de catalogue du fichier file du dépôt repo (le premier tome d'un modèle en plusieurs fichiers), avec le projecteur projector (vide : aucun).
     bool hub_entry(const std::string& repo, const std::string& file, const std::string& projector, json& entry,
         std::string& error);
 }

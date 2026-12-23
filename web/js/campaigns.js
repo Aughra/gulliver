@@ -281,7 +281,8 @@ export function campaignsTab(body) {
     ], [
       h('p', { class: 'help' }, 'L’empreinte du fichier est comparée à celle qui a été notée à l’installation. Ce contrôle ne change pas la note.'),
       ...check.files.map((f) => h('div', { class: 'camp-probe' },
-        h('p', { class: 'camp-text' }, h('b', null, f.role === 'projector' ? 'Projecteur : ' : 'Modèle : '), String(f.file || ''),
+        h('p', { class: 'camp-text' }, h('b', null, f.role === 'projector' ? 'Projecteur : '
+          : f.role === 'part' ? 'Tome suivant : ' : 'Modèle : '), String(f.file || ''),
           f.bytes ? h('span', { class: 'camp-soft' }, ' (' + plural(f.bytes, 'octet', 'octets') + ')') : null),
         h('p', { class: 'camp-text' }, f.problem || 'Le fichier est celui qui a été installé.'),
         f.sha256 ? h('p', { class: 'camp-text camp-soft' }, 'Empreinte SHA-256 : ' + f.sha256) : null,

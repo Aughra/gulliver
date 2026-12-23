@@ -8,6 +8,7 @@
 #include <set>
 
 #include "http_fetch.h"
+#include "models.h"
 
 namespace gulliver
 {
@@ -208,7 +209,18 @@ namespace gulliver
             o["size"] = f["lfs"]["size"].is_null() ? f["size"] : f["lfs"]["size"];
             const std::string q = quant_of(path);
             o["quantization"] = q;
-            const bool split = std::regex_search(path, std::regex("-[0-9]{5}-of-[0-9]{5}\\.gguf$"));
+            // Un modèle en plusieurs tomes tient sur la ligne du premier, avec la taille de tous.
+            std::string stem;
+            int no = 0, count = 0;
+            const bool split = split_name_of(path, stem, no, count);
+            if (split && no > 1) continue;
+            uint64_t whole = 0;
+            const bool complete = !split || hub_split_size(tree, path, whole);
+            if (split)
+            {
+                o["parts"] = count;
+                if (complete) o["size"] = static_cast<unsigned long long>(whole);
+            }
             if (lower(path).find("mmproj") != std::string::npos)
             {
                 // Un projecteur n'est proposé que pour une architecture dont le moteur lit les images.
@@ -222,10 +234,10 @@ namespace gulliver
                 || name.compare(0, 8, "vocoder-") == 0)
                 continue;
             json c = architecture_check(arch, repo);
-            if (c["compatible"].as_bool(false) && split)
+            if (c["compatible"].as_bool(false) && !complete)
             {
                 c["compatible"] = false;
-                c["reason"] = "fichier découpé en plusieurs parties, que le service ne réassemble pas";
+                c["reason"] = "modèle en plusieurs fichiers, dont un manque dans le dépôt";
             }
             else if (c["compatible"].as_bool(false) && !quant_supported(q))
             {
@@ -247,6 +259,25 @@ namespace gulliver
         out["license"] = license_of(info);
         out["files"] = files;
         out["projectors"] = projectors;
+        return true;
+    }
+
+    bool hub_split_size(const json& tree, const std::string& file, uint64_t& size)
+    {
+        std::string stem;
+        int no = 0, count = 0;
+        size = 0;
+        if (!split_name_of(file, stem, no, count)) return false;
+        for (int k = 1; k <= count; ++k)
+        {
+            const std::string wanted = split_file_name(stem, k, count);
+            long long found = 0;
+            for (const auto& f : tree.elements())
+                if (f["type"].as_string() == "file" && f["path"].as_string() == wanted)
+                    found = f["lfs"]["size"].as_int(f["size"].as_int(0));
+            if (found <= 0) return false;
+            size += static_cast<uint64_t>(found);
+        }
         return true;
     }
 
@@ -289,6 +320,35 @@ namespace gulliver
         {
             error = "the projector " + projector + " is not in " + repo + ", or has no SHA-256";
             return false;
+        }
+        // Les tomes suivants d'un modèle en plusieurs fichiers : le premier tome le désigne.
+        json splits = json::array();
+        std::string stem;
+        int no = 0, count = 0;
+        if (split_name_of(file, stem, no, count))
+        {
+            if (no != 1)
+            {
+                error = "the file " + file + " is a further part of a model; its first part names it";
+                return false;
+            }
+            for (int k = 2; k <= count; ++k)
+            {
+                const std::string wanted = split_file_name(stem, k, count);
+                json part;
+                if (!find(wanted, part))
+                {
+                    error = "the part " + wanted + " is not in " + repo + ", or has no SHA-256";
+                    return false;
+                }
+                json split = json::object();
+                split["size"] = part["size"];
+                split["sha256"] = part["sha256"];
+                json of = json::array();
+                of.push_back(part);
+                split["files"] = of;
+                splits.push_back(split);
+            }
         }
         const std::string arch = info["gguf"]["architecture"].as_string();
         if (!engine_architectures.count(arch))
@@ -342,6 +402,7 @@ namespace gulliver
         json parts = json::array();
         parts.push_back(decoder);
         entry["files"] = parts;
+        if (splits.size() > 0) entry["splits"] = splits;
         if (!projector.empty())
         {
             json p = json::object();

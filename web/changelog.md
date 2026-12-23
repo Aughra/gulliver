@@ -2,6 +2,28 @@
 
 Gulliver, le service de chat local pour macOS sur puce Apple, dérivé d'Albireo Community Edition (Cydral Technology) et maintenu par papy cyber. Les numéros suivent la gestion sémantique des versions : majeur pour une rupture, mineur pour une fonction nouvelle, correctif pour une correction. Les versions sont présentées de la plus récente à la plus ancienne. (Les sections antérieures à la 6.0.0 nomment le service « Albireo », son nom avant le renommage.)
 
+## 9.27.0
+
+### Accès et documents
+
+- **Les modèles publiés en plusieurs fichiers s'installent comme les autres**, depuis Hugging Face, la bibliothèque du
+  Mac ou le dossier d'import. Ils tiennent en une seule ligne, avec leur nombre de fichiers et leur taille totale. Un
+  modèle dont un fichier manque est signalé et n'est pas proposé.
+- **Qwen 4 35B A3B** (deux fichiers, 35 Go) s'utilise depuis le service, pour le texte seulement. Relevé sur une réponse
+  de 195 tokens : écriture 36 tokens par seconde, 26 Go de mémoire occupée.
+
+### Sécurité
+
+- La validation par l'administrateur, le contrôle avant chargement et la vérification d'une campagne d'évaluation portent
+  sur l'empreinte de chacun des fichiers.
+
+### Corrections
+
+- Le format affiché d'un modèle ne tient plus compte de sa table de tokens par couche, qui pouvait l'emporter sur les
+  poids calculés et faire annoncer à tort un calcul sur le processeur.
+
+---
+
 ## 9.26.0
 
 ### Performances

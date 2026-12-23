@@ -149,8 +149,11 @@ export function modelSheet(m) {
   const normal = (m.description || m.name) + ' Il a ' + billions(m.parameters || 0) + ' de paramètres, occupe ' +
     gb(a.bytes) + ' de mémoire' + (a.speed ? ' et devrait écrire environ ' + Math.round(a.speed) +
     ' tokens par seconde sur ce Mac' : '') + '. ' + (names.length ? 'Ses spécialités : ' + names.join(', ') + '.' : '');
+  // Un gros modèle peut être publié en plusieurs fichiers, qui se suivent comme les tomes d'un livre.
+  const count = m.file_count || 1 + (m.splits || []).length;
   const owl = 'Architecture ' + (m.arch || '?') + ', ' + (m.parameters || 0).toLocaleString('fr-FR') + ' paramètres, ' +
-    'quantification ' + (m.quantization || '?') + ' (poids sur 4 à 6 bits par groupe), fichier de ' + gb(m.size || 0) +
+    'quantification ' + (m.quantization || '?') + ' (poids sur 4 à 6 bits par groupe), ' + (count > 1 ? count + ' fichiers de ' : 'fichier de ') +
+    gb((m.total_size || m.size || 0) - ((m.projector || {}).size || 0)) + (count > 1 ? ' en tout' : '') +
     (m.projector ? ' plus un projecteur d’images de ' + gb(m.projector.size || 0) + ' (' + (m.projector.quantization || '') + ')' : '') +
     ', contexte entraîné de ' + (m.context || 0).toLocaleString('fr-FR') + ' tokens. ' +
     (a.moe && !a.gpu ? 'Mélange d’experts que les noyaux Metal du fork ne couvrent pas (Gemma 4 26B-A4B, ou poids ' +
@@ -680,7 +683,8 @@ export function modelsTab(body, env) {
     const card = (f, model) => {
       const busy = loading.has(f.file);
       const parts = [model ? (f.name && f.name !== f.file ? f.name + ' · ' : '') + (f.arch || '?') + ' · ' +
-        (f.quantization || '?') + ' · ' + billionsOf(f.parameters) + ' · ' + gb(f.size || 0)
+        (f.quantization || '?') + ' · ' + billionsOf(f.parameters) + ' · ' + gb(f.size || 0) +
+        ((f.parts || []).length ? ' en ' + (f.parts.length + 1) + ' fichiers' : '')
         : 'projecteur d’images · ' + (f.arch || '?') + ' · ' + gb(f.size || 0)];
       if (model && f.projector) parts.push('avec son projecteur ' + f.projector.file + ' (' + gb(f.projector.size) + ')');
       if (model && f.installed) parts.push('déjà dans Gulliver (' + f.installed + ')');
@@ -711,7 +715,8 @@ export function modelsTab(body, env) {
       ...(models.length || lone.length ? [] : [h('p', { class: 'help' }, 'Aucun fichier GGUF dans ce dossier.')]),
       ...models.map((f) => card(f, true)), ...lone.map((f) => card(f, false)),
       ...((r.skipped || []).length ? [h('p', { class: 'help' }, 'Écartés : ' + r.skipped.map((s) => s.file + ' (' +
-        (s.reason === 'link' ? 'lien' : s.reason === 'several names' ? 'plusieurs noms' : 'illisible') + ')').join(', '))] : []));
+        (s.reason === 'link' ? 'lien' : s.reason === 'several names' ? 'plusieurs noms'
+          : s.reason === 'missing part' ? 'il manque un de ses fichiers' : 'illisible') + ')').join(', '))] : []));
   }
   loadLibrary();
 
@@ -823,7 +828,8 @@ export function modelsTab(body, env) {
         const heavy = ram && f.size > ram * 0.5;
         return h('div', { class: 'hub-file' + (f.compatible ? '' : ' incompatible') },
           h('span', { class: 'name' }, f.file),
-          h('span', { class: 'meta' }, gb(f.size || 0) + (f.gpu ? ' · GPU possible' : f.compatible ? ' · processeur' : '') +
+          h('span', { class: 'meta' }, gb(f.size || 0) + (f.parts > 1 ? ' en ' + f.parts + ' fichiers' : '') +
+            (f.gpu ? ' · GPU possible' : f.compatible ? ' · processeur' : '') +
             (heavy ? ' · trop gros pour ce Mac' : '') + (f.reason ? ' · ' + f.reason : '')),
           f.compatible ? h('button', { class: 'button', type: 'button', onclick: async () => {
             try {

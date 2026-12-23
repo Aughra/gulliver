@@ -63,7 +63,7 @@ copy "$m/swagger-ui-dist/NOTICE" "$web/docs/NOTICE"
 # Les source maps ne sont pas livrées : leurs références ne produiraient que des requêtes échouées.
 for f in "$web"/vendor/*/*.js "$web"/vendor/*/*.mjs "$web"/vendor/*/*.css "$web"/docs/swagger-ui-bundle.js \
    "$web"/docs/swagger-ui.css; do
-   sed -i -E -e '/^\/\/# sourceMappingURL=/d' -e 's|/\*# sourceMappingURL=[^*]*\*/||g' "$f"
+   sed -i '' -E -e '/^\/\/# sourceMappingURL=/d' -e 's|/\*# sourceMappingURL=[^*]*\*/||g' "$f"
 done
 
 # Les versions installées, celles des paquets que npm a résolus, dans la liste des composants.

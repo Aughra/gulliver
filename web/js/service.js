@@ -604,7 +604,7 @@ export function serviceTab(body, env) {
         return;
       }
       const files = r.files || [];
-      const spare = files.filter((f) => !f.installed && !f.projector);
+      const spare = files.filter((f) => !f.installed && !f.projector && !(f.part > 1));
       const empty = h('button', { class: 'button', type: 'button', disabled: files.length === 0, onclick: async () => {
         if (!window.confirm('Vider la réserve ?\n\nLes ' + files.length + ' copies sont retirées ; un modèle supprimé ' +
           'devra se retélécharger.')) return;

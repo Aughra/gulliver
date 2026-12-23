@@ -2,7 +2,7 @@
  "openapi": "3.0.3",
  "info": {
   "title": "Interface locale d'Gulliver Community Edition",
-  "version": "9.26.0",
+  "version": "9.27.0",
   "description": "L'interface du service Gulliver, servie sur https://localhost (port 8443 sauf changement dans l'onglet « Service » de l'application web) et, une fois l'accès réseau activé, en HTTP simple sur chaque adresse du Mac, à son port réseau (8444 par défaut). Les routes sous /v1 suivent l'interface d'OpenAI, pour que ses bibliothèques clientes fonctionnent avec base_url https://localhost:8443/v1 et n'importe quelle clé d'API. Les fonctions gulliver-general, gulliver-code et gulliver-security désignent les modèles activés pour chaque fonction, gulliver-background le modèle livré avec Gulliver, que l'application web utilise pour son travail en arrière-plan, et gulliver-embedding le modèle d'embedding de la recherche dans les documents.\n\nUne version personnelle pour macOS. Les données d'un profil demandent sa session (en-tête X-Gulliver-Session, ouverte par /gulliver/v1/login puis /gulliver/v1/login/code). Les actions qui changent le service (modèles, réglages, redémarrage, mesures, journal) sont libres depuis le Mac lui-même ; depuis le port réseau, elles demandent la session de l'administrateur (401 session_required, 403 admin_required) ; par la passerelle de Cloudflare, elles sont refusées. Les autres routes (discussion, état, catalogue) sont ouvertes.\n\nLes requêtes portent des corps JSON de 64 Mo et 524 288 valeurs au plus, avec leur longueur : un corps sans longueur est refusé avec 411, un plus long avec 413, un autre type avec 415. GET, HEAD, DELETE et OPTIONS ne prennent pas de corps (400). Tant que les corps JSON lus en même temps occupent les valeurs de leur budget, une route qui en lit un répond 503 avec le code busy et un Retry-After de 2 secondes. Une réponse en cours d'écriture dont le modèle n'a plus de mémoire pour ses clés et valeurs se termine par le code d'erreur out_of_memory.\n\nAvant toute route, le serveur refuse, en texte simple, un corps de plus de 8 Mo pendant que quatre corps de cette taille sont en cours de lecture (503, avec un en-tête Retry-After).",
   "license": {
    "name": "Boost Software License 1.0",
@@ -1336,6 +1336,10 @@
               "type": "integer",
               "description": "Les octets des fichiers du modèle, son projecteur compris."
              },
+             "file_count": {
+              "type": "integer",
+              "description": "Le nombre de fichiers d'un modèle publié en plusieurs (9.27.0), sans son projecteur. Absent pour un modèle en un seul fichier."
+             },
              "assessment": {
               "type": "object",
               "description": "L'avis sur le modèle pour ce Mac (9.5.0, host/model_assess.cpp) : level (conseille, possible, deconseille, inconnu), reason, ram, bytes, moe, gpu, speed (tokens/s estimés, null sans estimation) et measured (les mesures du M2 d'où vient la vitesse)."
@@ -1570,6 +1574,10 @@
              },
              "projector": {
               "type": "boolean"
+             },
+             "part": {
+              "type": "integer",
+              "description": "Le rang de ce fichier dans un modèle publié en plusieurs, à partir du deuxième (9.27.0)."
              }
             }
            }
@@ -4032,6 +4040,13 @@
              "arch": {
               "type": "string"
              },
+             "parts": {
+              "type": "array",
+              "items": {
+               "type": "string"
+              },
+              "description": "Les autres fichiers d'un modèle publié en plusieurs (9.27.0) : file est le premier, size leur total. Absent pour un modèle en un seul fichier."
+             },
              "quantization": {
               "type": "string"
              },
@@ -4068,7 +4083,7 @@
           },
           "skipped": {
            "type": "array",
-           "description": "Liens, fichiers à plusieurs noms et fichiers illisibles : {file, reason}.",
+           "description": "Liens, fichiers à plusieurs noms, fichiers illisibles et modèles en plusieurs fichiers dont un manque (« missing part », 9.27.0) : {file, reason}.",
            "items": {
             "type": "object"
            }
@@ -4478,7 +4493,7 @@
     ],
     "responses": {
      "200": {
-      "description": "{repo, architecture, parameters, context, license, files: [{file, size, quantization, compatible, reason, moe, gpu}], projectors: [{file, size, quantization}], cached_at}",
+      "description": "{repo, architecture, parameters, context, license, files: [{file, size, quantization, parts, compatible, reason, moe, gpu}], projectors: [{file, size, quantization}], cached_at}. Un modèle publié en plusieurs fichiers (9.27.0) tient en une ligne : file est le premier, size leur total, parts leur nombre.",
       "content": {
        "application/json": {
         "schema": {
@@ -4536,7 +4551,7 @@
      "Hugging Face"
     ],
     "summary": "Ajoute un fichier à la liste personnelle et lance son téléchargement",
-    "description": "L'entrée est faite à partir du dépôt (taille et SHA-256 de Git LFS, architecture, contexte, licence) et gardée à côté du catalogue ; le modèle s'installe et s'active ensuite comme les autres.",
+    "description": "L'entrée est faite à partir du dépôt (taille et SHA-256 de Git LFS, architecture, contexte, licence) et gardée à côté du catalogue ; pour un modèle en plusieurs fichiers, file est le premier et les autres suivent (9.27.0) ; le modèle s'installe et s'active ensuite comme les autres.",
     "requestBody": {
      "required": true,
      "content": {

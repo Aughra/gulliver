@@ -112,6 +112,41 @@ Relectures :
 3. **Changer** : g1 sort seul, dans sa propre version, puisqu'il sert à d'autres modèles ; le petit modèle fabriqué juge
    le branchement avant le vrai, qui prend 24 Go et se partage la mémoire avec le service.
 
+## Plan détaillé de 10h : un modèle en plusieurs fichiers dans le service
+
+**But** : Qwen 4, publié en deux tomes (23,7 et 11,5 Go), s'importe, se télécharge, s'approuve, se vérifie, se charge
+et se supprime comme un modèle ordinaire : une seule ligne partout, avec la taille des deux tomes.
+
+**Choix**
+
+- Les tomes restent séparés sur le disque, sous le nom `<identifiant>-0000i-of-0000N.gguf` que le moteur attend
+  (`model_parts`, `engine/model_file.cpp`). Les recoller réécrirait 35 Go et perdrait les empreintes de Hugging Face.
+- Dans la base, `file`, `sha256` : le premier tome ; `parts` (colonne neuve, JSON) : les tomes suivants, avec nom, taille
+  et empreinte ; `size` : tous les tomes, pour que les calculs de mémoire et la page restent justes sans changement.
+- Dans le catalogue, `splits` : les tomes suivants. `files` garde son sens (des morceaux à recoller en un fichier).
+- L'accord signé (approbation) ne change de texte que pour un modèle en plusieurs tomes : les accords déjà donnés tiennent.
+
+| Étape | Fichiers | Ce qui se vérifie |
+|---|---|---|
+| 1. La base retient les tomes | `host/store.{h,cpp}` | base ancienne ouverte sans perte, aller-retour des tomes |
+| 2. Accord, contrôle, suppression | `host/models.cpp` (`approval_message`, `trust`, `files_unchanged`, `approve`, `verify`, `remove`), `host/model_check.cpp` | un tome changé ou absent bloque le modèle ; supprimer enlève tous les tomes ; un accord ancien tient |
+| 3. Import | `host/models.cpp` (`inspect`, `import_decoder`), bibliothèque de `host/service.cpp` | deux tomes : une ligne ; tome manquant : refus clair ; un échec en route ne laisse rien |
+| 4. Téléchargement et réserve | `host/models.cpp` (`start_download`, `run_job`, `install_file`, `reserve_status`…), `host/hub.cpp` | reprise après coupure, empreinte de chaque tome, nouvelle version qui efface les anciens tomes |
+| 5. Page et outils | `web/js/models.js`, `campaigns.js`, `host/campaign_report.cpp`, `bench/retrait_core.cpp` | nombre de tomes et taille totale affichés ; banc de la page |
+| 6. Le vrai modèle | service, puis manuel, ANSSI, différences, OpenAPI, notes, journal | import de Qwen 4, réponse à une question, type et nombre de paramètres lus sur les deux tomes |
+
+**Ce qui pourrait casser** : les modèles à un fichier avec projecteur d'images (`files[1]` voulait dire « projecteur ») ;
+les contrôles qui comparent `size` à la taille du fichier (`model_check`, bibliothèque) ; les accords déjà signés ; le
+ménage du dossier des modèles, qui effacerait un tome qu'il ne connaît pas.
+
+**Les trois relectures**
+
+- *Retirer* : les lots signés (`import_bundle`) ne prennent pas les tomes en charge ; ils les refusent clairement.
+- *Ajouter* : un tome suivant présenté seul est refusé en nommant le premier ; à l'import par déplacement, un doublon
+  déjà installé traite aussi ses tomes.
+- *Changer* : l'accord et la suppression passent avant l'import, pour qu'aucun modèle en tomes n'entre dans le service
+  sans être contrôlé en entier.
+
 ## Avancement
 
 - 10a faite (9.17.0) : fichiers en plusieurs parties ; le vrai modèle s'ouvre (912 tenseurs, 35,18 Go, 23,66 Go
@@ -133,16 +168,22 @@ Relectures :
   écriture 27,8 à 34,1 ms par token (llama.cpp : 34,1), lecture environ 620 tokens/s une fois le modèle en mémoire
   (llama.cpp : 727). Les premiers 256 tokens prennent 7,5 à 9,5 s, le temps d'amener les poids du SSD.
 
+- 10h, étapes 1 à 6 faites (9.27.0) : un modèle en plusieurs fichiers s'importe, se télécharge, se valide et s'affiche
+  comme un seul. Vrai Qwen 4 dans un service d'essai : import des deux fichiers en 31 s (clones), validation 26 s,
+  chargement 7 s, réponse juste en français (195 tokens à 36,1 tokens/s, une seule question), 26 Go de mémoire.
+  Affichage : 56,4 milliards de paramètres est exact (35,9 de poids calculés et une table de 20,5) ; le format
+  affiché venait de cette table (IQ4_NL), il vient maintenant des poids calculés (Q5_K).
+
 ## Mémo de reprise
 
 À faire dans cet ordre :
 
 1. **Finir 10e** : une réponse gloutonne face à `llama-completion`, un moteur à la fois. (Mémoire sur 8 bits :
    7,8629, fait.)
-2. Regarder sur le vrai modèle le type et le nombre de paramètres affichés.
+2. Fait (9.27.0) : le type et le nombre de paramètres affichés pour le vrai modèle.
 3. **Finir g5** : vitesse alternée contre llama.cpp, Mac au calme (`llama-bench` refuse le fichier ; employer
    `llama-completion --override-kv tokenizer.ggml.pre=str:qwen35`). Mistral 5 Nano passe avant (lundi 28 décembre).
-4. **10h, le service**, puis l'épisode de blog (première réponse de Qwen 4 dans Gulliver) ; images ensuite.
+4. 10h, le service, et l'épisode de blog 96 : faits (9.27.0) ; images ensuite.
 
 À savoir :
 

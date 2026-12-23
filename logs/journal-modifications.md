@@ -1,3 +1,20 @@
+## 2026-12-23 — Ne plus laisser de copies en mettant à jour les bibliothèques de la page
+
+- **Quoi** : `sed -i -E` crée sur macOS une copie de secours nommée « -E » à côté de chaque fichier ; remplacé par
+  `sed -i '' -E`. Les six copies laissées par la dernière mise à jour sont retirées.
+- **Fichiers** : `tools/update_web_vendor.sh`.
+- **Pourquoi** : des fichiers en trop dans `web/`, qu'un commit trop large aurait pris.
+- **Étapes** : ligne essayée sur un petit fichier ; copies comparées à l'original avant leur retrait (seule la référence
+  de source map diffère).
+
+## 2026-12-23 — Installer les modèles en plusieurs fichiers, Qwen 4 compris (9.27.0)
+
+- **Quoi** : téléchargement, import, bibliothèque, réserve, validation et suppression d'un modèle publié en plusieurs fichiers ; le format affiché ignore la table de tokens par couche.
+- **Fichiers** : `host/{store,models,hub}.{h,cpp}`, `host/service.cpp`, `host/model_check.cpp`, `host/campaign_report.cpp`, `web/js/{models,campaigns,service}.js`, `web/openapi.json`, `tests/{test_host,test_model_file,test_model_check}.cpp`, `tests/split_gguf.h`, `CMakeLists.txt`, version, documents, `blog/96-qwen-4-un-modele-en-deux-tomes.md`.
+- **Pourquoi** : étape 10h du plan `logs/plan-qwen4.md` ; Qwen 4 35B A3B est publié en deux fichiers.
+- **Étapes** : colonne `parts` ajoutée à la base (les anciennes bases sont reprises) ; vrai Qwen 4 importé, validé et interrogé dans un service d'essai isolé, le service habituel arrêté quelques minutes puis relancé. Banc de la page, routes de la passerelle, test complet.
+- **À savoir** : le téléchargement en plusieurs fichiers est essayé contre un faux serveur, pas contre Hugging Face. Rejeté : recoller les fichiers en un seul (35 Go réécrits sur le SSD, et l'empreinte publiée perdue).
+
 ## 2026-12-23 — Garder Mistral 5 sur le GPU dans les longues conversations (9.26.0)
 
 - **Quoi** : la sélection des positions au-delà de 2 048 se calcule sur le GPU ; la variante de mesure `GULLIVER_NAX_MM_TT=128` est retirée.

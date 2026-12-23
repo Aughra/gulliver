@@ -84,7 +84,7 @@ namespace gulliver
 
         std::string file_role(const json& f)
         {
-            return text_of(f["role"]) == "projector" ? "Projecteur :" : "Modèle :";
+            return text_of(f["role"]) == "projector" ? "Projecteur :" : text_of(f["role"]) == "part" ? "Tome suivant :" : "Modèle :";
         }
 
         std::string file_finding(const json& f)
@@ -756,7 +756,7 @@ namespace gulliver
         report_sheet files{ "Fichier", { "Rôle", "Fichier", "Constat", "Octets", "Empreinte SHA-256", "Empreinte attendue" },
             { 14, 50, 60, 18, 70, 70 }, {} };
         for (const json& f : r.result["file"]["files"].elements())
-            files.rows.push_back({ text_of(f["role"]) == "projector" ? "Projecteur" : "Modèle", text_of(f["file"]), file_finding(f),
+            files.rows.push_back({ text_of(f["role"]) == "projector" ? "Projecteur" : text_of(f["role"]) == "part" ? "Tome suivant" : "Modèle", text_of(f["file"]), file_finding(f),
                 f["bytes"], text_of(f["sha256"]), text_of(f["expected"]) });
         add(std::move(files));
 
