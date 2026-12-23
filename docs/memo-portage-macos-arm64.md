@@ -132,6 +132,9 @@ l'entraînement de l'apprenti Granite 4.0 350M va à **1 545 tokens/s** (dix pas
 contre 548 avant le chantier X9 : **×2,82**, mesuré en alternance avec le binaire d'avant dans la même séance.
 `ATELIER_PROFIL=1` dit aussi, depuis Gulliver 8.9.9, le temps où le **GPU** a réellement calculé et sa part du pas
 (54,6 % avant le pipeline des leçons, un majorant).
+Depuis Gulliver 9.30.0, `instruire` écrit le **meilleur** état jugé (perte de validation la plus basse, tous les 50 pas et à
+chaque fin d'époque), et sort en erreur sans rien écrire si aucun ne bat l'élève de départ. `ATELIER_MOYENNE=0.97,0.99`
+fait concourir des moyennes glissantes des poids (éteint par défaut, 1,4 Go de mémoire chacune).
 **Six témoins** servent à mesurer un changement sans comparer deux séances, ce qui est la seule façon juste :
 `ATELIER_GPU=0` rend tout le calcul au processeur, `ATELIER_NORME_SEQ=1` rend à la norme des gradients sa boucle
 séquentielle (Gulliver 8.9.2), `ATELIER_RECOUVRE=0` attend chaque envoi au GPU au lieu de laisser en vol les

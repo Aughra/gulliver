@@ -3708,6 +3708,32 @@ est tombée à 337 tokens/s dans un des tours ; elle n'est pas comptée dans le 
 
 **Mac ou Windows** : propre au Mac.
 
+### Changement 94 : l'atelier garde le meilleur élève, et peut essayer la moyenne des poids (Gulliver 9.30.0)
+
+L'entraînement écrivait l'état du dernier pas, même si l'élève s'était dégradé en route.
+
+- **Quoi** (`atelier/meilleur.h`, `atelier/eleve.cpp`) : tous les 50 pas et à la fin de chaque époque, l'élève est jugé
+  sur 120 leçons de validation ; la perte la plus basse désigne l'état gardé en mémoire vive, seul écrit. Le bilan
+  final juge aussi sur les 119 leçons de validation qui n'ont servi à aucun choix.
+- **Moyennes glissantes**, en option (`ATELIER_MOYENNE=0.97,0.99`) : `moy = b·moy + (1 − b)·poids` après chaque pas, avec
+  `b = min(réglage, (1 + pas) / (10 + pas))` pour que les premiers pas ne pèsent pas trop.
+- **Exactitude** : les moyennes ne font que lire l'élève ; ses premiers pas sont ceux de l'entraînement d'avant, chiffre
+  pour chiffre.
+- **Gain** : aucun du seul choix du meilleur sur l'entraînement de référence, où le meilleur est le dernier ; c'est une
+  protection. Pour les moyennes, un relevé **partiel** (entraînement arrêté au pas 330 sur 570) :
+
+| Granite 4.0 350M, 120 leçons de validation | Élève | Moyenne 0,97 |
+|---|---|---|
+| Pas 50 | perte 1,6247, accord 62,76 % | 1,5744, 63,91 % |
+| Pas 150 | 1,5447, 64,28 % | 1,4801, 65,47 % |
+| Pas 285 (fin de la première époque) | 1,4385, 66,02 % | 1,3978, 66,90 % |
+| Pas 300 | 1,4447, 65,97 % | 1,3911, 66,95 % |
+
+Le taux d'apprentissage baisse vers la fin et peut réduire cet écart : le réglage reste éteint tant qu'un entraînement
+entier ne l'a pas confirmé.
+
+**Mac ou Windows** : propre au fork (l'original n'a pas d'atelier d'entraînement).
+
 ### Bilan
 
 | Sur le M2, 8 fils, modèle 2B | Moteur d'origine | Avec les noyaux du fork |

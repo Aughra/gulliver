@@ -55,6 +55,7 @@
 #include "../engine/qkernels.h"
 #include "../engine/thread_pool.h"
 #include "lecons.h"
+#include "meilleur.h"
 #include "tampon.h"
 
 using namespace gulliver;
@@ -2315,6 +2316,36 @@ namespace
         const long par_epoque = (static_cast<long>(train.size()) + lot - 1) / lot;
         const long total = par_epoque * epoques, chauffe = std::min<long>(30, total / 10 + 1);
         const long arret_pas = []() { const char* e = std::getenv("ATELIER_PAS"); return e ? std::atol(e) : 0L; }();
+        /*
+            Le meilleur élève (étape 11, logs/plan-atelier.md) : à chaque validation, l'élève et les moyennes
+            glissantes de ses poids concourent, et la perte la plus basse est gardée.  La copie reste en mémoire
+            vive (1,4 Go) : l'écrire à chaque progrès userait le SSD pour rien.  Les moyennes ne sont que lues sur
+            l'élève : l'entraînement, lui, est le même avec ou sans elles.
+        */
+        const std::vector<double> reglages = []() {
+            const char* e = std::getenv("ATELIER_MOYENNE");
+            return atelier::lire_moyennes(e ? e : "");
+        }();
+        std::vector<poids<float>> moyennes(reglages.size());
+        for (poids<float>& m : moyennes)
+        {
+            m.disposer(w.f);
+            std::copy(w.all.begin(), w.all.end(), m.all.begin());
+        }
+        const auto nom = [&](int qui) {
+            if (qui == 0) return std::string("student");
+            char t[32];
+            std::snprintf(t, sizeof t, "average %g", reglages[static_cast<size_t>(qui - 1)]);
+            return std::string(t);
+        };
+        const auto candidat = [&](int qui) -> const poids<float>& {
+            return qui == 0 ? w : moyennes[static_cast<size_t>(qui - 1)];
+        };
+        const int candidats = 1 + static_cast<int>(moyennes.size());
+        atelier::meilleur choix;
+        choix.perte = vp;   // il faut au moins faire mieux que l'élève d'avant l'entraînement
+        poids<float> garde;
+        garde.disposer(w.f);
         const float b1 = 0.9f, b2 = 0.999f, eps = 1e-8f;
         std::mt19937 rng(1234);
         std::vector<size_t> ordre(train.size());
@@ -2435,6 +2466,8 @@ namespace
                 const float c1 = 1.0f / (1.0f - std::pow(b1, static_cast<float>(pas)));
                 const float c2 = 1.0f / (1.0f - std::pow(b2, static_cast<float>(pas)));
                 const float flr = static_cast<float>(lr);
+                std::vector<float> parts;
+                for (double g : reglages) parts.push_back(atelier::part_gardee(g, pas));
                 {
                     chrono_phase ph(PH_ADAMW);
                     par(static_cast<long>(w.all.size() / 4096 + 1), [&](long blk) {
@@ -2446,6 +2479,12 @@ namespace
                             m2.all[i] = b2 * m2.all[i] + (1 - b2) * g * g;
                             w.all[i] -= flr * (m1.all[i] * c1) / (std::sqrt(m2.all[i] * c2) + eps);
                         }
+                        for (size_t k = 0; k < moyennes.size(); ++k)
+                        {
+                            const float g = parts[k];
+                            float* m = moyennes[k].all.data();
+                            for (size_t i = i0; i < i1; ++i) m[i] = g * m[i] + (1 - g) * w.all[i];
+                        }
                     });
                 }
                 const double s = std::chrono::duration<double>(clock_type::now() - t0).count();
@@ -2453,10 +2492,17 @@ namespace
                             "%.0f tokens/s\n", e + 1, pas, total, somme / n_cibles, 100.0 * ok / n_cibles,
                             std::sqrt(nn), lr, tokens_vus / s);
                 std::fflush(stdout);
-                if (pas % 50 == 0 || pas == total)
+                // Aussi à la fin de chaque époque : ce qu'on y écrit doit avoir été jugé.
+                if (pas % 50 == 0 || b + 1 == par_epoque)
                 {
-                    evaluer(w, vpetit, vp, va);
-                    std::printf("  validation (%zu lessons): loss %.4f, agreement %.2f %%\n", vpetit.size(), vp, 100 * va);
+                    for (int q = 0; q < candidats; ++q)
+                    {
+                        evaluer(candidat(q), vpetit, vp, va);
+                        const bool devant = choix.proposer(vp, pas, q);
+                        if (devant) std::copy(candidat(q).all.begin(), candidat(q).all.end(), garde.all.begin());
+                        std::printf("  validation (%zu lessons), %s: loss %.4f, agreement %.2f %%%s\n", vpetit.size(),
+                                    nom(q).c_str(), vp, 100 * va, devant ? ", best so far" : "");
+                    }
                     std::fflush(stdout);
                 }
                 // ATELIER_PAS=N arrête après N pas, sans écrire de modèle : c'est l'entraînement court du relevé
@@ -2468,14 +2514,36 @@ namespace
                     return 0;
                 }
             }
-            ecrire_gguf(*file, w, sortie);
-            std::printf("epoch %ld written to %s\n", e + 1, sortie.c_str());
+            if (choix.candidat < 0)
+                std::printf("epoch %ld: no better than before the training, nothing written\n", e + 1);
+            else
+            {
+                ecrire_gguf(*file, garde, sortie);
+                std::printf("epoch %ld: best (%s, step %ld, loss %.4f) written to %s\n", e + 1,
+                            nom(choix.candidat).c_str(), choix.pas, choix.perte, sortie.c_str());
+            }
             std::fflush(stdout);
         }
-        evaluer(w, valid, vp, va);
-        std::printf("after: validation (%zu lessons) loss %.4f, agreement %.2f %%\n", valid.size(), vp, 100 * va);
+        // Les leçons de validation que le choix n'a jamais vues : juger le meilleur sur celles qui l'ont fait
+        // choisir le flatterait.
+        const std::vector<lecon> neuves(valid.begin() + static_cast<std::ptrdiff_t>(vpetit.size()), valid.end());
+        const auto bilan = [&](const poids<float>& p, const std::string& qui) {
+            evaluer(p, valid, vp, va);
+            std::printf("after, %s: validation (%zu lessons) loss %.4f, agreement %.2f %%", qui.c_str(), valid.size(),
+                        vp, 100 * va);
+            if (!neuves.empty())
+            {
+                evaluer(p, neuves, vp, va);
+                std::printf("; never used to choose (%zu lessons) loss %.4f, agreement %.2f %%", neuves.size(), vp,
+                            100 * va);
+            }
+            std::printf("\n");
+            std::fflush(stdout);
+        };
+        for (int q = 0; q < candidats; ++q) bilan(candidat(q), nom(q));
+        if (choix.candidat >= 0) bilan(garde, "best, written");
         afficher_profil_mm(std::chrono::duration<double>(clock_type::now() - t0).count());
-        return 0;
+        return choix.candidat >= 0 ? 0 : 1;
     }
 }
 
@@ -2500,7 +2568,8 @@ int main(int argc, char** argv)
                     " [lambda=0]\n"
                     "\n"
                     "       ATELIER_PROFIL=1  relève le temps de chacun des produits de matrices de l'entraînement\n"
-                    "       ATELIER_PAS=N     arrête l'entraînement après N pas, sans écrire de modèle\n");
+                    "       ATELIER_PAS=N     arrête l'entraînement après N pas, sans écrire de modèle\n"
+                    "       ATELIER_MOYENNE=0.97,0.99  essaie aussi ces moyennes glissantes des poids (1,4 Go chacune)\n");
         return 2;
     }
     catch (const std::exception& e)

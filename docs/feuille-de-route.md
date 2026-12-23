@@ -19,7 +19,7 @@ Le plan mêle cette feuille de route et la comparaison avec le journal de dlib (
 |---|---|
 | **A. Finir et protéger** | 1. projecteur sans images (9.5.3) ; 2. Pseudalis : secrets ; 3. Pseudalis : tableaux ; 4. Pseudalis : champs Word et curseur de sensibilité ; 5. relais : blocs de Mistral, question vide ; 6. règle des adresses web tenue par le service (morceau 13 ; l'analyse du HTML reste dans la page). **Fait, 9.5.3 à 9.9.0** |
 | **B. Temper** (fait le 2026-12-22) | 7. lire, trier, écrire `docs/temper/plan.md` ; 8. campagnes et onglet ; 9. rapports, puis pont MCP |
-| **C. Modèles** | 10. Qwen4 35B A3B, puis **Mistral 5 Nano (`nemochonk`), à essayer le lundi 28 décembre 2026** (demande de l'humain, 2026-12-23), puis Olala ; 11. atelier : garder le meilleur élève, essayer la moyenne des poids ; 12. affiner et recharger (R2 à R7) ; 13. alléger (R8 à R13) |
+| **C. Modèles** | 10. Qwen4 35B A3B, puis **Mistral 5 Nano (`nemochonk`), à essayer le lundi 28 décembre 2026** (demande de l'humain, 2026-12-23), puis Olala ; 11. atelier : garder le meilleur élève (fait, 9.30.0), essayer la moyenne des poids (en réglage, à confirmer sur un entraînement entier) ; 12. affiner et recharger (R2 à R7) ; 13. alléger (R8 à R13) |
 | **D. Fin du JavaScript** | 14. morceaux 14 à 16 |
 
 Mis de côté : R14 et R15 (tokenizer et modèle maison), le second tri des documents, les grilles et sudokus dans l'épreuve. Un bilan avec l'humain est prévu entre les lots A et B.

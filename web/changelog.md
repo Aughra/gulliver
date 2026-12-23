@@ -2,6 +2,20 @@
 
 Gulliver, le service de chat local pour macOS sur puce Apple, dérivé d'Albireo Community Edition (Cydral Technology) et maintenu par papy cyber. Les numéros suivent la gestion sémantique des versions : majeur pour une rupture, mineur pour une fonction nouvelle, correctif pour une correction. Les versions sont présentées de la plus récente à la plus ancienne. (Les sections antérieures à la 6.0.0 nomment le service « Albireo », son nom avant le renommage.)
 
+## 9.30.0
+
+### Atelier d'entraînement
+
+- **`atelier_eleve instruire` écrit le meilleur élève, et non plus le dernier** : tous les 50 pas et à la fin de chaque
+  époque, l'élève est jugé sur les leçons de validation, et l'état dont la perte est la plus basse est gardé en mémoire vive.
+  Un entraînement qui n'améliore pas l'élève n'écrit rien et sort en erreur.
+- Le bilan final donne aussi le résultat sur les leçons de validation qui n'ont servi à aucun choix.
+- `ATELIER_MOYENNE=0.97,0.99` met en concours des moyennes glissantes des poids. Le réglage est éteint par défaut : sur un
+  entraînement interrompu au pas 330 sur 570, la moyenne 0,97 devance l'élève aux sept validations relevées (perte
+  1,3978 contre 1,4385 à la fin de la première époque), mais aucun entraînement entier ne le confirme encore.
+
+---
+
 ## 9.29.0
 
 ### Performances

@@ -10,6 +10,10 @@
   9.27.0 : modèles en plusieurs fichiers dans le service, Qwen 4 y répond (10h).
   9.28.0 : Olala 1.0 mini calculé sur le processeur et servi (`logs/plan-olala.md`, 11a à 11e).
   9.29.0 : Olala calculé sur le GPU (11f).
+  9.30.0 : l'atelier garde le meilleur élève ; moyennes des poids en réglage éteint (`logs/plan-atelier.md`). **Reste** :
+  l'entraînement entier (élève 8) a été arrêté de l'extérieur au pas 330 sur 570 (auteur inconnu, pas le surveillant) ; le
+  refaire seul, Mac au calme, pour décider des moyennes. Étape 12 (LoRA) : plan dans `logs/plan-lora.md`, code essayé hors
+  du dépôt, pas encore intégré ; R7 (adaptateur dans le moteur) seulement après la mesure du lundi.
   Prévu : un épisode de blog après le résultat du lundi, avec les chiffres de m8.
 - **2026-12-23 : pause levée par l'humain, service relancé.** Partie C, étape 10, Qwen4 35B A3B, en cours. Faites :
   10a, 10b (9.17.0), 10c, 10d (9.18.0), 10f (9.18.1), g1 du GPU (9.19.0 : IQ4_XS), g2 et g3 (9.19.1 : noyaux), g4 (9.20.0 : branchement). Mistral 5 : m1 et m2 faits (9.21.0), m3 fait (9.22.0 : calcul sur le processeur, jugé sur un petit modèle), m4 fait (vrai fichier, dans `build/essais-mistral5/` : perplexité 10,03 contre 10,06 pour llama.cpp), m5 fait (9.23.0 : formats des experts sur le GPU), m6 fait (9.24.0 : calcul sur le GPU, perplexité 10,06, écriture 35 à 36 tokens/s), m7 fait (9.25.0 : place en mémoire, page, mesure du lundi, épisode 95) (`logs/plan-mistral5.md`). **Ne jamais charger Mistral 5 à côté du gros modèle du service** : le Mac déborde sur le disque. Qwen4 (`logs/plan-qwen4.md`). Le modèle tourne sur le GPU, avec la même justesse que

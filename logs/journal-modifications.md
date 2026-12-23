@@ -1,3 +1,11 @@
+## 2026-12-23 — Garder le meilleur élève de l'atelier (9.30.0)
+
+- **Quoi** : `atelier_eleve instruire` écrit l'état dont la perte de validation est la plus basse, et non le dernier ; moyennes glissantes des poids en option (`ATELIER_MOYENNE`), éteintes par défaut ; bilan sur les leçons qui n'ont servi à aucun choix.
+- **Fichiers** : `atelier/meilleur.h` (neuf), `atelier/eleve.cpp`, `tests/test_atelier_tampon.cpp`, version, notes de version, manuel, mémo, différences, notes pour l'auteur (changement 94), feuille de route, `logs/plan-atelier.md`, `logs/plan-lora.md`, `logs/reprise.md`.
+- **Pourquoi** : étape 11 du plan ; un entraînement qui se dégrade écrivait quand même son dernier état.
+- **Étapes** : `verifier` inchangé ; `test_atelier_tampon` dans les deux mémoires ; un défaut remis dans le choix est attrapé ; entraînement miniature de bout en bout (190 leçons, deux époques) ; test complet.
+- **À savoir** : l'entraînement entier (élève 8) a reçu un signal d'arrêt venu de l'extérieur au pas 330 sur 570, d'origine inconnue. La moyenne 0,97 y devançait l'élève aux sept validations, mais le critère du plan (119 leçons neuves, en fin d'entraînement) n'est pas mesuré : le réglage reste éteint.
+
 ## 2026-12-23 — Calculer Olala sur le GPU (9.29.0)
 
 - **Quoi** : couches Mamba-3, attention différentielle et experts d'Olala sur le GPU ; plafond doux de l'attention ajouté aux noyaux des accélérateurs du M5 ; la fiche et la recherche annoncent le GPU.

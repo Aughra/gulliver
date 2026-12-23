@@ -20,6 +20,7 @@
 #include <utility>
 #include <vector>
 
+#include "../atelier/meilleur.h"
 #include "../atelier/tampon.h"
 
 using namespace gulliver;
@@ -46,6 +47,39 @@ namespace
         verifier(t.vue().buffer == nullptr, "an empty buffer gives no view");
         t.assign(0, 1.0f);
         verifier(t.size() == 0 && t.data() == nullptr, "assigning zero elements leaves the buffer empty");
+    }
+
+    // Le meilleur élève et la moyenne des poids (étape 11) : ni l'un ni l'autre ne demande un entraînement.
+    void test_meilleur()
+    {
+        atelier::meilleur m;
+        verifier(m.candidat == -1, "no candidate is kept before the first one");
+        verifier(!m.proposer(std::nan(""), 50, 0) && m.candidat == -1, "a loss that is not a number is never kept");
+        verifier(m.proposer(1.5, 50, 0), "the first loss is kept");
+        verifier(m.proposer(1.4, 50, 1) && m.candidat == 1 && m.pas == 50, "a lower loss takes the lead");
+        verifier(!m.proposer(1.4, 100, 0) && m.pas == 50, "an equal loss leaves the first one in place");
+        verifier(!m.proposer(1.6, 150, 0) && m.perte == 1.4, "a student that gets worse does not replace the best");
+        verifier(!m.proposer(std::nan(""), 200, 0) && m.perte == 1.4, "a diverged student does not replace the best");
+
+        verifier(std::fabs(atelier::part_gardee(0.99, 1) - 2.0f / 11.0f) < 1e-6f, "the average starts close to the student");
+        verifier(atelier::part_gardee(0.97, 100000) == 0.97f, "the average ends at its setting");
+        float moy = 5.0f;
+        for (long pas = 1; pas <= 400; ++pas)
+        {
+            const float g = atelier::part_gardee(0.97, pas);
+            moy = g * moy + (1 - g) * 2.0f;
+        }
+        verifier(std::fabs(moy - 2.0f) < 1e-4f, "the average of a constant is that constant");
+
+        verifier(atelier::lire_moyennes("").empty() && atelier::lire_moyennes("0").empty(), "no average by default");
+        const std::vector<double> deux = atelier::lire_moyennes("0.97,0.99");
+        verifier(deux.size() == 2 && deux[0] == 0.97 && deux[1] == 0.99, "two averages are read");
+        for (const char* faux : { "1", "-0.5", "0.9,", "0.9x", "nan", "beaucoup" })
+        {
+            bool refuse = false;
+            try { atelier::lire_moyennes(faux); } catch (const std::exception&) { refuse = true; }
+            verifier(refuse, faux);
+        }
     }
 
     void test_valeurs()
@@ -326,6 +360,7 @@ int main()
 {
     const char* e = std::getenv("ATELIER_GPU");
     std::printf("atelier buffers: ATELIER_GPU=%s\n", e ? e : "(unset)");
+    test_meilleur();
     test_vide();
     test_valeurs();
     test_deplacement();
