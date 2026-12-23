@@ -154,7 +154,9 @@ namespace gulliver
             "attention_groups_1_256", "attention_groups_2_256", "attention_groups_4_256",
             "mv_q2_K_id", "mv_q3_K_id", "mv_iq3_xxs_id", "mv_iq3_s_id", "mv_iq2_s_id", "mv_mxfp4_id",
             "streams_read", "streams_write", "clamped_square", "layer_norm", "delta_product",
-            "index_scores_weighted" };
+            "index_scores_weighted",
+            "relu_square", "turn_towards", "mamba3", "factor_rows", "shift_rows", "heat_queries", "signal_gate",
+            "level_rows", "raise_rows" };
         enum kernel_index
         {
             k_mv_q4_K, k_mv_q6_K, k_mv_q4_K_n, k_mv_q6_K_n, k_rms_norm, k_add_bias, k_silu_mul, k_rope, k_kv_store, k_prepare_queries,
@@ -178,7 +180,9 @@ namespace gulliver
             k_index_groups, k_index_keep, k_index_scores, k_index_select, k_attention_groups,
             k_mv_q2_K_id = k_attention_groups + 9, k_mv_q3_K_id, k_mv_iq3_xxs_id, k_mv_iq3_s_id, k_mv_iq2_s_id, k_mv_mxfp4_id,
             k_streams_read, k_streams_write, k_clamped_square, k_layer_norm, k_delta_product,
-            k_index_scores_weighted, k_count
+            k_index_scores_weighted,
+            k_relu_square, k_turn_towards, k_mamba3, k_factor_rows, k_shift_rows, k_heat_queries, k_signal_gate,
+            k_level_rows, k_raise_rows, k_count
         };
 
         // La variante de l'attention pour rep têtes de requête par tête de clés et valeurs et des têtes de hd
@@ -282,6 +286,9 @@ namespace gulliver
             uint32_t kv_div;
             // Les lectures larges du cache (chantier Vitesse, 2026-12-09) ; 0 garde l'ancien chemin.
             uint32_t wide;
+            // Le plafond doux des scores (Olala) ; 0 sans plafond.
+            float cap;
+            uint32_t pad;
         };
         /*
             Un regroupement des têtes que les noyaux de l'attention ne prennent pas (fork pour macOS, 2026-11-22 : Qwen2.5,
@@ -968,6 +975,128 @@ namespace gulliver
         impl_->groups(l.H, n_segments, 1, (l.V + 31) / 32 * 32);
     }
 
+    void metal_device::commands::relu_square(metal_view x, metal_view weights, unsigned width, unsigned rows, bool assign)
+    {
+        if (rows == 0) return;
+        struct { uint32_t width, assign; } const a = { width, assign ? 1u : 0u };
+        impl_->use(k_relu_square);
+        impl_->bind(x, 0);
+        impl_->bind(weights, 1);
+        impl_->args(a, 2);
+        impl_->groups(rows, 1, 1, reduction_threads(width));
+    }
+
+    void metal_device::commands::level_rows(metal_view x, metal_view peaks, unsigned width, unsigned rows)
+    {
+        if (rows == 0) return;
+        impl_->use(k_level_rows);
+        impl_->bind(x, 0);
+        impl_->bind(peaks, 1);
+        impl_->args(static_cast<uint32_t>(width), 2);
+        impl_->groups(rows, 1, 1, reduction_threads(width));
+    }
+
+    void metal_device::commands::raise_rows(metal_view x, metal_view peaks, unsigned width, unsigned rows)
+    {
+        if (rows == 0) return;
+        impl_->use(k_raise_rows);
+        impl_->bind(x, 0);
+        impl_->bind(peaks, 1);
+        impl_->args(static_cast<uint32_t>(width), 2);
+        impl_->grid(width, rows, 1);
+    }
+
+    void metal_device::commands::turn_towards(metal_view x, metal_view u, unsigned width, unsigned rows, float scale,
+        float bias, unsigned layer)
+    {
+        if (rows == 0) return;
+        struct { uint32_t width; float scale, bias, depth; } const a = { width, scale, bias, static_cast<float>(layer + 1) };
+        impl_->use(k_turn_towards);
+        impl_->bind(x, 0);
+        impl_->bind(u, 1);
+        impl_->args(a, 2);
+        impl_->groups(rows, 1, 1, reduction_threads(width));
+    }
+
+    void metal_device::commands::mamba3(metal_view mix, metal_view dyn, metal_view states, metal_view segments,
+        unsigned n_segments, const mamba_weights& w, metal_view out, const mamba_layout& l)
+    {
+        if (n_segments == 0) return;
+        if (l.R == 0 || l.R > 4 || l.N > 256 || l.N % 2 != 0 || 2 * l.S > l.N || l.P > 256)
+            throw std::invalid_argument("metal_device: a Mamba-3 layer outside of what its kernel holds");
+        impl_->use(k_mamba3);
+        impl_->bind(mix, 0);
+        impl_->bind(dyn, 1);
+        impl_->bind(states, 2);
+        impl_->bind(segments, 3);
+        impl_->bind(w.dt_bias, 4);
+        impl_->bind(w.b_norm, 5);
+        impl_->bind(w.c_norm, 6);
+        impl_->bind(w.b_bias, 7);
+        impl_->bind(w.c_bias, 8);
+        impl_->bind(w.skip, 9);
+        impl_->bind(w.mimo_x, 10);
+        impl_->bind(w.mimo_z, 11);
+        impl_->bind(w.mimo_o, 12);
+        impl_->bind(out, 13);
+        impl_->args(l, 14);
+        impl_->groups(l.H, n_segments, 1, (l.P + 31) / 32 * 32);
+    }
+
+    void metal_device::commands::factor_rows(metal_view a, metal_view b, metal_view y, unsigned tokens,
+        const signal_layout& l)
+    {
+        if (tokens == 0) return;
+        impl_->use(k_factor_rows);
+        impl_->bind(a, 0);
+        impl_->bind(b, 1);
+        impl_->bind(y, 2);
+        impl_->args(l, 3);
+        impl_->grid(l.width, l.KV, tokens);
+    }
+
+    void metal_device::commands::shift_rows(metal_view raw, metal_view share, metal_view y, metal_view states,
+        metal_view segments, unsigned n_segments, metal_view lengths, const signal_layout& l)
+    {
+        if (n_segments == 0) return;
+        impl_->use(k_shift_rows);
+        impl_->bind(raw, 0);
+        impl_->bind(share, 1);
+        impl_->bind(y, 2);
+        impl_->bind(states, 3);
+        impl_->bind(segments, 4);
+        impl_->bind(lengths, 5);
+        impl_->args(l, 6);
+        impl_->grid(l.KV * l.width, n_segments, 1);
+    }
+
+    void metal_device::commands::heat_queries(metal_view q, metal_view heads, metal_view per_token, unsigned tokens,
+        const signal_layout& l)
+    {
+        if (tokens == 0) return;
+        impl_->use(k_heat_queries);
+        impl_->bind(q, 0);
+        impl_->bind(heads, 1);
+        impl_->bind(per_token, 2);
+        impl_->args(l, 3);
+        impl_->grid(l.H * l.width, tokens, 1);
+    }
+
+    void metal_device::commands::signal_gate(metal_view ctx, metal_view noise, metal_view gate, metal_view y,
+        unsigned tokens, const signal_layout& l)
+    {
+        if (tokens == 0) return;
+        if (l.KV == 0 || l.H % l.KV != 0 || l.H / l.KV < 2)
+            throw std::invalid_argument("metal_device: a differential attention without a head for its noise");
+        impl_->use(k_signal_gate);
+        impl_->bind(ctx, 0);
+        impl_->bind(noise, 1);
+        impl_->bind(gate, 2);
+        impl_->bind(y, 3);
+        impl_->args(l, 4);
+        impl_->grid(l.width, l.KV * (l.H / l.KV - 1), tokens);
+    }
+
     void metal_device::commands::ngram_gate(metal_view keys, metal_view queries, metal_view values, metal_view y,
         unsigned tokens, const hyper_layout& l)
     {
@@ -1478,7 +1607,7 @@ namespace gulliver
         if (!old_decode && r >= 0 && (l.hd == 64 || l.hd == 128)) kernel = k_attention_dec + 2 * r + (l.hd == 128 ? 1 : 0);
         else if (!old_decode && r >= 0 && r <= 2 && l.hd == 256) kernel = k_attention_dec + 8 + r;
         const attention_args a = { l.hd, rep, l.heads, l.q8 ? 1u : 0u, l.positions, part_len, parts, q_stride,
-            table_stride, l.window, l.block_stride, l.k_slab, l.v_slab, l.head_stride, scales_at(l), gr.kv_div, att_wide };
+            table_stride, l.window, l.block_stride, l.k_slab, l.v_slab, l.head_stride, scales_at(l), gr.kv_div, att_wide, l.cap, 0 };
         impl_->use(kernel);
         impl_->bind(q, 0);
         impl_->bind(region, 1);
@@ -1517,7 +1646,7 @@ namespace gulliver
         if (h < 0 || l.window != 0)
             throw std::invalid_argument("metal_device: an attention over groups of other heads than its kernels take");
         const attention_args a = { l.hd, gr.rep, l.heads, l.q8 ? 1u : 0u, l.positions, part_len, parts, q_stride,
-            table_stride, 0, l.block_stride, l.k_slab, l.v_slab, l.head_stride, scales_at(l), gr.kv_div, att_wide };
+            table_stride, 0, l.block_stride, l.k_slab, l.v_slab, l.head_stride, scales_at(l), gr.kv_div, att_wide, l.cap, 0 };
         impl_->use(k_attention_groups + 3 * h + (gr.rep == 1 ? 0 : gr.rep == 2 ? 1 : 2));
         impl_->bind(q, 0);
         impl_->bind(region, 1);
@@ -1564,7 +1693,8 @@ namespace gulliver
         static const bool no_split = std::getenv("GULLIVER_NO_FLAT_256") != nullptr;
         if (impl_->device->nax.empty() || (l.hd != 64 && l.hd != 128 && ((l.hd != 256 && l.hd != 512) || no_split))
             || q_heads % l.heads != 0
-            || kv_len < q_tokens)
+            || kv_len < q_tokens
+            || l.cap > 0.0f)   // attention_flat ne connaît pas le plafond doux
             return false;
         if (q_tokens == 0) return true;
         const unsigned pad = (kv_len + 31) / 32 * 32;
@@ -1610,7 +1740,7 @@ namespace gulliver
         if (nax >= 0)
         {
             const attention_args a = { l.hd, rep, l.heads, l.q8 ? 1u : 0u, l.positions, 0, 1, q_stride,
-                table_stride, l.window, l.block_stride, l.k_slab, l.v_slab, l.head_stride, scales_at(l), gr.kv_div, att_wide };
+                table_stride, l.window, l.block_stride, l.k_slab, l.v_slab, l.head_stride, scales_at(l), gr.kv_div, att_wide, l.cap, 0 };
             impl_->use_nax(nax);
             impl_->bind(q, 0);
             impl_->bind(region, 1);
@@ -1629,7 +1759,7 @@ namespace gulliver
         const bool wide = l.hd == 512;
         const int kernel = wide ? base - k_attention_part_512 + k_attention_mtile_512 : base - k_attention_part + k_attention_mtile;
         const attention_args a = { l.hd, rep, l.heads, l.q8 ? 1u : 0u, l.positions, 0, 1, q_stride,
-            table_stride, l.window, l.block_stride, l.k_slab, l.v_slab, l.head_stride, scales_at(l), gr.kv_div, att_wide };
+            table_stride, l.window, l.block_stride, l.k_slab, l.v_slab, l.head_stride, scales_at(l), gr.kv_div, att_wide, l.cap, 0 };
         impl_->use(kernel);
         impl_->bind(q, 0);
         impl_->bind(region, 1);

@@ -87,6 +87,9 @@ namespace gulliver
             size_t ngram_norm_key = 0, ngram_norm_query = 0, ngram_norm_conv = 0, ngram_conv = 0;
             // Mistral 5 : les biais des normes de l'index.
             size_t index_k_bias = 0, index_q_bias = 0;
+            // Olala : les normes, les biais et les poids des têtes de ses couches Mamba-3, l'échelle des requêtes.
+            size_t b_norm = 0, c_norm = 0, b_bias = 0, c_bias = 0, ssm_skip = 0, mimo_x = 0, mimo_z = 0, mimo_o = 0,
+                softmax_scaler = 0;
         };
         std::vector<layer_vectors> layers;
         size_t output_norm = 0, out_hc_norm = 0;
@@ -125,6 +128,11 @@ namespace gulliver
         metal_buffer moe_logits, moe_ids, moe_w, moe_g, moe_u, moe_y, sh_g, sh_u, sh, sh_gate;
         // Mistral 5 : le courant que lisent les experts, leur entrée et leur somme dans l'espace réduit.
         metal_buffer shortcut, latent, mixed;
+        /*
+            Olala : l'échauffement des scores de chaque token (heat), les deux facteurs des clés puis des valeurs, la
+            part du token d'avant, les lignes avant leur décalage, le bruit, la porte et ce qu'elle laisse passer.
+        */
+        metal_buffer heat, factor_a, factor_b, share, raw, noise, signal_door, signal;
         // Les produits groupés des prompts : les cases de chaque expert, leurs nombres, les tuiles de travail et les
         // arguments des lancements indirects.
         metal_buffer moe_list, moe_counts, moe_work, moe_dispatch;
@@ -260,7 +268,9 @@ namespace gulliver
                 if (!ffn_width(li) || cfg_.layer_q_dim(li) % 256 != 0) return false;
             return true;
         };
-        if (cfg_.olala) why = "the layers of Olala";
+        if (cfg_.olala && (cfg_.ssm_rank > 4 || cfg_.ssm_state > 256 || cfg_.ssm_state % 2 != 0
+                || 2 * cfg_.ssm_angles > cfg_.ssm_state || cfg_.moe_latent % 32 != 0))
+            why = "the layers of Olala in this geometry";
         else if (cfg_.is_moe() && cfg_.n_experts_used > 32) why = "more than 32 experts per token";
         // qwen35 : des têtes linéaires d'au plus 256 valeurs, et un état dans la zone réservée.
         else if (cfg_.recurrent() && (cfg_.ssm_head_dim > 256 || !states_.data))
@@ -293,7 +303,10 @@ namespace gulliver
             {
                 const layer& L = layers_[static_cast<size_t>(li)];
                 std::vector<const weight_matrix*> all;
-                if (cfg_.mistral5 && cfg_.linear_layer(li))
+                if (cfg_.olala && cfg_.linear_layer(li)) all = { &L.w_ssm_in, &L.w_ssm_dyn, &L.w_ssm_out };
+                else if (cfg_.olala)
+                    all = { &L.wq, &L.wo, &L.w_z, &L.wa_k, &L.wa_v, &L.wb_k, &L.wb_v, &L.shift_k, &L.shift_v, &L.w_noise };
+                else if (cfg_.mistral5 && cfg_.linear_layer(li))
                     all = { &L.wq, &L.wk, &L.wv, &L.w_z, &L.w_alpha, &L.w_beta, &L.w_ssm_out };
                 else if (cfg_.mistral5) all = { &L.wq, &L.wk, &L.wv, &L.wo, &L.index_k, &L.index_q, &L.index_proj };
                 else if (cfg_.lfm2 && cfg_.linear_layer(li)) all = { &L.w_mix, &L.w_ssm_out };
@@ -305,7 +318,7 @@ namespace gulliver
                 else all = { &L.wq, &L.wk, &L.wv, &L.wo };
                 // index_scores_weighted() lit les clés de l'index par quatre.
                 if (cfg_.mistral5 && cfg_.index_dim % 4 != 0) why = "index keys of a width its kernels do not take";
-                if (cfg_.mistral5)
+                if (cfg_.mistral5 || cfg_.olala)
                 {
                     // Des blocs sans porte ; une couche peut aussi n'avoir aucun bloc feed-forward.
                     if (cfg_.moe_layer(li))
@@ -344,6 +357,8 @@ namespace gulliver
                     if (!formats(*W) && !(W->type == gulliver::ggml_type::F32 && (W == &L.w_alpha || W == &L.w_beta))
                         && !(cfg_.mistral5 && (W == &L.w_alpha || W == &L.w_beta || W == &L.index_k
                                || W == &L.index_q || W == &L.index_proj)
+                            && (W->type == gulliver::ggml_type::F32 || W->type == gulliver::ggml_type::BF16))
+                        && !(cfg_.olala && W == &L.latent_up
                             && (W->type == gulliver::ggml_type::F32 || W->type == gulliver::ggml_type::BF16)))
                         why = formats_why;
                     // Le GPU ne prend que le premier tome d'un modèle en plusieurs fichiers.
@@ -368,13 +383,13 @@ namespace gulliver
         if (cfg_.is_moe())
         {
             // Les tuiles de matmul_id : 32 lignes, 64 colonnes.
-            g->moe_prompts = cfg_.d_ffn_expert % 64 == 0 && (cfg_.mistral5 ? cfg_.moe_latent : cfg_.d_model) % 64 == 0;
+            g->moe_prompts = cfg_.d_ffn_expert % 64 == 0 && (cfg_.mistral5 || cfg_.olala ? cfg_.moe_latent : cfg_.d_model) % 64 == 0;
             for (long li = 0; li < cfg_.n_layers && g->moe_prompts; ++li)
             {
                 const layer& L = layers_[static_cast<size_t>(li)];
                 // Les premières couches denses de LFM2-MoE n'ont pas d'experts.
                 if (!cfg_.moe_layer(li)) continue;
-                if (cfg_.mistral5)
+                if (cfg_.mistral5 || cfg_.olala)
                 {
                     if (L.e_up.empty() || L.e_down.empty() || L.e_up[0].cols % 64 != 0 || L.e_up[0].rows % 32 != 0
                         || L.e_down[0].rows % 32 != 0 || L.e_down[0].cols % 64 != 0)
@@ -442,6 +457,18 @@ namespace gulliver
                 lv.index_q_norm = add(L.index_q_norm);
                 lv.index_q_bias = add(L.index_q_bias);
             }
+            if (cfg_.olala)
+            {
+                lv.b_norm = add(L.b_norm);
+                lv.c_norm = add(L.c_norm);
+                lv.b_bias = add(L.b_bias);
+                lv.c_bias = add(L.c_bias);
+                lv.ssm_skip = add(L.ssm_skip);
+                lv.mimo_x = add(L.mimo_x);
+                lv.mimo_z = add(L.mimo_z);
+                lv.mimo_o = add(L.mimo_o);
+                lv.softmax_scaler = add(L.softmax_scaler);
+            }
             if (cfg_.dense_beside_experts && cfg_.moe_layer(static_cast<long>(&L - layers_.data())))
             {
                 lv.post_dense_norm = add(L.post_dense_norm);
@@ -462,15 +489,15 @@ namespace gulliver
         if (cfg_.value_norm) g->ones = add(std::vector<float>(static_cast<size_t>(cfg_.head_dim), 1.0f));
         g->vectors = need(device, all.size() * sizeof(float));
         std::memcpy(g->vectors.contents(), all.data(), all.size() * sizeof(float));
-        if (cfg_.qwen4() || cfg_.mistral5)
+        if (cfg_.qwen4() || cfg_.mistral5 || cfg_.olala)
         {
-            // Pour Mistral 5, seulement les petites matrices en BF16, que les noyaux ne lisent pas.
+            // Pour Mistral 5 et Olala, seulement les petites matrices en BF16, que les noyaux ne lisent pas.
             size_t total = 0;
             for (const layer& L : layers_)
-                for (const weight_matrix* M : cfg_.mistral5
-                         ? std::vector<const weight_matrix*>{ &L.w_alpha, &L.w_beta, &L.index_k, &L.index_q, &L.index_proj }
+                for (const weight_matrix* M : cfg_.olala ? std::vector<const weight_matrix*>{ &L.latent_up }
+                         : cfg_.mistral5 ? std::vector<const weight_matrix*>{ &L.w_alpha, &L.w_beta, &L.index_k, &L.index_q, &L.index_proj }
                          : std::vector<const weight_matrix*>{ &L.index_q, &L.index_k, &L.ngram_key, &L.ngram_value })
-                    if (M->data && M->rows > 0 && (!cfg_.mistral5 || M->type == gulliver::ggml_type::BF16))
+                    if (M->data && M->rows > 0 && (cfg_.qwen4() || M->type == gulliver::ggml_type::BF16))
                     {
                         g->float_at[M] = total * sizeof(float);
                         total += (static_cast<size_t>(M->rows) * static_cast<size_t>(M->cols) + 3) / 4 * 4;
@@ -536,7 +563,8 @@ namespace gulliver
                 for (const weight_matrix* M : { &L.wq, &L.wk, &L.wv, &L.wo, &L.w_gate, &L.w_up, &L.w_down, &L.w_mix,
                          &L.w_z, &L.w_alpha, &L.w_beta, &L.w_ssm_out, &L.sh_gate, &L.sh_up, &L.sh_down,
                          &L.hc_down[0], &L.hc_up[0], &L.hc_down[1], &L.hc_up[1],
-                         &L.latent_up, &L.latent_down, &L.index_k, &L.index_q, &L.index_proj })
+                         &L.latent_up, &L.latent_down, &L.index_k, &L.index_q, &L.index_proj, &L.w_ssm_in,
+                         &L.w_ssm_dyn, &L.wa_k, &L.wa_v, &L.wb_k, &L.wb_v, &L.shift_k, &L.shift_v, &L.w_noise })
                     widest = std::max(widest, static_cast<size_t>(M->cols));
             g.xh = need(device, T * widest * 2);
         }
@@ -557,6 +585,26 @@ namespace gulliver
             g.lin_out = need(device, T * cfg_.d_model * f);
             g.segments = need(device, T * 3 * sizeof(int));
         }
+        else if (cfg_.olala)
+        {
+            const size_t heads = static_cast<size_t>(cfg_.ssm_v_heads), kvh = static_cast<size_t>(cfg_.n_kv_heads),
+                rank = static_cast<size_t>(cfg_.tpa_rank);
+            g.mix = need(device, T * heads * (2 * cfg_.ssm_head_dim + 3) * f);
+            g.z = need(device, T * (2 * cfg_.ssm_rank * cfg_.ssm_state + cfg_.ssm_angles) * f);
+            g.lin_out = need(device, T * heads * cfg_.ssm_head_dim * f);
+            g.segments = need(device, T * 3 * sizeof(int));
+            g.heat = need(device, T * f);
+            g.factor_a = need(device, T * kvh * rank * f);
+            g.factor_b = need(device, T * rank * cfg_.head_dim * f);
+            g.share = need(device, T * kvh * f);
+            g.raw = need(device, T * cfg_.kv_dim() * f);
+            g.noise = need(device, T * kvh * f);
+            g.signal_door = need(device, T * cfg_.signal_heads * cfg_.head_dim * f);
+            g.signal = need(device, T * cfg_.signal_heads * cfg_.head_dim * f);
+            g.out = need(device, T * cfg_.d_model * f);
+            g.latent = need(device, T * cfg_.moe_latent * f);
+            g.mixed = need(device, T * cfg_.moe_latent * f);
+        }
         else if (cfg_.recurrent())
         {
             // Mistral 5 écrit ses trois produits à un décalage dans la ligne : une ligne de marge.
@@ -573,9 +621,9 @@ namespace gulliver
             g.moe_logits = need(device, T * cfg_.n_experts * f);
             g.moe_ids = need(device, T * K * sizeof(int));
             g.moe_w = need(device, T * K * f);
-            if (!cfg_.mistral5) g.moe_g = need(device, T * K * de * f);
+            if (!cfg_.mistral5 && !cfg_.olala) g.moe_g = need(device, T * K * de * f);
             g.moe_u = need(device, T * K * de * f);
-            g.moe_y = need(device, T * K * (cfg_.mistral5 ? cfg_.moe_latent : cfg_.d_model) * f);
+            g.moe_y = need(device, T * K * (cfg_.mistral5 || cfg_.olala ? cfg_.moe_latent : cfg_.d_model) * f);
             if (g.moe_prompts)
             {
                 const unsigned E = static_cast<unsigned>(cfg_.n_experts);
@@ -678,7 +726,8 @@ namespace gulliver
                      &g.sh_g, &g.sh_u, &g.sh, &g.sh_gate, &g.tiles, &g.cs_swa, &g.out,
                      &g.hx, &g.hn, &g.hlo, &g.hmix, &g.inject, &g.iq, &g.ik, &g.ngram_in, &g.ngram_v, &g.gated,
                      &g.normed, &g.kept, &g.group_cs, &g.scores, &g.picked, &g.floats, &g.shortcut, &g.latent, &g.mixed,
-                     &g.index_x, &g.index_w })
+                     &g.index_x, &g.index_w, &g.heat, &g.factor_a, &g.factor_b, &g.share, &g.raw, &g.noise,
+                     &g.signal_door, &g.signal })
                 u.bytes += b->bytes();
             for (const auto& keys : g.groups) u.bytes += keys.keys.bytes();
         }
@@ -990,6 +1039,12 @@ namespace gulliver
         embed(batch.tokens);
         grow_gpu(static_cast<size_t>(T));
         std::memcpy(g.x.contents(), x_.data(), sizeof(float) * T * d);
+        // Olala : le vecteur de chaque token part de longueur 1 (run_olala_layers()).
+        for (long t = 0; t < T && cfg_.olala; ++t)
+        {
+            float* row = static_cast<float*>(g.x.contents()) + t * d;
+            qk_scale(row, 1.0f / std::max(std::sqrt(qk_dot_f32(row, row, d)), 1e-12f), d);
+        }
         /*
             Qwen 4 : les copies du flux, les lignes des n-grammes, les clés de l'index que le GPU n'a pas encore, et les
             cosinus des groupes que cette passe achève.  Un token au-delà de last_dense choisit ses groupes.
@@ -1103,6 +1158,10 @@ namespace gulliver
         for (long t = 0; t < T; ++t)
         {
             const long pos = positions_[static_cast<size_t>(t)];
+            // Olala : les scores s'échauffent avec le nombre de positions lues.
+            if (cfg_.olala)
+                static_cast<float*>(g.heat.contents())[t] = static_cast<float>(
+                    std::log(static_cast<double>(std::min(pos + 1, cfg_.attention_window))));
             // La température de l'attention (Mistral 3), même formule que le processeur (cpu_runtime.cpp).
             if (cfg_.attn_temp_scale != 0.0)
                 static_cast<float*>(g.qtemp.contents())[t] = static_cast<float>(1.0 + cfg_.attn_temp_scale
@@ -1175,7 +1234,8 @@ namespace gulliver
                 for (const weight_matrix* M : { &L.wq, &L.wk, &L.wv, &L.wo, &L.w_gate, &L.w_up, &L.w_down, &L.w_mix,
                          &L.w_z, &L.w_alpha, &L.w_beta, &L.w_ssm_out,
                          &L.hc_down[0], &L.hc_up[0], &L.hc_down[1], &L.hc_up[1],
-                         &L.sh_up, &L.sh_down, &L.latent_up, &L.latent_down, &L.index_k, &L.index_q, &L.index_proj })
+                         &L.sh_up, &L.sh_down, &L.latent_up, &L.latent_down, &L.index_k, &L.index_q, &L.index_proj, &L.w_ssm_in,
+                         &L.w_ssm_dyn, &L.wa_k, &L.wa_v, &L.wb_k, &L.wb_v, &L.shift_k, &L.shift_v, &L.w_noise })
                     largest = std::max(largest, static_cast<size_t>(M->rows) * static_cast<size_t>(M->cols));
             g.expanded[0] = need(dev, largest * sizeof(float));
             g.expanded[1] = need(dev, largest * sizeof(float));
@@ -1559,6 +1619,128 @@ namespace gulliver
             dl.eps = eps;
             dl.decay_min = static_cast<float>(cfg_.decay_min);
         }
+        // Une couche d'Olala : le mélange des tokens, puis les experts ; chacun fait tourner le vecteur du token.
+        auto olala_layer = [&](const layer& L, const gpu_state::layer_vectors& lv, long li, long slot) {
+            const unsigned ud = static_cast<unsigned>(d);
+            if (slot < 0)
+            {
+                const long Hm = cfg_.ssm_v_heads, P = cfg_.ssm_head_dim, N = cfg_.ssm_state;
+                const long in_width = Hm * (2 * P + 3), dyn_width = 2 * cfg_.ssm_rank * N + cfg_.ssm_angles;
+                metal_device::commands::mamba_layout ml;
+                ml.H = static_cast<unsigned>(Hm);
+                ml.P = static_cast<unsigned>(P);
+                ml.N = static_cast<unsigned>(N);
+                ml.R = static_cast<unsigned>(cfg_.ssm_rank);
+                ml.S = static_cast<unsigned>(cfg_.ssm_angles);
+                ml.slot_floats = gl.slot_floats;
+                ml.layer_offset = static_cast<unsigned>(linear_slot_[static_cast<size_t>(li)] * cfg_.ssm_state_floats());
+                ml.eps = eps;
+                const metal_device::commands::mamba_weights w = { at(g.vectors, lv.dt_bias), at(g.vectors, lv.b_norm),
+                    at(g.vectors, lv.c_norm), at(g.vectors, lv.b_bias), at(g.vectors, lv.c_bias),
+                    at(g.vectors, lv.ssm_skip), at(g.vectors, lv.mimo_x), at(g.vectors, lv.mimo_z),
+                    at(g.vectors, lv.mimo_o) };
+                product(L.w_ssm_in, g.x, d, g.mix, in_width, 1.0f, 0.0f);
+                xh_ready = again(L.w_ssm_in, L.w_ssm_dyn);
+                product(L.w_ssm_dyn, g.x, d, g.z, dyn_width, 1.0f, 0.0f);
+                c->mamba3(g.mix, g.z, g.states, g.segments, n_segments, w, g.lin_out, ml);
+                // Hors de portée de la demi-précision, parfois : la grandeur de chaque ligne attend dans sh_gate. Les
+                // lectures y passent, et les étapes aussi dès deux tokens (mv_nax, sur les accélérateurs : des NaN
+                // sans ce détour) ; un seul token se calcule en flottants.
+                if (uT > 1) c->level_rows(g.lin_out, g.sh_gate, static_cast<unsigned>(Hm * P), uT);
+                product(L.w_ssm_out, g.lin_out, Hm * P, g.out, d, 1.0f, 0.0f);
+                if (uT > 1) c->raise_rows(g.out, g.sh_gate, ud, uT);
+            }
+            else
+            {
+                const long KVH = cfg_.n_kv_heads, A = cfg_.tpa_rank, width = cfg_.signal_heads * hd;
+                const unsigned uH = static_cast<unsigned>(H), uhd = static_cast<unsigned>(hd);
+                metal_device::commands::signal_layout sl;
+                sl.H = uH;
+                sl.KV = static_cast<unsigned>(KVH);
+                sl.width = uhd;
+                sl.rank = static_cast<unsigned>(A);
+                sl.slot_floats = gl.slot_floats;
+                sl.gate_bias = static_cast<float>(cfg_.gate_bias);
+                product(L.wq, g.x, d, g.q, qd, 1.0f, 0.0f);
+                const weight_matrix* before = &L.wq;
+                auto rows_of = [&](const weight_matrix& wa, const weight_matrix& wb, const weight_matrix& shift,
+                                   const metal_buffer& y, size_t tail) {
+                    xh_ready = again(*before, wa);
+                    product(wa, g.x, d, g.factor_a, KVH * A, 1.0f, 0.0f);
+                    xh_ready = again(wa, wb);
+                    product(wb, g.x, d, g.factor_b, A * hd, 1.0f, 0.0f);
+                    xh_ready = again(wb, shift);
+                    product(shift, g.x, d, g.share, KVH, 1.0f, 0.0f);
+                    before = &shift;
+                    c->factor_rows(g.factor_a, g.factor_b, g.raw, uT, sl);
+                    sl.tail_offset = static_cast<unsigned>(tail);
+                    c->shift_rows(g.raw, g.share, y, g.states, g.segments, n_segments, g.lengths, sl);
+                };
+                rows_of(L.wa_k, L.wb_k, L.shift_k, g.k, index_tail_offset(slot));
+                rows_of(L.wa_v, L.wb_v, L.shift_v, g.v, index_tail_offset(slot) + static_cast<size_t>(kvd));
+                xh_ready = again(L.shift_v, L.w_noise);
+                product(L.w_noise, g.x, d, g.noise, KVH, 1.0f, 0.0f);
+                xh_ready = again(L.w_noise, L.w_z);
+                product(L.w_z, g.x, d, g.signal_door, width, 1.0f, 0.0f);
+
+                metal_device::commands::kv_layout kl;
+                kl.hd = uhd;
+                kl.heads = static_cast<unsigned>(KVH);
+                kl.positions = static_cast<unsigned>(B);
+                kl.q8 = q8;
+                kl.block_stride = kv_.block_offset(1);
+                kl.k_slab = kv_.slab_offset(false, slot, 0);
+                kl.v_slab = kv_.slab_offset(true, slot, 0);
+                kl.head_stride = kv_.slab_offset(false, slot, 1) - kv_.slab_offset(false, slot, 0);
+                kl.scales = kv_.scales_offset(false, slot, 0) - kv_.slab_offset(false, slot, 0);
+                kl.cap = static_cast<float>(cfg_.score_softcap);
+                c->rms_norm(g.q, at(g.vectors, lv.q_norm), g.q, uT * uH, uhd, uhd, uhd, eps);
+                c->rms_norm(g.k, at(g.vectors, lv.k_norm), g.k, uT * kl.heads, uhd, uhd, uhd, eps);
+                c->heat_queries(g.q, at(g.vectors, lv.softmax_scaler), g.heat, uT, sl);
+                c->kv_store(g.k, g.v, static_cast<unsigned>(kvd), g.region, g.blocks, g.rows, uT, kl);
+                c->prepare_queries(g.q, uT, uH, uhd, static_cast<unsigned>(qd), static_cast<float>(cfg_.attention_scale),
+                    q8, nullptr);
+                const unsigned rep = static_cast<unsigned>(H / KVH);
+                if (tiled)
+                    c->attention_tiles(g.q, g.region, g.table, g.lengths, static_cast<unsigned>(table_stride),
+                        at(g.tiles, 0), n_tiles[0], rep, static_cast<unsigned>(qd), g.ctx, kl);
+                else
+                    c->attention(g.q, g.region, g.table, g.lengths, static_cast<unsigned>(table_stride), uT, rep, parts,
+                        static_cast<unsigned>(qd), g.partial, g.ctx, kl, part_len);
+                if (q8) c->restore_outputs(g.ctx, uT, uH, uhd, static_cast<unsigned>(qd));
+                c->signal_gate(g.ctx, g.noise, g.signal_door, g.signal, uT, sl);
+                if (uT > 1) c->level_rows(g.signal, g.sh_gate, static_cast<unsigned>(width), uT);
+                product(L.wo, g.signal, width, g.out, d, 1.0f, 0.0f);
+                if (uT > 1) c->raise_rows(g.out, g.sh_gate, ud, uT);
+            }
+            c->turn_towards(g.x, g.out, ud, uT, L.turn_scale[0], L.turn_bias[0], static_cast<unsigned>(li));
+
+            const long E = cfg_.n_experts, K = cfg_.n_experts_used, de = cfg_.d_ffn_expert, dl = cfg_.moe_latent,
+                ds = cfg_.d_ffn_shared;
+            const unsigned uK = static_cast<unsigned>(K), slots = uT * uK, ul = static_cast<unsigned>(dl);
+            product(L.router, g.x, d, g.moe_logits, E, 1.0f, 0.0f);
+            xh_ready = false;
+            product(L.latent_down, g.x, d, g.latent, dl, 1.0f, 0.0f);
+            xh_ready = again(L.latent_down, L.sh_up);
+            product(L.sh_up, g.x, d, g.sh_u, ds, 1.0f, 0.0f);
+            // Le maximum de chaque ligne attend dans sh_gate, que ce modèle n'emploie pas autrement.
+            c->relu_square(g.sh_u, g.sh_gate, static_cast<unsigned>(ds), uT, true);
+            product(L.sh_down, g.sh_u, ds, g.sh, d, 1.0f, 0.0f);
+            c->moe_route(g.moe_logits, static_cast<unsigned>(E), uK, true, g.moe_ids, g.moe_w, uT,
+                cfg_.router_bias_on_logits ? 2u : 1u, at(g.vectors, lv.expert_bias), nullptr);
+            if (!step)
+                c->moe_group(g.moe_ids, slots, static_cast<unsigned>(E), uT, g.moe_list, g.moe_counts, g.moe_work,
+                    g.moe_dispatch, static_cast<unsigned>(de), ul);
+            experts(L.e_up, g.latent, dl, uK, g.moe_u, de);
+            c->relu_square(g.moe_u, g.moe_w, static_cast<unsigned>(de), slots, false);
+            experts(L.e_down, g.moe_u, de, 1, g.moe_y, dl);
+            c->moe_combine(g.mixed, g.moe_y, g.moe_w, nullptr, g.sh_gate, ul, uK, uT,
+                static_cast<float>(cfg_.experts_scale), true);
+            // La sortie des experts, puis celle du bloc partagé par-dessus.
+            product(L.latent_up, g.mixed, dl, g.out, d, 1.0f, 0.0f);
+            c->moe_combine(g.out, g.sh, g.sh_gate, nullptr, g.sh_gate, ud, 1, uT, 1.0f, false);
+            c->turn_towards(g.x, g.out, ud, uT, L.turn_scale[1], L.turn_bias[1], static_cast<unsigned>(li));
+        };
         static const bool no_flush = std::getenv("GULLIVER_NO_EARLY_FLUSH") != nullptr;
         for (long li = 0; li < cfg_.n_layers; ++li)
         {
@@ -1576,6 +1758,11 @@ namespace gulliver
             const layer& L = layers_[static_cast<size_t>(li)];
             const gpu_state::layer_vectors& lv = g.layers[static_cast<size_t>(li)];
             const long slot = kv_slot_[static_cast<size_t>(li)];
+            if (cfg_.olala)
+            {
+                olala_layer(L, lv, li, slot);
+                continue;
+            }
             if (q4 && li == cfg_.ple_layer) ngrams(L, lv);
             // Les experts de Mistral 5 lisent le courant d'avant le mélange des tokens.
             if (m5 && cfg_.moe_layer(li))
@@ -2162,7 +2349,11 @@ namespace gulliver
             c->streams_read(at(g.hx, sizeof(float) * static_cast<size_t>(out_rows[static_cast<size_t>(r)] * hS)),
                 at(g.vectors, g.output_norm), at(g.hidden, sizeof(float) * static_cast<size_t>(r * d)), 1,
                 streams(out_read_, nullptr, nullptr));
-        for (long r = 0; r < R && !copies; ++r)
+        // Olala n'a pas de norme de sortie.
+        for (long r = 0; r < R && cfg_.olala; ++r)
+            c->copy_rows(at(g.hidden, sizeof(float) * static_cast<size_t>(r * d)),
+                at(g.x, sizeof(float) * static_cast<size_t>(out_rows[static_cast<size_t>(r)] * d)), static_cast<unsigned>(d));
+        for (long r = 0; r < R && !copies && !cfg_.olala; ++r)
             c->rms_norm(at(g.x, sizeof(float) * out_rows[static_cast<size_t>(r)] * d), at(g.vectors, g.output_norm),
                 at(g.hidden, sizeof(float) * r * d), 1, d, d, d, eps);
         const float logit = cfg_.logit_scale != 1.0 ? static_cast<float>(1.0 / cfg_.logit_scale) : 1.0f;

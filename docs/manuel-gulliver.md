@@ -2,7 +2,7 @@
 
 *Un assistant de discussion qui tourne sur le Mac lui-même : les modèles, les documents et les conversations restent à la maison.*
 
-Version décrite : **Gulliver 9.28.0**. Ce manuel dit comment se servir de Gulliver ; la façon dont il est construit est dans le [mémo du portage](memo-portage-macos-arm64.md), et son histoire dans le [blog](../blog/README.md).
+Version décrite : **Gulliver 9.29.0**. Ce manuel dit comment se servir de Gulliver ; la façon dont il est construit est dans le [mémo du portage](memo-portage-macos-arm64.md), et son histoire dans le [blog](../blog/README.md).
 
 ---
 
@@ -195,7 +195,7 @@ Si un fichier de modèle change après son installation (fichier remplacé, abî
 
 **Les modèles en plusieurs fichiers** (depuis la 9.27.0). Les plus gros modèles sont publiés en plusieurs fichiers, comme un roman en plusieurs tomes : `…-00001-of-00002.gguf`, puis `…-00002-of-00002.gguf`. Gulliver n'en montre qu'une ligne, avec le nombre de fichiers et la taille totale. Un téléchargement les prend l'un après l'autre ; pour la bibliothèque du Mac, mettez-les tous dans le même dossier, sans changer leurs noms. S'il en manque un, la ligne le dit et le modèle ne se charge pas. Valider, supprimer ou vérifier le modèle vaut pour tous ses fichiers. Qwen 4 35B A3B (35 Go, deux fichiers) est dans ce cas.
 
-**Olala 1.0 mini** (depuis la 9.28.0). Ce petit modèle français d'OVHcloud (6,3 Go) répond, raisonne et appelle des outils. Gulliver le calcule sur le processeur, pas encore sur le GPU : la page le note « possible » et en donne la raison. Il écrit autour de 29 tokens par seconde, et une conversation ne peut pas dépasser 32 768 tokens. Il ne lit pas les images.
+**Olala 1.0 mini** (depuis la 9.28.0). Ce petit modèle français d'OVHcloud (6,3 Go) répond, raisonne et appelle des outils. Gulliver le calcule sur le GPU depuis la 9.29.0. Il écrit autour de 100 tokens par seconde. Une conversation ne peut pas dépasser 32 768 tokens. Il ne lit pas les images.
 
 Le modèle de recherche dans les documents n'a pas de carte dans l'onglet : s'il n'est pas dans le catalogue signé, il se valide depuis le Mac par `curl -sk -X POST https://localhost:18443/gulliver/v1/models/<identifiant>/approve`.
 

@@ -73,7 +73,6 @@ namespace gulliver
     bool model_on_gpu(const std::string& arch, const std::string& quantization, bool moe)
     {
         if (moe && arch == "gemma4") return false;
-        if (arch == "olala") return false;   // ses couches restent sur le processeur
         const bool wide = moe || starts_with(arch, "qwen35") || starts_with(arch, "lfm2") || arch == "qwen4exp";
         const std::string q = lower(quantization);
         // Les formats serrés des experts de Mistral 5, et celui que les fichiers de Qwen 4 emploient.

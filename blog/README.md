@@ -103,5 +103,6 @@ Chaque sujet est proposé par l'humain. Le premier jet vient de l'humain, et rel
 95. [Mistral 5 entre dans la maison](95-mistral-5-entre-dans-la-maison.md)
 96. [Qwen 4, un modèle en deux tomes](96-qwen-4-un-modele-en-deux-tomes.md)
 97. [Olala, un modèle qui prend des notes](97-olala-un-modele-qui-prend-des-notes.md)
+98. [Le troisième noyau](98-le-troisieme-noyau.md)
 
 Pseudalis a eu son propre carnet, clos à son épisode 8, quand il a été fusionné dans Gulliver : [le blog de Pseudalis](pseudalis/README.md).

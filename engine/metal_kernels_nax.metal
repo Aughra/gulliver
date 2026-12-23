@@ -36,6 +36,9 @@ struct attention_args
     ulong head_stride;
     ulong scales;
     uint kv_div;       // les têtes de requête par tête de clés quand rep vaut 1 pour un regroupement sans noyau
+    uint wide;
+    float cap;         // le plafond doux des scores (Olala) : cap * tanh(s / cap) ; 0 sans plafond
+    uint pad;
 };
 
 // Un fragment 16 x 16 : la voie lane tient 8 valeurs, aux lignes fm et fm + 8, colonnes fn à fn + 3 (disposition des
@@ -186,6 +189,7 @@ kernel void attention_nax(device const float* q [[buffer(0)]], device const ucha
                     const long p = p0 + f * 16 + c.x + j;
                     const bool visible = p < len[k] && (a.window == 0 || p >= len[k] - long(a.window));
                     if (!visible) s[idx] = -INFINITY;
+                    else if (a.cap > 0.0f) s[idx] = a.cap * tanh(clamp(s[idx] / a.cap, -10.0f, 10.0f));
                     mx = max(mx, s[idx]);
                 }
             mx = row_max(mx);

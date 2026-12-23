@@ -215,6 +215,8 @@ namespace gulliver
                     range ses couches de 256 valeurs dans un pool de têtes de 512, leurs échelles après 512 valeurs.
                 */
                 uint64_t scales = 0;
+                // Le plafond doux des scores (Olala) : cap * tanh(score / cap) ; 0 sans plafond.
+                float cap = 0;
             };
 
             // Les clés et valeurs de tokens tokens (kv_stride floats par token) dans la ligne rows[t] du
@@ -349,6 +351,49 @@ namespace gulliver
             void delta_product(metal_view mix, metal_view alpha, metal_view beta, metal_view z, metal_view states,
                 metal_view segments, unsigned n_segments, metal_view dt_bias, metal_view ssm_a, metal_view norm,
                 metal_view out, const delta_layout& l);
+
+            // Les couches d'Olala, disposées comme mamba_args et signal_args.
+            struct mamba_layout
+            {
+                uint32_t H = 0, P = 0, N = 0, R = 0, S = 0;
+                uint32_t slot_floats = 0, layer_offset = 0;
+                float eps = 0;
+            };
+            struct mamba_weights
+            {
+                metal_view dt_bias, b_norm, c_norm, b_bias, c_bias, skip, mimo_x, mimo_z, mimo_o;
+            };
+            struct signal_layout
+            {
+                uint32_t H = 0, KV = 0, width = 0, rank = 0;
+                uint32_t slot_floats = 0, tail_offset = 0;
+                float gate_bias = 0;
+            };
+
+            /*!
+                Olala, comme cpu_olala.cpp : relu_square est l'activation de ses experts, turn_towards fait tourner
+                chaque ligne de x vers celle de u, mamba3 tient la mémoire de chaque tête d'une couche Mamba-3 (H * P
+                valeurs par token dans out).  Pour l'attention : factor_rows forme les clés et les valeurs, shift_rows
+                les mêle à celles du token d'avant (y n'est pas raw), heat_queries met les requêtes à l'échelle de
+                leur tête et du token, signal_gate retire le bruit et passe la porte (y : une tête de moins par groupe).
+            !*/
+            // Chaque ligne de width valeurs est rendue divisée par son maximum, qui multiplie weights[ligne] (ou s'y
+            // écrit, avec assign) : les carrés dépasseraient la demi-précision des produits.
+            void relu_square(metal_view x, metal_view weights, unsigned width, unsigned rows, bool assign);
+            // Ramener chaque ligne à une grandeur de 1 au plus (retenue dans peaks), puis la lui rendre.
+            void level_rows(metal_view x, metal_view peaks, unsigned width, unsigned rows);
+            void raise_rows(metal_view x, metal_view peaks, unsigned width, unsigned rows);
+            void turn_towards(metal_view x, metal_view u, unsigned width, unsigned rows, float scale, float bias,
+                unsigned layer);
+            void mamba3(metal_view mix, metal_view dyn, metal_view states, metal_view segments, unsigned n_segments,
+                const mamba_weights& w, metal_view out, const mamba_layout& l);
+            void factor_rows(metal_view a, metal_view b, metal_view y, unsigned tokens, const signal_layout& l);
+            void shift_rows(metal_view raw, metal_view share, metal_view y, metal_view states, metal_view segments,
+                unsigned n_segments, metal_view lengths, const signal_layout& l);
+            void heat_queries(metal_view q, metal_view heads, metal_view per_token, unsigned tokens,
+                const signal_layout& l);
+            void signal_gate(metal_view ctx, metal_view noise, metal_view gate, metal_view y, unsigned tokens,
+                const signal_layout& l);
             /*!
                 Les suites de mots de Qwen 4, comme cpu_runtime::ngram_embedding() : la porte de chaque copie, puis la
                 convolution dilatée des tokens d'une séquence, dont history garde les (taps - 1) * dilation lignes

@@ -29,11 +29,11 @@ namespace gulliver
         // du fork, gemma3 pour Gemma 3 depuis Gulliver 4.28.0.
         const std::set<std::string> vision_architectures = { "qwen3vl", "qwen3vlmoe", "qwen35", "qwen35moe", "gemma4",
             "gemma3" };
-        // Les architectures dont les passes restent sur le processeur : Olala. Aucune autre depuis Gulliver 4.26.0, où les
-        // étapes de Gemma 4 vont au GPU (LFM2 depuis Gulliver 4.20.0, LFM2-MoE depuis 4.21.0, Gemma 3 depuis 4.22.0 ;
+        // Les architectures dont les passes restent sur le processeur : aucune depuis Gulliver 9.29.0, qui calcule Olala
+        // sur le GPU. Avant elle : Gemma 4 (4.26.0), Gemma 3 (4.22.0), LFM2-MoE (4.21.0) et LFM2 (4.20.0 ;
         // un modèle dont la largeur n'est pas un multiple de 256, comme Gemma 3 1B, reste sur le processeur, ce que le
         // moteur décide au chargement).
-        const std::set<std::string> processor_architectures = { "olala" };
+        const std::set<std::string> processor_architectures = {};
 
         std::string lower(std::string s)
         {

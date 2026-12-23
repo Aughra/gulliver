@@ -39,7 +39,7 @@ Chaque sous-étape compile et passe ses tests avant la suivante. 11a à 11e font
   scores ; il ne s'exécute que si le modèle le demande, donc rien ne bouge pour les autres.
 - **Fenêtre glissante** : 32 768 ; le contexte est borné à cette valeur, la fenêtre ne coupe donc jamais rien.
 - **Première position** : la clé du premier token n'est pas décalée, mais elle est gardée pour le suivant.
-- **GPU** : refusé avec une raison claire jusqu'à 11f.
+- **GPU** : refusé avec une raison claire jusqu'à 11f ; calculé depuis la 9.29.0.
 
 ## Ce qui pourrait casser ailleurs
 
@@ -91,6 +91,11 @@ Trois relectures :
    d'ajouter le reste. Si f4 n'est pas juste dimanche soir, `set_gpu` garde son refus et lundi mesure le processeur.
 
 ## Avancement
+
+- 2026-12-23 : 11f fait (9.29.0). Neuf noyaux Metal. Écart de 2 à 6 % sur les textes longs : le plafond doux de
+  l'attention (`cap · tanh(x / cap)`) manquait dans `attention_nax`, la version des accélérateurs du M5 ; corrigé, et
+  `test_metal` le contrôle (défaut remis : deux contrôles échouent). 4 096 tokens : 8,7926 (GPU) contre 8,7959
+  (processeur). Juge, 1 020 positions : 16,704 GPU, 16,710 pas à pas, 16,736 processeur, 16,627 auteurs.
 
 - 2026-12-23 : 11d fait. Format « channels » : six conversations (simple, raisonnement moyen et haut, consigne, outils
   avec et sans raisonnement) écrites mot pour mot comme par le gabarit jinja des auteurs. Effort de raisonnement « medium » par

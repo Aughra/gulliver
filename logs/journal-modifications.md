@@ -1,3 +1,11 @@
+## 2026-12-23 — Calculer Olala sur le GPU (9.29.0)
+
+- **Quoi** : couches Mamba-3, attention différentielle et experts d'Olala sur le GPU ; plafond doux de l'attention ajouté aux noyaux des accélérateurs du M5 ; la fiche et la recherche annoncent le GPU.
+- **Fichiers** : `engine/metal_kernels.metal`, `engine/metal_kernels_nax.metal`, `engine/metal_device.{cpp,h}`, `engine/cpu_runtime_metal.cpp`, `host/{hub,model_assess}.cpp`, `tests/{test_metal,test_runtime,test_model_assess}.cpp`, `tests/tiny_gguf.h`, version, notes de version, manuel, différences, `blog/98-le-troisieme-noyau.md`, `logs/plan-olala.md`, `logs/reprise.md`.
+- **Pourquoi** : étape 11f du plan ; le processeur seul limitait la vitesse d'Olala.
+- **Étapes** : perplexité à 512, 2 048 et 4 096 tokens, GPU contre processeur ; juge PyTorch des auteurs ; Qwen3-4B et Qwen3.5-4B identiques à la 9.28.0 ; `test_metal`, `test_runtime synthetic`, test complet. Vitesse, trois tours alternés, Mac chargé par d'autres programmes (charge 11 puis 34) : lecture 1 371 à 1 408 tokens/s contre 88 à 165 sur le processeur, écriture 100 à 107 contre 14 à 39 ; à refaire au calme.
+- **À savoir** : une mesure de Mistral (41 Go) lancée en même temps que le test complet a saturé la mémoire pendant deux heures ; mesure arrêtée, service resté éteint de 16 h 03 à 18 h 21. Une seule grosse charge à la fois.
+
 ## 2026-12-23 — Servir Olala 1.0 mini sur le processeur (9.28.0)
 
 - **Quoi** : Olala s'installe, se valide et répond dans le service ; le nom affiché, le contexte et le raisonnement de sa fiche sont justes ; l'agent du lundi peut le proposer.

@@ -3683,6 +3683,31 @@ l'autre.
 
 **Mac ou Windows** : propre au Mac.
 
+### Changement 93 : les couches Mamba-3, l'attention différentielle et les experts d'Olala sur le GPU (Gulliver 9.29.0)
+
+Olala 1.0 mini n'était calculé que sur le processeur : le GPU n'avait ni la mémoire de taille fixe des couches Mamba-3, ni
+l'attention différentielle avec son plafond doux, ni la sélection des 6 experts parmi 256.
+
+- **Quoi** : neuf noyaux (`relu_square`, `turn_towards`, `mamba3`, `factor_rows`, `shift_rows`, `heat_queries`,
+  `signal_gate`, `level_rows`, `raise_rows`) dans `engine/metal_kernels.metal` ; plafond doux `cap · tanh(x / cap)` dans les
+  noyaux d'attention, ceux des accélérateurs du M5 compris (`engine/metal_kernels_nax.metal`) ; branchement dans
+  `engine/metal_device.cpp` et `engine/cpu_runtime_metal.cpp`.
+- **À savoir pour un autre moteur** : en demi-précision, les activations débordent à deux endroits (les experts, au carré
+  de la ReLU, et la sortie des couches Mamba-3). Chaque ligne est ramenée à l'échelle avant le calcul, puis remise.
+- **Exactitude** : perplexité sur 4 096 tokens, 8,7926 sur le GPU et 8,7959 sur le processeur ; sur 1 020 positions,
+  16,7041 et 16,7364, contre 16,6268 pour le code PyTorch des auteurs. Qwen3-4B et Qwen3.5-4B : perplexité inchangée.
+
+| Mac mini M5 Pro, Olala 1.0 mini en Q6_K, 512 tokens lus, 96 écrits | Lecture | Écriture |
+|---|---|---|
+| Avant (processeur) | 88 à 165 tokens/s | 14 à 39 tokens/s |
+| Après (GPU) | 1 371 à 1 408 | 100 à 107 |
+
+Trois tours alternés, ordre inversé un tour sur deux, sur un Mac chargé par d'autres programmes, qui pénalisent surtout le
+processeur. La pire mesure du GPU contre la meilleure du processeur donne encore ×8 et ×2,5. Une seconde lecture sur le GPU
+est tombée à 337 tokens/s dans un des tours ; elle n'est pas comptée dans le tableau, qui prend la première lecture.
+
+**Mac ou Windows** : propre au Mac.
+
 ### Bilan
 
 | Sur le M2, 8 fils, modèle 2B | Moteur d'origine | Avec les noyaux du fork |
@@ -3721,6 +3746,7 @@ l'autre.
 | Mac mini M5 Pro, Qwen3-VL 4B Thinking, écriture après 512 / 4 096 / 16 384 tokens sur le GPU | pas mesuré | 78,4 / 66 / 41-42 tokens/s avec le changement 35 (70,7 / 58,3 / 28-31 avant) |
 | Mac mini M5 Pro, Qwen3-VL 4B Thinking, lecture de 4 096 / 16 384 tokens sur le GPU | pas mesuré | 2 100 à 2 128 / 984 à 1 021 tokens/s avec le changement 34 (1 467 / 524 avant) |
 | Mac mini M5 Pro, Qwen3-VL 4B Thinking, lecture de 512 tokens sur le GPU | pas mesuré | 2 593 à 2 708 tokens/s avec le changement 33 (2 060 à 2 159 avant) |
+| Mac mini M5 Pro, Olala 1.0 mini Q6_K (Mac chargé), 512 tokens lus puis 96 écrits | sur le processeur : lecture 88 à 165 tokens/s, écriture 14 à 39 | sur le GPU avec le changement 93 : 1 371 à 1 408 et 100 à 107 |
 | Mac mini M5 Pro, Gemma 4 12B Q4_K_M (fork seulement), 512 tokens lus puis 64 écrits | non lu par le moteur | sur le GPU avec le changement 59 : lecture 783 à 799 tokens/s, écriture 33,0 à 33,2 (processeur : 56,5 et 21,9, mesure de la semaine) ; llama.cpp 919 et 34,7 |
 | Mac mini M5 Pro, Gemma 4 26B-A4B Q4_K_M (mélange d'experts, fork seulement), 512 tokens lus puis 64 écrits | non lu par le moteur | sur le GPU avec le changement 60 : lecture 1 341 à 1 421 tokens/s, écriture 46,3 à 49,3 (processeur : 134 et 23,9, mesure de la semaine) ; llama.cpp 1 951 et 59,7 |
 | Mac mini M5 Pro, affinage LoRA de Qwen3-0.6B, 2 pas de 4 fenêtres de 256 tokens (atelier) | 779 à 780 s (boucles portables de dlib) | 7 s avec Accelerate (changement 32) |

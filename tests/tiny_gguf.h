@@ -435,12 +435,14 @@ namespace gulliver_test
 
         // Un petit Olala : trois couches Mamba-3 (M) et deux attentions différentielles (V), des experts partout.
         // wrong : le réglage à écrire faux, pour vérifier que le chargeur le refuse.
-        tiny_gguf build_olala(const std::string& wrong = "")
+        tiny_gguf build_olala(const std::string& wrong = "", bool wide = false)
         {
             out_ = tiny_gguf();
-            const uint64_t d = 32, kv_heads = 2, signal = 6, heads = signal + kv_heads, hd = 32, tpa = 2;
-            const uint64_t H = 4, P = 16, N = 16, R = 2, S = 4;
-            const uint64_t experts = 6, latent = 16, expert_ff = 40, shared_ff = 48;
+            // wide : des tailles que le GPU sait servir.
+    const uint64_t d = wide ? 256 : 32, kv_heads = wide ? 4 : 2, signal = wide ? 12 : 6, heads = signal + kv_heads,
+        hd = wide ? 64 : 32, tpa = 2;
+            const uint64_t H = 4, P = wide ? 64 : 16, N = wide ? 32 : 16, R = 2, S = wide ? 8 : 4;
+            const uint64_t experts = 6, latent = wide ? 64 : 16, expert_ff = wide ? 128 : 40, shared_ff = wide ? 256 : 48;
             const std::string layers = "MMVMV";
             std::vector<std::string> tokens;
             std::vector<int32_t> types;
@@ -545,7 +547,7 @@ namespace gulliver_test
             kv_u32("tokenizer.ggml.eos_token_id", 258); ++kv;
             kv_bool("tokenizer.ggml.add_bos_token", false); ++kv;
             for (size_t i = 0; i < 8; ++i) out_.bytes[kv_count_at + i] = static_cast<unsigned char>(kv >> (8 * i));
-            write_tensors(list, false, true);
+            write_tensors(list, wide, true);
             return out_;
         }
 

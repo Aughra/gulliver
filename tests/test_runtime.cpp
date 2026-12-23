@@ -363,10 +363,11 @@ namespace
     }
 
     // Olala : le calcul du processeur, puis les réglages que le chargeur refuse un par un.
-    void synthetic_olala(const std::string& folder)
+    // wide : le modèle élargi que le GPU sait servir, comparé aussi sur le GPU.
+    void synthetic_olala(const std::string& folder, bool wide)
     {
         const std::string path = folder + "test_runtime_olala.gguf";
-        gulliver_test::tiny_gguf model = gulliver_test::tiny_gguf_writer().build_olala();
+        gulliver_test::tiny_gguf model = gulliver_test::tiny_gguf_writer().build_olala("", wide);
         if (!model.save(path, model.bytes))
         {
             expect(false, "write the small Olala model");
@@ -385,11 +386,20 @@ namespace
                 t = static_cast<int>((state >> 8) % 257);
             }
             thread_pool pool(4);
-            for (const kv_format kv : { kv_format::f16, kv_format::q8 })
+            // Le modèle élargi est en Q8_0 : le processeur y lit les petits morceaux en entiers, les grands en floats
+            // (qk_float_product_tokens), et ses morceaux inégaux s'écartent de 0,012 par ce seul arrondi. Le petit
+            // modèle, en floats, garde la limite serrée.
+            if (wide) on_the_gpu(file, cfg, pool, tokens, "olala");
+            else for (const kv_format kv : { kv_format::f16, kv_format::q8 })
             {
                 cpu_runtime rt(file, cfg, pool, size_t(64) << 20, 16, kv);
                 check_qwen4(rt, tokens, run_whole(rt, tokens), 1e-3, T, kv == kv_format::q8 ? "olala, 8 bits" : "olala");
             }
+        }
+        if (wide)
+        {
+            std::remove(path.c_str());
+            return;
         }
         for (const char* key : { "block_count", "embedding_length", "attention.layer_norm_rms_epsilon", "geodesic_update",
                  "final_norm", "gate_attn", "layer_types", "attention.head_count", "attention.head_count_kv",
@@ -531,7 +541,8 @@ namespace
         synthetic_qwen4(folder, true);
         synthetic_mistral5(folder, false);
         synthetic_mistral5(folder, true);
-        synthetic_olala(folder);
+        synthetic_olala(folder, false);
+        synthetic_olala(folder, true);
         if (failures)
         {
             std::printf("%d checks FAILED\n", failures);

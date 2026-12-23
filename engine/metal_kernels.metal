@@ -1673,7 +1673,16 @@ struct attention_args
     uint kv_div;
     // Les lectures larges du cache (chantier Vitesse, 2026-12-09) ; 0 garde l'ancien chemin, élément par élément.
     uint wide;
+    // Le plafond doux des scores (Olala) : cap * tanh(s / cap) ; 0 sans plafond.
+    float cap;
+    uint pad;
 };
+
+// L'argument est borné : tanh vaut 1 bien avant 10, et sa version rapide déborde au-delà.
+static inline float capped(float s, float cap)
+{
+    return cap > 0.0f ? cap * tanh(clamp(s / cap, -10.0f, 10.0f)) : s;
+}
 
 template <uint PER>
 static inline void load_row(device const uchar* slab, ulong pos, uint e0, constant attention_args& a,
@@ -1766,7 +1775,7 @@ kernel void attention_part(device const float* q [[buffer(0)]], device const uch
         {
             float s = 0;
             for (uint e = 0; e < PER; ++e) s += qv[i][e] * kf[e];
-            s = simd_sum(s);
+            s = capped(simd_sum(s), a.cap);
             const float mx = max(m[i], s);
             const float shrink = exp(m[i] - mx), f = exp(s - mx);
             l[i] = l[i] * shrink + f;
@@ -1941,7 +1950,7 @@ kernel void attention_dec(device const float* q [[buffer(0)]], device const ucha
         float pk[REP];
         for (uint i = 0; i < REP; ++i)
         {
-            const float s = ok ? sc[i] : -INFINITY;
+            const float s = ok ? capped(sc[i], a.cap) : -INFINITY;
             const float mn = max(m[i], simd_max(s));
             const float shrink = mn == -INFINITY ? 1.0f : exp(m[i] - mn);
             pk[i] = ok ? exp(s - mn) : 0.0f;
@@ -2186,7 +2195,7 @@ kernel void attention_mtile(device const float* q [[buffer(0)]], device const uc
         {
             const bool visible = lane < nk && p0 + long(lane) < len[r]
                 && (a.window == 0 || p0 + long(lane) >= len[r] - long(a.window));
-            const float sv = visible ? ss[sg][r * 32 + lane] : -INFINITY;
+            const float sv = visible ? capped(ss[sg][r * 32 + lane], a.cap) : -INFINITY;
             const float mn = max(m[r], simd_max(sv));
             if (mn == -INFINITY)
             {
@@ -3074,6 +3083,351 @@ kernel void delta_product(device const float* mix [[buffer(0)]], device const fl
         if (r < a.V)
             out[ulong(t) * VD + h * a.V + r] = o / sqrt(ss / float(a.V) + a.eps) * norm[h * a.V + r];
     }
+}
+
+// Le plus grand des nombres d'un threadgroup, comme group_sum leur somme.
+inline float group_max(float v, threadgroup float* part, uint sg, uint lane, uint sgs)
+{
+    v = simd_max(v);
+    if (lane == 0) part[sg] = v;
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    float m = part[0];
+    for (uint i = 1; i < sgs; ++i) m = max(m, part[i]);
+    return m;
+}
+
+/*
+    Olala : l'activation de ses experts, max(x, 0)². Ses carrés atteignent plusieurs millions, hors de la portée des
+    produits en demi-précision (65504) : chaque ligne est donc ramenée à un maximum de 1, et ce maximum passe dans son
+    poids (multiplié, ou écrit avec assign), que la somme des experts applique après le produit.
+*/
+struct relu_square_args
+{
+    uint width;
+    uint assign;
+};
+
+kernel void relu_square(device float* x [[buffer(0)]], device float* weights [[buffer(1)]],
+    constant relu_square_args& a [[buffer(2)]], uint r [[threadgroup_position_in_grid]],
+    uint tid [[thread_index_in_threadgroup]], uint threads [[threads_per_threadgroup]],
+    uint sg [[simdgroup_index_in_threadgroup]], uint lane [[thread_index_in_simdgroup]],
+    uint sgs [[simdgroups_per_threadgroup]])
+{
+    threadgroup float part[32];
+    device float* row = x + ulong(r) * a.width;
+    float peak = 0;
+    for (uint i = tid; i < a.width; i += threads) peak = max(peak, row[i]);
+    peak = group_max(peak, part, sg, lane, sgs);
+    const float inverse = peak > 0 ? 1.0f / peak : 0.0f;
+    for (uint i = tid; i < a.width; i += threads)
+    {
+        const float v = max(row[i], 0.0f) * inverse;
+        row[i] = v * v;
+    }
+    if (tid == 0) weights[r] = (a.assign != 0 ? 1.0f : weights[r]) * peak * peak;
+}
+
+/*
+    Olala : la sortie d'une mémoire Mamba ou d'une attention peut dépasser la portée de la demi-précision. level_rows
+    ramène chaque ligne à une grandeur de 1 au plus et retient sa grandeur ; raise_rows la rend après le produit.
+*/
+kernel void level_rows(device float* x [[buffer(0)]], device float* peaks [[buffer(1)]],
+    constant uint& width [[buffer(2)]], uint r [[threadgroup_position_in_grid]],
+    uint tid [[thread_index_in_threadgroup]], uint threads [[threads_per_threadgroup]],
+    uint sg [[simdgroup_index_in_threadgroup]], uint lane [[thread_index_in_simdgroup]],
+    uint sgs [[simdgroups_per_threadgroup]])
+{
+    threadgroup float part[32];
+    device float* row = x + ulong(r) * width;
+    float peak = 0;
+    for (uint i = tid; i < width; i += threads) peak = max(peak, fabs(row[i]));
+    peak = group_max(peak, part, sg, lane, sgs);
+    const float inverse = peak > 0 ? 1.0f / peak : 0.0f;
+    for (uint i = tid; i < width; i += threads) row[i] *= inverse;
+    if (tid == 0) peaks[r] = peak;
+}
+
+kernel void raise_rows(device float* x [[buffer(0)]], device const float* peaks [[buffer(1)]],
+    constant uint& width [[buffer(2)]], uint2 at [[thread_position_in_grid]])
+{
+    x[ulong(at.y) * width + at.x] *= peaks[at.y];
+}
+
+struct turn_args
+{
+    uint width;
+    float scale;
+    float bias;
+    float depth;        // rang de la couche, compté depuis 1
+};
+
+// cpu_runtime::turn_towards : chaque ligne de x tourne vers celle de u, d'un huitième de tour au plus, sans changer de
+// longueur.  Un threadgroup par ligne.
+kernel void turn_towards(device float* x [[buffer(0)]], device const float* u [[buffer(1)]],
+    constant turn_args& a [[buffer(2)]], uint row [[threadgroup_position_in_grid]],
+    uint tid [[thread_index_in_threadgroup]], uint threads [[threads_per_threadgroup]],
+    uint sg [[simdgroup_index_in_threadgroup]], uint lane [[thread_index_in_simdgroup]],
+    uint sgs [[simdgroups_per_threadgroup]])
+{
+    threadgroup float part[32];
+    const float largest = M_PI_4_F;
+    device float* xr = x + ulong(row) * a.width;
+    device const float* ur = u + ulong(row) * a.width;
+    float s = 0, c = 0;
+    for (uint i = tid; i < a.width; i += threads)
+    {
+        s += xr[i] * xr[i];
+        c += xr[i] * ur[i];
+    }
+    const float xx = group_sum(s, part, sg, lane, sgs);
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    const float along = group_sum(c, part, sg, lane, sgs) / max(xx, 1e-12f);
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    s = 0;
+    for (uint i = tid; i < a.width; i += threads)
+    {
+        const float across = ur[i] - along * xr[i];
+        s += across * across;
+    }
+    const float norm = max(sqrt(group_sum(s, part, sg, lane, sgs)), 1e-8f), radius = max(sqrt(xx), 1e-6f);
+    float angle = min(norm / radius, largest);
+    angle = min((angle * a.scale + a.bias) / a.depth, largest);
+    const float keep = cos(angle), add = sin(angle) * radius / norm;
+    for (uint i = tid; i < a.width; i += threads) xr[i] = xr[i] * keep + (ur[i] - along * xr[i]) * add;
+}
+
+// Les couches Mamba-3 d'Olala, disposées comme commands::mamba_layout.
+struct mamba_args
+{
+    uint H;             // têtes
+    uint P;             // canaux d'une tête
+    uint N;             // largeur de la mémoire d'un canal
+    uint R;             // rangs, 4 au plus
+    uint S;             // angles, N / 2 au plus
+    uint slot_floats;
+    uint layer_offset;
+    float eps;
+};
+
+static inline float softplus(float x)
+{
+    if (x > 20.0f) return x;
+    const float u = precise::exp(x);
+    return x < -5.0f ? u * (1.0f - u * (0.5f - u * (1.0f / 3.0f))) : precise::log(1.0f + u);
+}
+
+// cpu_runtime::mamba3 : un threadgroup par (tête, segment), un thread par canal.  Les quatre rangs d'une clé tiennent
+// dans un float4 ; les clés du token d'avant et du présent se partagent k, à tour de rôle.
+kernel void mamba3(device const float* mix [[buffer(0)]], device const float* dyn [[buffer(1)]],
+    device float* states [[buffer(2)]], device const int* seg [[buffer(3)]], device const float* dt_bias [[buffer(4)]],
+    device const float* b_norm [[buffer(5)]], device const float* c_norm [[buffer(6)]],
+    device const float* b_bias [[buffer(7)]], device const float* c_bias [[buffer(8)]],
+    device const float* skip [[buffer(9)]], device const float* mimo_x [[buffer(10)]],
+    device const float* mimo_z [[buffer(11)]], device const float* mimo_o [[buffer(12)]],
+    device float* out [[buffer(13)]], constant mamba_args& a [[buffer(14)]],
+    uint2 tg [[threadgroup_position_in_grid]], uint p [[thread_index_in_threadgroup]],
+    uint2 size [[threads_per_threadgroup]], uint sg [[simdgroup_index_in_threadgroup]],
+    uint lane [[thread_index_in_simdgroup]], uint sgs [[simdgroups_per_threadgroup]])
+{
+    threadgroup float4 k[2][256];
+    threadgroup float4 q[256];
+    threadgroup float4 sums[2][32];
+    const uint threads = size.x, h = tg.x, H = a.H, P = a.P, N = a.N, R = a.R, S = a.S, half_n = N / 2;
+    const uint head = 2 * P + 3, wide = 2 * R * N + S;
+    const int sq = seg[3 * tg.y], start = seg[3 * tg.y + 1], count = seg[3 * tg.y + 2];
+    device float* const angles = states + ulong(sq) * a.slot_floats + a.layer_offset;
+    device float* const channels = angles + H * S;
+    device float* const writes = channels + H * P * N + h * R * N;
+    device float* const inputs = channels + H * P * N + H * R * N + h * P;
+    device float* const line = channels + (h * P + p) * N;
+    device float* const angle = angles + h * S;
+    const bool channel = p < P;
+
+    float4 mx = 0, mz = 0, mo = 0;
+    float x_before = 0;
+    if (channel)
+    {
+        for (uint r = 0; r < R; ++r)
+        {
+            const uint at = (h * R + r) * P + p;
+            mx[r] = mimo_x[at];
+            mz[r] = mimo_z[at];
+            mo[r] = mimo_o[at];
+        }
+        x_before = inputs[p];
+    }
+    for (uint i = p; i < N; i += threads)
+    {
+        float4 v = 0;
+        for (uint r = 0; r < R; ++r) v[r] = writes[r * N + i];
+        k[1][i] = v;
+    }
+
+    for (int j = 0; j < count; ++j)
+    {
+        const uint t = uint(start + j), now = uint(j) & 1, old = now ^ 1;
+        device const float* z = mix + ulong(t) * (H * head) + h * head;
+        device const float* x = z + P;
+        device const float* dr = dyn + ulong(t) * wide;
+        const float step = softplus(x[P] + dt_bias[h]);
+        const float decay = min(-softplus(x[P + 1]), -1e-4f);
+        const float trapezoid = 1.0f / (1.0f + exp(-x[P + 2]));
+        const float kept = precise::exp(decay * step);
+        const float beta = (1.0f - trapezoid) * step * kept, gamma = trapezoid * step;
+
+        float4 ks = 0, qs = 0;
+        for (uint i = p; i < N; i += threads)
+        {
+            float4 kv = 0, qv = 0;
+            for (uint r = 0; r < R; ++r)
+            {
+                kv[r] = dr[r * N + i];
+                qv[r] = dr[(R + r) * N + i];
+            }
+            k[now][i] = kv;
+            q[i] = qv;
+            ks += kv * kv;
+            qs += qv * qv;
+        }
+        ks = simd_sum(ks);
+        qs = simd_sum(qs);
+        if (lane == 0)
+        {
+            sums[0][sg] = ks;
+            sums[1][sg] = qs;
+        }
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+        ks = 0;
+        qs = 0;
+        for (uint i = 0; i < sgs; ++i)
+        {
+            ks += sums[0][i];
+            qs += sums[1][i];
+        }
+        ks = 1.0f / sqrt(ks / float(N) + a.eps);
+        qs = 1.0f / sqrt(qs / float(N) + a.eps);
+        for (uint i = p; i < half_n; i += threads)
+        {
+            const uint e = i + half_n;
+            float4 k0 = k[now][i] * ks * b_norm[i], k1 = k[now][e] * ks * b_norm[e];
+            float4 q0 = q[i] * qs * c_norm[i], q1 = q[e] * qs * c_norm[e];
+            for (uint r = 0; r < R; ++r)
+            {
+                const uint at = (h * R + r) * N;
+                k0[r] += b_bias[at + i];
+                k1[r] += b_bias[at + e];
+                q0[r] += c_bias[at + i];
+                q1[r] += c_bias[at + e];
+            }
+            if (i < S)
+            {
+                float s = angle[i] + precise::tanh(clamp(dr[2 * R * N + i], -10.0f, 10.0f)) * M_PI_F * step;
+                s -= 2.0f * M_PI_F * floor((s + M_PI_F) / (2.0f * M_PI_F));
+                angle[i] = s;
+                const float c = precise::cos(s), n = precise::sin(s);
+                const float4 k2 = k0 * c - k1 * n, q2 = q0 * c - q1 * n;
+                k1 = k0 * n + k1 * c;
+                q1 = q0 * n + q1 * c;
+                k0 = k2;
+                q0 = q2;
+            }
+            k[now][i] = k0;
+            k[now][e] = k1;
+            q[i] = q0;
+            q[e] = q1;
+        }
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+        if (channel)
+        {
+            const float4 push = gamma * x[p] * mx, late = beta * x_before * mx;
+            float4 read = 0;
+            for (uint i = 0; i < N; ++i)
+            {
+                const float c = line[i] * kept + dot(late, k[old][i]) + dot(push, k[now][i]);
+                line[i] = c;
+                read += c * q[i];
+            }
+            const float4 gate = z[p] * mz;
+            out[(ulong(t) * H + h) * P + p] = dot(gate / (1.0f + exp(-gate)) * (read + skip[h] * x[p] * mx), mo);
+            x_before = x[p];
+        }
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+    }
+
+    if (count > 0)
+    {
+        const uint last = uint(count - 1) & 1;
+        for (uint i = p; i < N; i += threads)
+            for (uint r = 0; r < R; ++r) writes[r * N + i] = k[last][i][r];
+        if (channel) inputs[p] = x_before;
+    }
+}
+
+// L'attention d'Olala, disposée comme commands::signal_layout.
+struct signal_args
+{
+    uint H;             // têtes de requête
+    uint KV;            // têtes de clés
+    uint width;         // d'une tête
+    uint rank;          // termes d'une clé
+    uint slot_floats;
+    uint tail_offset;
+    float gate_bias;
+};
+
+// Les clés (ou les valeurs), moyenne de rank produits d'un poids par tête et d'une ligne commune.
+kernel void factor_rows(device const float* a [[buffer(0)]], device const float* b [[buffer(1)]],
+    device float* y [[buffer(2)]], constant signal_args& l [[buffer(3)]], uint3 p [[thread_position_in_grid]])
+{
+    device const float* w = a + (ulong(p.z) * l.KV + p.y) * l.rank;
+    device const float* rows = b + ulong(p.z) * l.rank * l.width + p.x;
+    float s = 0;
+    for (uint r = 0; r < l.rank; ++r) s += w[r] * rows[r * l.width];
+    y[(ulong(p.z) * l.KV + p.y) * l.width + p.x] = s / float(l.rank);
+}
+
+// Chaque ligne mêlée à celle du token d'avant, que la mémoire de la séquence garde telle quelle ; le premier token d'un
+// texte (longueur 1) n'a rien avant lui.
+kernel void shift_rows(device const float* raw [[buffer(0)]], device const float* share [[buffer(1)]],
+    device float* y [[buffer(2)]], device float* states [[buffer(3)]], device const int* seg [[buffer(4)]],
+    device const int* lengths [[buffer(5)]], constant signal_args& l [[buffer(6)]],
+    uint2 p [[thread_position_in_grid]])
+{
+    const int sq = seg[3 * p.y], start = seg[3 * p.y + 1], count = seg[3 * p.y + 2];
+    if (count <= 0) return;
+    device float* tail = states + ulong(sq) * l.slot_floats + l.tail_offset + p.x;
+    const uint wide = l.KV * l.width, h = p.x / l.width;
+    float before = *tail;
+    for (int j = 0; j < count; ++j)
+    {
+        const uint t = uint(start + j);
+        const float v = raw[ulong(t) * wide + p.x];
+        const float s = lengths[t] <= 1 ? 0.0f : 1.0f / (1.0f + exp(-share[ulong(t) * l.KV + h]));
+        y[ulong(t) * wide + p.x] = s * before + (1.0f - s) * v;
+        before = v;
+    }
+    *tail = before;
+}
+
+// L'échelle de chaque tête, fois celle du token.
+kernel void heat_queries(device float* q [[buffer(0)]], device const float* head [[buffer(1)]],
+    device const float* token [[buffer(2)]], constant signal_args& l [[buffer(3)]],
+    uint2 p [[thread_position_in_grid]])
+{
+    q[ulong(p.y) * l.H * l.width + p.x] *= head[p.x / l.width] * token[p.y];
+}
+
+// La dernière tête de chaque groupe porte le bruit, retiré des autres ; le reste passe la porte silu(gate + biais).
+kernel void signal_gate(device const float* ctx [[buffer(0)]], device const float* noise [[buffer(1)]],
+    device const float* gate [[buffer(2)]], device float* y [[buffer(3)]], constant signal_args& l [[buffer(4)]],
+    uint3 p [[thread_position_in_grid]])
+{
+    const uint group = l.H / l.KV, useful = group - 1, g = p.y / useful, u = p.y % useful;
+    device const float* row = ctx + (ulong(p.z) * l.H + g * group) * l.width + p.x;
+    const float level = 1.0f / (1.0f + exp(-noise[ulong(p.z) * l.KV + g]));
+    const ulong at = (ulong(p.z) * l.KV * useful + p.y) * l.width + p.x;
+    const float open = gate[at] + l.gate_bias;
+    y[at] = open / (1.0f + exp(-open)) * (row[u * l.width] - level * row[useful * l.width]);
 }
 
 // La valeur des suites de mots, passée par la porte de chaque copie : l'accord de sa clé et de sa requête.

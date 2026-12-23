@@ -466,6 +466,229 @@ namespace
             + " tokens: largest error " + sci(worst));
     }
 
+    // Les noyaux d'Olala (9.29.0) contre les formules de cpu_olala.cpp en double précision.
+    void test_olala(metal_device& gpu, unsigned d, unsigned H, unsigned P, unsigned N, unsigned R, unsigned S,
+        unsigned KV, unsigned group, unsigned hd, unsigned A)
+    {
+        const unsigned T = 11, NH = KV * group, useful = group - 1, wide = KV * hd, head = 2 * P + 3, dyn = 2 * R * N + S;
+        const unsigned offset = 5, tail = offset + H * (S + P * N + R * N + P), slot = tail + wide + 3;
+        const double pi = std::acos(-1.0), eps = 1e-5;
+        auto fill = [&](size_t count, float a) {
+            metal_buffer b = gpu.allocate(sizeof(float) * count);
+            float* p = static_cast<float*>(b.contents());
+            for (size_t i = 0; i < count; ++i) p[i] = uniform(-a, a);
+            return b;
+        };
+        auto at = [](metal_buffer& b) { return static_cast<float*>(b.contents()); };
+        auto copy = [&](metal_buffer& b, size_t n) { return std::vector<double>(at(b), at(b) + n); };
+        auto worse = [](double& worst, double got, double want, double scale) {
+            const double e = std::fabs(got - want) / scale;
+            if (!(e <= worst)) worst = e;
+        };
+        auto sig = [](double a) { return 1.0 / (1.0 + std::exp(-a)); };
+        auto softplus = [](double a) { return std::log1p(std::exp(a)); };
+
+        metal_buffer X = fill(T * d, 2), U = fill(T * d, 3), Q2 = fill(T * d, 4), MIX = fill(T * H * head, 3),
+            DYN = fill(T * dyn, 2), ST = fill(2 * slot, 0.5f), DT = fill(H, 3), BN = fill(N, 1.5f), CN = fill(N, 1.5f),
+            BB = fill(H * R * N, 1), CB = fill(H * R * N, 1), SK = fill(H, 1), MX = fill(H * R * P, 1),
+            MZ = fill(H * R * P, 1), MO = fill(H * R * P, 1), OUT = fill(T * H * P, 1), WA = fill(T * KV * A, 2),
+            WB = fill(T * A * hd, 2), RAW = fill(T * wide, 1), SH = fill(T * KV, 3), K = fill(T * wide, 1),
+            Q = fill(T * NH * hd, 2), HS = fill(NH, 2), TS = fill(T, 8), CTX = fill(T * NH * hd, 2),
+            NO = fill(T * KV, 3), GA = fill(T * KV * useful * hd, 3), Y = fill(T * KV * useful * hd, 1),
+            SEG = gpu.allocate(6 * sizeof(int)), LEN = gpu.allocate(T * sizeof(int));
+        // Des pas de temps courts, comme ceux du modèle : au-delà, les termes d'une mémoire approchent 100 et se compensent.
+        for (unsigned h = 0; h < H; ++h) at(DT)[h] -= 4;
+        // Une ligne presque parallèle à sa cible, et une cible nulle.
+        for (unsigned i = 0; i < d; ++i) at(U)[i] = at(X)[i] * 1.5f + at(U)[i] * 1e-3f, at(U)[d + i] = 0;
+        // Deux séquences, la seconde avant la première ; la première commence son texte, la seconde le continue.
+        const int segments[6] = { 1, 0, 4, 0, 4, 7 };
+        std::copy(segments, segments + 6, static_cast<int*>(SEG.contents()));
+        int* len = static_cast<int*>(LEN.contents());
+        for (unsigned t = 0; t < T; ++t) len[t] = static_cast<int>(t < 4 ? 31 + t : t - 3);
+        metal_buffer PEAK = gpu.allocate(T * sizeof(float));
+        std::fill_n(static_cast<float*>(PEAK.contents()), T, 2.0f);
+        const std::vector<double> x0 = copy(X, T * d), sq0 = copy(Q2, T * d), q0 = copy(Q, T * NH * hd);
+        std::vector<double> state = copy(ST, 2 * slot);
+
+        const metal_device::commands::mamba_layout ml{ H, P, N, R, S, slot, offset, static_cast<float>(eps) };
+        const metal_device::commands::signal_layout sl{ NH, KV, hd, A, slot, tail, 0.7f };
+        const float scale = 0.8f, bias = 0.05f;
+        {
+            auto c = gpu.begin();
+            c->relu_square(Q2, PEAK, d, T, false);
+            c->turn_towards(X, U, d, T, scale, bias, 1);
+            c->mamba3(MIX, DYN, ST, SEG, 2, { DT, BN, CN, BB, CB, SK, MX, MZ, MO }, OUT, ml);
+            c->factor_rows(WA, WB, RAW, T, sl);
+            c->shift_rows(RAW, SH, K, ST, SEG, 2, LEN, sl);
+            c->heat_queries(Q, HS, TS, T, sl);
+            c->signal_gate(CTX, NO, GA, Y, T, sl);
+            c->finish();
+        }
+
+        // Des lignes bien au-delà de 65504 : ramenées à 1 au plus, elles retrouvent ensuite leurs valeurs.
+        double e_level = 0;
+        {
+            metal_buffer L = fill(T * d, 5e6f), G = fill(T, 1.0f);
+            const std::vector<double> l0 = copy(L, T * d);
+            {
+                auto c = gpu.begin();
+                c->level_rows(L, G, d, T);
+                c->finish();
+            }
+            for (size_t i = 0; i < T * d; ++i) worse(e_level, std::fabs(at(L)[i]) <= 1.000001f ? 0.0 : 1e30, 0.0, 1);
+            {
+                auto c = gpu.begin();
+                c->raise_rows(L, G, d, T);
+                c->finish();
+            }
+            for (size_t i = 0; i < T * d; ++i) worse(e_level, at(L)[i] / 5e6, l0[i] / 5e6, 1);
+        }
+
+        double e_square = 0, e_turn = 0, e_state = 0, e_out = 0, e_rows = 0, e_shift = 0, e_heat = 0, e_gate = 0;
+        for (size_t i = 0; i < T * d; ++i)
+        {
+            // La ligne rendue vaut 1 au plus ; avec son poids, parti de 2, elle redonne le carré.
+            const double wanted = sq0[i] > 0 ? sq0[i] * sq0[i] : 0, weight = at(PEAK)[i / d] / 2.0;
+            worse(e_square, at(Q2)[i] <= 1.000001f ? at(Q2)[i] * weight / std::max(weight, 1e-30) : 1e30,
+                wanted / std::max(weight, 1e-30), 1);
+        }
+        for (unsigned t = 0; t < T; ++t)
+        {
+            const double* x = x0.data() + t * d;
+            const float* u = at(U) + t * d;
+            double xx = 0, xu = 0, aa = 0;
+            for (unsigned i = 0; i < d; ++i) xx += x[i] * x[i], xu += x[i] * u[i];
+            for (unsigned i = 0; i < d; ++i) aa += std::pow(u[i] - xu / xx * x[i], 2);
+            const double norm = std::max(std::sqrt(aa), 1e-8), radius = std::sqrt(xx);
+            double angle = std::min(norm / radius, pi / 4);
+            angle = std::min((angle * scale + bias) / 2, pi / 4);
+            for (unsigned i = 0; i < d; ++i)
+                worse(e_turn, at(X)[t * d + i],
+                    x[i] * std::cos(angle) + (u[i] - xu / xx * x[i]) * std::sin(angle) * radius / norm, 1);
+        }
+        for (unsigned g = 0; g < 2; ++g)
+            for (unsigned h = 0; h < H; ++h)
+            {
+                double* base = state.data() + segments[3 * g] * slot + offset;
+                double* angles = base + h * S;
+                double* lines = base + H * S + h * P * N;
+                double* writes = base + H * (S + P * N) + h * R * N;
+                double* inputs = base + H * (S + P * N + R * N) + h * P;
+                for (int j = 0; j < segments[3 * g + 2]; ++j)
+                {
+                    const unsigned t = static_cast<unsigned>(segments[3 * g + 1] + j);
+                    const float* z = at(MIX) + t * H * head + h * head;
+                    const float* x = z + P;
+                    const float* dr = at(DYN) + t * dyn;
+                    const double step = softplus(static_cast<double>(x[P]) + at(DT)[h]);
+                    const double decay = std::min(-softplus(x[P + 1]), -1e-4), trap = sig(x[P + 2]);
+                    const double kept = std::exp(decay * step);
+                    for (unsigned i = 0; i < S; ++i)
+                    {
+                        double a = angles[i] + std::tanh(static_cast<double>(dr[2 * R * N + i])) * pi * step;
+                        angles[i] = a - 2 * pi * std::floor((a + pi) / (2 * pi));
+                    }
+                    auto turned = [&](const float* rows, metal_buffer& norm, metal_buffer& shift) {
+                        std::vector<double> v(R * N);
+                        for (unsigned r = 0; r < R; ++r)
+                        {
+                            double ss = 0;
+                            for (unsigned i = 0; i < N; ++i) ss += static_cast<double>(rows[r * N + i]) * rows[r * N + i];
+                            for (unsigned i = 0; i < N; ++i)
+                                v[r * N + i] = rows[r * N + i] / std::sqrt(ss / N + eps) * at(norm)[i]
+                                    + at(shift)[(h * R + r) * N + i];
+                            for (unsigned i = 0; i < S; ++i)
+                            {
+                                double &a = v[r * N + i], &b = v[r * N + N / 2 + i];
+                                const double c = a * std::cos(angles[i]) - b * std::sin(angles[i]);
+                                b = a * std::sin(angles[i]) + b * std::cos(angles[i]);
+                                a = c;
+                            }
+                        }
+                        return v;
+                    };
+                    const auto k = turned(dr, BN, BB), q = turned(dr + R * N, CN, CB);
+                    for (unsigned p = 0; p < P; ++p)
+                    {
+                        double sum = 0;
+                        auto of = [&](metal_buffer& b, unsigned r) { return static_cast<double>(at(b)[(h * R + r) * P + p]); };
+                        for (unsigned i = 0; i < N; ++i)
+                        {
+                            double& c = lines[p * N + i];
+                            c *= kept;
+                            for (unsigned r = 0; r < R; ++r)
+                                c += (1 - trap) * step * kept * inputs[p] * of(MX, r) * writes[r * N + i]
+                                    + trap * step * x[p] * of(MX, r) * k[r * N + i];
+                        }
+                        for (unsigned r = 0; r < R; ++r)
+                        {
+                            double o = static_cast<double>(at(SK)[h]) * x[p] * of(MX, r);
+                            for (unsigned i = 0; i < N; ++i) o += lines[p * N + i] * q[r * N + i];
+                            const double open = z[p] * of(MZ, r);
+                            sum += open * sig(open) * o * of(MO, r);
+                        }
+                        worse(e_out, at(OUT)[(t * H + h) * P + p], sum, std::max(1.0, std::fabs(sum)));
+                    }
+                    std::copy(k.begin(), k.end(), writes);
+                    for (unsigned p = 0; p < P; ++p) inputs[p] = x[p];
+                }
+            }
+        std::vector<double> raw(T * wide);
+        for (unsigned t = 0; t < T; ++t)
+            for (unsigned h = 0; h < KV; ++h)
+                for (unsigned i = 0; i < hd; ++i)
+                {
+                    double& v = raw[(t * KV + h) * hd + i];
+                    for (unsigned r = 0; r < A; ++r)
+                        v += static_cast<double>(at(WA)[(t * KV + h) * A + r]) * at(WB)[(t * A + r) * hd + i] / A;
+                    worse(e_rows, at(RAW)[(t * KV + h) * hd + i], v, 1);
+                }
+        for (unsigned g = 0; g < 2; ++g)
+            for (int j = 0; j < segments[3 * g + 2]; ++j)
+                for (unsigned c = 0; c < wide; ++c)
+                {
+                    const unsigned t = static_cast<unsigned>(segments[3 * g + 1] + j);
+                    double& before = state[segments[3 * g] * slot + tail + c];
+                    const double a = len[t] <= 1 ? 0 : sig(at(SH)[t * KV + c / hd]);
+                    worse(e_shift, at(K)[t * wide + c], a * before + (1 - a) * raw[t * wide + c], 1);
+                    before = raw[t * wide + c];
+                }
+        for (unsigned t = 0; t < T; ++t)
+        {
+            for (unsigned c = 0; c < NH * hd; ++c)
+                worse(e_heat, at(Q)[t * NH * hd + c], q0[t * NH * hd + c] * at(HS)[c / hd] * at(TS)[t], 1);
+            for (unsigned g = 0; g < KV; ++g)
+                for (unsigned u = 0; u < useful; ++u)
+                    for (unsigned i = 0; i < hd; ++i)
+                    {
+                        const float* rows = at(CTX) + (t * KV + g) * group * hd + i;
+                        const size_t o = ((t * KV + g) * useful + u) * hd + i;
+                        const double open = static_cast<double>(at(GA)[o]) + 0.7f;
+                        const double clean = rows[u * hd] - sig(at(NO)[t * KV + g]) * rows[useful * hd];
+                        worse(e_gate, at(Y)[o], open * sig(open) * clean, 1);
+                    }
+        }
+        // Hors des deux mémoires, rien ne doit bouger : state y garde la valeur de départ.  Un angle vaut son tour près.
+        for (size_t i = 0; i < state.size(); ++i)
+        {
+            const size_t in = i % slot;
+            double off = std::fabs(at(ST)[i] - state[i]);
+            if (in >= offset && in < offset + H * S) off = std::min(off, std::fabs(off - 2 * pi));
+            worse(e_state, off, 0, std::max(1.0, std::fabs(state[i])));
+        }
+        const std::string of = " (" + std::to_string(d) + ", " + std::to_string(H) + " heads of " + std::to_string(P) + "x"
+            + std::to_string(N) + ", rank " + std::to_string(R) + "): largest error ";
+        check(e_square < 1e-5, "relu_square" + of + sci(e_square));
+        check(e_level < 1e-5, "level_rows and raise_rows" + of + sci(e_level));
+        check(e_turn < 1e-5, "turn_towards" + of + sci(e_turn));
+        check(e_state < 1e-4, "mamba3 and shift_rows memories" + of + sci(e_state));
+        check(e_out < 1e-4, "mamba3 outputs" + of + sci(e_out));
+        check(e_rows < 1e-5, "factor_rows" + of + sci(e_rows));
+        check(e_shift < 1e-5, "shift_rows" + of + sci(e_shift));
+        check(e_heat < 1e-5, "heat_queries" + of + sci(e_heat));
+        check(e_gate < 1e-5, "signal_gate" + of + sci(e_gate));
+    }
+
     // Les calculs propres à Mistral 5, contre les formules de cpu_mistral5.cpp en double précision.
     void test_mistral(metal_device& gpu, unsigned d, unsigned H, unsigned S, unsigned V, unsigned N, float decay_min)
     {
@@ -1023,7 +1246,7 @@ namespace
         facteur par token dans prepare_queries (la température de l'attention de Mistral 3).  Fork pour macOS, 2026-11-22.
     */
     void test_attention(metal_device& gpu, kv_format format, long hd = 128, unsigned rep = 4, long pool_hd = 0,
-        bool temperature = false, unsigned window = 0)
+        bool temperature = false, unsigned window = 0, float cap = 0)
     {
         if (pool_hd == 0) pool_hd = hd;
         const bool q8 = format == kv_format::q8;
@@ -1049,6 +1272,8 @@ namespace
         layout.scales = pool.scales_offset(false, layer, 0) - pool.slab_offset(false, layer, 0);
         // La fenêtre glissante (Gemma 3) : le token de longueur seen voit ses window dernières positions.
         layout.window = window;
+        // Le plafond doux des scores (Olala) : chaque chemin de l'attention doit l'appliquer, ou refuser.
+        layout.cap = cap;
 
         std::vector<float> keys(L * heads * hd), values(L * heads * hd);
         for (auto& v : keys) v = uniform(-2.0f, 2.0f);
@@ -1230,6 +1455,7 @@ namespace
                     }
                     double d = 0;
                     for (long i = 0; i < hd; ++i) d += static_cast<double>(qr[i]) * kf[i];
+                    if (cap > 0) d = cap * std::tanh(d / cap);
                     s[p] = d;
                     mx = std::max(mx, d);
                 }
@@ -1253,14 +1479,15 @@ namespace
         check(worst < 1e-4, std::string("attention ") + (q8 ? "q8" : "f16") + ", heads of " + std::to_string(hd)
             + (pool_hd != hd ? " in a pool of " + std::to_string(pool_hd) : std::string())
             + ", rep " + std::to_string(rep) + (temperature ? ", temperature" : "")
-            + (window ? ", window " + std::to_string(window) : std::string()) + ", over " + std::to_string(L)
+            + (window ? ", window " + std::to_string(window) : std::string())
+            + (cap > 0 ? ", capped" : "") + ", over " + std::to_string(L)
             + " positions in blocks of " + std::to_string(B) + ", " + std::to_string(T) + " tokens: largest error "
             + sci(worst));
         // Les tuiles calculent en demi-précision (requêtes, clés, valeurs et poids du softmax), d'où la marge.
         check(worst_tiles < 1e-3, std::string("attention in tiles ") + (q8 ? "q8" : "f16") + ", heads of " + std::to_string(hd)
             + (pool_hd != hd ? " in a pool of " + std::to_string(pool_hd) : std::string())
-            + ", rep " + std::to_string(rep) + (temperature ? ", temperature" : "") + ", " + std::to_string(n_tiles)
-            + " tiles: largest error " + sci(worst_tiles));
+            + ", rep " + std::to_string(rep) + (temperature ? ", temperature" : "") + (cap > 0 ? ", capped" : "")
+            + ", " + std::to_string(n_tiles) + " tiles: largest error " + sci(worst_tiles));
         if (flat_taken)
             check(worst_flat < 1e-3, std::string("attention_flat ") + (q8 ? "q8" : "f16") + ", heads of " + std::to_string(hd)
                 + (pool_hd != hd ? " in a pool of " + std::to_string(pool_hd) : std::string())
@@ -1358,6 +1585,8 @@ int main()
     test_hyper(*gpu, 100);
     test_mistral(*gpu, 3072, 24, 128, 64, 3, 0.0f);
     test_mistral(*gpu, 100, 3, 32, 20, 2, -0.5f);
+    test_olala(*gpu, 1536, 48, 64, 128, 4, 64, 4, 4, 64, 8);
+    test_olala(*gpu, 100, 3, 20, 36, 3, 13, 2, 2, 32, 3);
     // Un début de passe au milieu d'un groupe, moins de groupes que le budget, des notes égales, le vrai budget de 512.
     test_index_attention(*gpu, kv_format::q8, 256, 8, 303, 6, 20, false);
     test_index_attention(*gpu, kv_format::f16, 256, 8, 303, 6, 20, true);
@@ -1389,6 +1618,9 @@ int main()
     // Une fenêtre glissante qui coupe les positions vues (Gemma 3 : 1 024 ; ici 100 sur 300).
     test_attention(*gpu, kv_format::q8, 256, 4, 0, false, 100);
     test_attention(*gpu, kv_format::f16, 128, 4, 0, false, 100);
+    // Le plafond doux des scores (Olala), assez bas pour mordre sur presque tous.
+    test_attention(*gpu, kv_format::q8, 128, 4, 0, false, 0, 0.5f);
+    test_attention(*gpu, kv_format::f16, 128, 4, 0, false, 0, 0.5f);
     /*
         Les pas non multiples de 16 octets (sujet 1.3, éprouvé le 2026-12-07) : MPS les accepte dans les quatre
         formes, avec la même justesse qu'alignés (8e-08), ce qui lève l'obstacle supposé de l'attention tête par
