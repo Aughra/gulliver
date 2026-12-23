@@ -92,16 +92,13 @@ namespace gulliver
             "attention_nax_8_256", "mm_id_nax64_q4_K", "mm_id_nax64_q5_K", "mm_id_nax64_q6_K", "mm_id_nax64_q8_0",
             "mm_id_nax64_q5_0", "mm_id_nax64_q5_1", "mm_id_nax64_iq4_xs",
             "mm_id_nax64_q2_K", "mm_id_nax64_q3_K", "mm_id_nax64_iq3_xxs", "mm_id_nax64_iq3_s", "mm_id_nax64_iq2_s", "mm_id_nax64_mxfp4",
-            "mm_id_nax128_q4_K", "mm_id_nax128_q5_K", "mm_id_nax128_q6_K",
-            "mm_id_nax128_q8_0", "mm_id_nax128_q5_0", "mm_id_nax128_q5_1", "mm_id_nax128_iq4_xs",
-            "mm_id_nax128_q2_K", "mm_id_nax128_q3_K", "mm_id_nax128_iq3_xxs", "mm_id_nax128_iq3_s", "mm_id_nax128_iq2_s", "mm_id_nax128_mxfp4",
             "mv_nax_q4_K", "mv_nax_q6_K", "mv_nax_q5_K", "mv_nax_q8_0", "mv_nax_q5_0", "mv_nax_iq4_xs",
             "kv_gather", "attention_flat_64", "attention_flat_128", "attention_flat_split",
             "attention_flat_split_512", "mv_nax4_q4_K", "mv_nax4_q6_K", "mv_nax4_q5_K", "mv_nax4_q8_0", "mv_nax4_q5_0",
             "mv_nax4_iq4_xs" };
-        // mm_id_nax, après les douze attention_nax : tuiles de 64 cases, puis de 128 ; puis mv_nax, dans l'ordre des
+        // mm_id_nax, après les douze attention_nax : tuiles de 64 cases ; puis mv_nax, dans l'ordre des
         // formats des noyaux mv_*_n.
-        const int nax_mm_id = 12, nax_mm_id_128 = 25, nax_mv = 38, nax_kv_gather = 44, nax_flat = 45, nax_mv4 = 49;
+        const int nax_mm_id = 12, nax_mv = 25, nax_kv_gather = 31, nax_flat = 32, nax_mv4 = 36;
         // Les simdgroups d'une tuile d'attention_nax, 16 lignes de requête chacun (GULLIVER_NAX_SG pour les essais).
         unsigned nax_simdgroups()
         {
@@ -156,7 +153,8 @@ namespace gulliver
             "attention_groups_1_64", "attention_groups_2_64", "attention_groups_4_64", "attention_groups_1_128", "attention_groups_2_128", "attention_groups_4_128",
             "attention_groups_1_256", "attention_groups_2_256", "attention_groups_4_256",
             "mv_q2_K_id", "mv_q3_K_id", "mv_iq3_xxs_id", "mv_iq3_s_id", "mv_iq2_s_id", "mv_mxfp4_id",
-            "streams_read", "streams_write", "clamped_square", "layer_norm", "delta_product" };
+            "streams_read", "streams_write", "clamped_square", "layer_norm", "delta_product",
+            "index_scores_weighted" };
         enum kernel_index
         {
             k_mv_q4_K, k_mv_q6_K, k_mv_q4_K_n, k_mv_q6_K_n, k_rms_norm, k_add_bias, k_silu_mul, k_rope, k_kv_store, k_prepare_queries,
@@ -179,7 +177,8 @@ namespace gulliver
             k_hyper_norm, k_hyper_act, k_hyper_mix, k_hyper_write, k_ngram_gate, k_ngram_conv, k_ngram_keep,
             k_index_groups, k_index_keep, k_index_scores, k_index_select, k_attention_groups,
             k_mv_q2_K_id = k_attention_groups + 9, k_mv_q3_K_id, k_mv_iq3_xxs_id, k_mv_iq3_s_id, k_mv_iq2_s_id, k_mv_mxfp4_id,
-            k_streams_read, k_streams_write, k_clamped_square, k_layer_norm, k_delta_product, k_count
+            k_streams_read, k_streams_write, k_clamped_square, k_layer_norm, k_delta_product,
+            k_index_scores_weighted, k_count
         };
 
         // La variante de l'attention pour rep têtes de requête par tête de clés et valeurs et des têtes de hd
@@ -364,7 +363,6 @@ namespace gulliver
         void* cmds = nullptr;     // le tampon de commandes, l'encodeur et le relevé par noyau, tenus par Swift
         // Les produits groupés des experts sur les accélérateurs (moe_group() le décide pour matmul_id()).
         bool mm_nax = false;
-        unsigned mm_tt = 64;
 
         // Les noyaux vont à un encodeur de calcul, que ferme un produit de Metal Performance Shaders.
         void use(int k)
@@ -934,8 +932,8 @@ namespace gulliver
         impl_->grid(n, 1, 1);
     }
 
-    void metal_device::commands::layer_norm(metal_view x, metal_view weights, metal_view bias, unsigned width,
-        unsigned rows, float eps)
+    void metal_device::commands::layer_norm(metal_view x, metal_view weights, metal_view bias, metal_view out,
+        unsigned width, unsigned rows, float eps)
     {
         if (rows == 0) return;
         struct { uint32_t width; float eps; } const a = { width, eps };
@@ -944,6 +942,7 @@ namespace gulliver
         impl_->bind(weights, 1);
         impl_->bind(bias, 2);
         impl_->args(a, 3);
+        impl_->bind(out, 4);
         impl_->groups(rows, 1, 1, 32);
     }
 
@@ -1033,21 +1032,24 @@ namespace gulliver
     }
 
     void metal_device::commands::index_select(metal_view q, metal_view groups, metal_view lengths, metal_view scores,
-        metal_view picked, unsigned tokens, const index_layout& l)
+        metal_view picked, unsigned tokens, const index_layout& l, const metal_view* weights)
     {
         if (tokens == 0) return;
-        impl_->use(k_index_scores);
+        index_layout a = l;
+        a.weighted = weights ? 1 : 0;
+        impl_->use(weights ? k_index_scores_weighted : k_index_scores);
         impl_->bind(q, 0);
         impl_->bind(groups, 1);
         impl_->bind(lengths, 2);
         impl_->bind(scores, 3);
-        impl_->args(l, 4);
+        impl_->args(a, 4);
+        if (weights) impl_->bind(*weights, 5);
         impl_->grid(l.stride, tokens, 1);
         impl_->use(k_index_select);
         impl_->bind(scores, 0);
         impl_->bind(lengths, 1);
         impl_->bind(picked, 2);
-        impl_->args(l, 3);
+        impl_->args(a, 3);
         impl_->groups(tokens, 1, 1, 256);
     }
 
@@ -1088,7 +1090,7 @@ namespace gulliver
         // Les dimensions des tuiles de mm_id (MM_TT, MM_NR, MM_KC dans metal_kernels.metal).
         const unsigned mm_tile_slots = 16, mm_tile_rows = 32, mm_tile_cols = 64;
         // mm_id_nax (accélérateurs du M5) : 64 cases et 64 lignes par tuile, 32 colonnes à la fois.
-        const unsigned mm_nax_rows = 64, mm_nax_cols = 64;
+        const unsigned mm_nax_rows = 64, mm_nax_cols = 64, mm_nax_slots = 64;
     }
 
     bool metal_device::commands::matvec_id(gulliver::ggml_type type, metal_view W, long rows, long cols,
@@ -1152,13 +1154,6 @@ namespace gulliver
            jusqu'au prochain moe_group().  GULLIVER_NO_NAX_MM garde mm_id pour les mesures. */
         static const bool no_nax_mm = std::getenv("GULLIVER_NO_NAX_MM") != nullptr;
         impl_->mm_nax = !no_nax_mm && !impl_->device->nax.empty() && rows_a % mm_nax_rows == 0 && rows_b % mm_nax_rows == 0;
-        // Tuiles de 64 cases (GULLIVER_NAX_MM_TT=128 pour les mesures : mesuré sur Qwen3-30B-A3B, 128 cases perdent
-        // à 512 tokens, 831-834 contre 1 143-1 149 tokens/s, comme à 4 096, 1 188-1 190 contre 1 369-1 371).
-        static const unsigned forced_tt = [] {
-            const char* v = std::getenv("GULLIVER_NAX_MM_TT");
-            return v ? static_cast<unsigned>(std::atoi(v)) : 0u;
-        }();
-        impl_->mm_tt = forced_tt == 128 ? 128u : 64u;
         const unsigned tile_rows = impl_->mm_nax ? mm_nax_rows : mm_tile_rows;
         impl_->use(k_moe_group);
         impl_->bind(ids, 0);
@@ -1171,7 +1166,7 @@ namespace gulliver
         impl_->bind(counts, 0);
         impl_->bind(work, 1);
         impl_->bind(dispatch, 2);
-        const tiles_args b = { experts, rows_a / tile_rows, rows_b / tile_rows, impl_->mm_nax ? impl_->mm_tt : mm_tile_slots };
+        const tiles_args b = { experts, rows_a / tile_rows, rows_b / tile_rows, impl_->mm_nax ? mm_nax_slots : mm_tile_slots };
         impl_->args(b, 3);
         impl_->groups(1, 1, 1, 256);
     }
@@ -1204,7 +1199,7 @@ namespace gulliver
             throw std::invalid_argument("metal_device: a grouped expert product of other sizes than its kernel takes");
         if (impl_->mm_nax && (rows % mm_nax_rows != 0 || cols % mm_nax_cols != 0))
             throw std::invalid_argument("metal_device: a grouped expert product that its tiles do not fit");
-        if (impl_->mm_nax) impl_->use_nax((impl_->mm_tt == 128 ? nax_mm_id_128 : nax_mm_id) + (k - k_mm_id_q4_K));
+        if (impl_->mm_nax) impl_->use_nax(nax_mm_id + (k - k_mm_id_q4_K));
         else impl_->use(k);
         impl_->bind(W, 0);
         impl_->bind(x, 1);
@@ -1215,7 +1210,7 @@ namespace gulliver
         const mm_args a = { expert_bytes, static_cast<unsigned>(row_bytes), static_cast<unsigned>(cols), x_stride, x_div,
             y_stride, capacity };
         impl_->args(a, 6);
-        impl_->groups_indirect(dispatch, which == 0 ? 0 : 3 * sizeof(uint32_t), impl_->mm_nax ? 2 * impl_->mm_tt : 128);
+        impl_->groups_indirect(dispatch, which == 0 ? 0 : 3 * sizeof(uint32_t), impl_->mm_nax ? 2 * mm_nax_slots : 128);
         return true;
     }
 

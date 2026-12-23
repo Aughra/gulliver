@@ -2,6 +2,18 @@
 
 Gulliver, le service de chat local pour macOS sur puce Apple, dérivé d'Albireo Community Edition (Cydral Technology) et maintenu par papy cyber. Les numéros suivent la gestion sémantique des versions : majeur pour une rupture, mineur pour une fonction nouvelle, correctif pour une correction. Les versions sont présentées de la plus récente à la plus ancienne. (Les sections antérieures à la 6.0.0 nomment le service « Albireo », son nom avant le renommage.)
 
+## 9.26.0
+
+### Performances
+
+- **Mistral 5 Nano reste sur le GPU au-delà de 2 048 positions**, donc dans les longues conversations et avec un document
+  joint. Mesures sur 4 096 tokens : lecture 370 tokens par seconde contre 48 sur le processeur, écriture 33 contre 3.
+  Perplexité sur ce texte : 5,678 sur le GPU, 5,684 sur le processeur.
+- Retrait d'un réglage de mesure des accélérateurs du M5 (tuiles de 128), qui calculait faux et n'était jamais employé
+  par le service.
+
+---
+
 ## 9.25.1
 
 ### Sécurité

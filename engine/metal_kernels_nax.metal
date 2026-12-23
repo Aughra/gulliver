@@ -714,7 +714,7 @@ template [[host_name("attention_flat_split_512")]] [[kernel]] void attention_fla
 // ---------------------------------------------------------------------------------------------
 // Le produit groupé des experts des prompts sur les accélérateurs (chantier Vitesse, V3) : comme mm_id de
 // metal_kernels.metal (y[s][r] = sum_i W_e[r][i] x[s / x_div][i] pour les cases s d'une tuile, e leur expert), mais
-// par tuiles de TT cases (64 ou 128, au lieu de 16 : les poids d'un expert sont relus et développés quatre à huit fois
+// par tuiles de TT cases (64 au lieu de 16 : les poids d'un expert sont relus et développés quatre fois
 // moins souvent) et 64 lignes de poids, les produits par matmul2d.  Les cases de la tuile et les poids développés en demi-précision passent par la
 // mémoire de threadgroup, MMN_KC colonnes à la fois ; chaque simdgroup calcule 16 cases x 64 lignes.  Grille : (lignes / 64,
 // tuiles), TT / 16 simdgroups.  Les tuiles viennent de moe_tiles, réglé sur TT cases.
@@ -768,6 +768,7 @@ kernel void mm_id_nax(device const uchar* W [[buffer(0)]], device const float* x
     // Chaque fil charge XPT valeurs d'une case et WPT poids d'une ligne par passage.
     constexpr uint NTH = TT * 2, WPT = MMN_NR * MMN_KC / NTH, WPR = MMN_KC / WPT;
     constexpr uint XPT = TT * MMN_KC / NTH, XPR = MMN_KC / XPT;
+    static_assert(WPT >= 8 && XPT >= 4, "un fil charge au moins un groupe de 8 poids et de 4 valeurs");
     const uint xt = tid / XPR, xc = (tid % XPR) * XPT;
     const int xr = src[xt];
     device const float* xrow = xr >= 0 ? x + ulong(uint(xr) / a.x_div) * a.x_stride : x;
@@ -846,11 +847,6 @@ MM_ID_NAX(q4_K, fmt_q4_K, 64) MM_ID_NAX(q5_K, fmt_q5_K, 64) MM_ID_NAX(q6_K, fmt_
 MM_ID_NAX(q5_0, fmt_q5_0, 64) MM_ID_NAX(q5_1, fmt_q5_1, 64) MM_ID_NAX(iq4_xs, fmt_iq4_xs, 64)
 MM_ID_NAX(q2_K, fmt_q2_K, 64) MM_ID_NAX(q3_K, fmt_q3_K, 64) MM_ID_NAX(iq3_xxs, fmt_iq3_xxs, 64)
 MM_ID_NAX(iq3_s, fmt_iq3_s, 64) MM_ID_NAX(iq2_s, fmt_iq2_s, 64) MM_ID_NAX(mxfp4, fmt_mxfp4, 64)
-MM_ID_NAX(q4_K, fmt_q4_K, 128) MM_ID_NAX(q5_K, fmt_q5_K, 128) MM_ID_NAX(q6_K, fmt_q6_K, 128)
-MM_ID_NAX(q8_0, fmt_q8_0, 128) MM_ID_NAX(q5_0, fmt_q5_0, 128)
-MM_ID_NAX(q5_1, fmt_q5_1, 128) MM_ID_NAX(iq4_xs, fmt_iq4_xs, 128)
-MM_ID_NAX(q2_K, fmt_q2_K, 128) MM_ID_NAX(q3_K, fmt_q3_K, 128) MM_ID_NAX(iq3_xxs, fmt_iq3_xxs, 128)
-MM_ID_NAX(iq3_s, fmt_iq3_s, 128) MM_ID_NAX(iq2_s, fmt_iq2_s, 128) MM_ID_NAX(mxfp4, fmt_mxfp4, 128)
 
 // ---------------------------------------------------------------------------------------------
 // Les produits des petits lots (2 à 16 tokens : les étapes de plusieurs séquences, les brouillons) sur les

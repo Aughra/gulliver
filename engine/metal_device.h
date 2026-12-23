@@ -337,14 +337,15 @@ namespace gulliver
             /*!
                 Mistral 5 (9.24.0), comme cpu_mistral5.cpp : streams_read donne à un bloc la somme pesée et normalisée
                 des copies, streams_write les mélange et leur ajoute sa sortie y.  clamped_square est l'activation de
-                ses blocs, layer_norm la norme centrée des clés de son index.  delta_product tient la mémoire de chaque
+                ses blocs, layer_norm la norme centrée des clés de son index (out peut être x).  delta_product tient la mémoire de chaque
                 tête d'une couche linéaire, après gdn_conv : N corrections par token, puis la lecture, sa porte z et sa
                 norme (H * V valeurs par token dans out).
             !*/
             void streams_read(metal_view x, metal_view norm, metal_view y, unsigned tokens, const streams_layout& l);
             void streams_write(metal_view x, metal_view y, unsigned tokens, const streams_layout& l);
             void clamped_square(metal_view x, unsigned n);
-            void layer_norm(metal_view x, metal_view weights, metal_view bias, unsigned width, unsigned rows, float eps);
+            void layer_norm(metal_view x, metal_view weights, metal_view bias, metal_view out, unsigned width,
+                unsigned rows, float eps);
             void delta_product(metal_view mix, metal_view alpha, metal_view beta, metal_view z, metal_view states,
                 metal_view segments, unsigned n_segments, metal_view dt_bias, metal_view ssm_a, metal_view norm,
                 metal_view out, const delta_layout& l);
@@ -369,6 +370,7 @@ namespace gulliver
                 uint32_t first = 0;    // la position du premier token de la passe
                 uint32_t count = 0;    // ses tokens
                 uint32_t stride = 0;   // les notes d'un token : autant que de groupes complets, au moins
+                uint32_t weighted = 0; // tenu par index_select : 1 quand les têtes ont des poids
             };
             /*!
                 L'attention à index de Qwen 4 (9.19.1), comme cpu_runtime::indexed_attention() et sparse_attention(),
@@ -376,14 +378,15 @@ namespace gulliver
                 ligne p % group.  index_groups écrit la moyenne des clés de chaque groupe que la passe achève (à
                 normaliser et tourner par qk_norm_rope) ; index_keep avance tail (out peut être tail) ; index_select
                 note les groupes complets d'avant chaque token (scores, stride par token) et range les budget
-                meilleurs, dans l'ordre des positions, dans picked ; attention_groups fait l'attention de chaque
+                meilleurs, dans l'ordre des positions, dans picked (weights : un poids signé par token et par
+                tête, pour Mistral 5, dont les groupes font une position) ; attention_groups fait l'attention de chaque
                 token sur ces groupes et sur les positions du groupe inachevé.  parts couvre budget * group +
                 group - 1 positions au plus par tranches de part_len.
             !*/
             void index_groups(metal_view tail, metal_view keys, metal_view out, const index_layout& l);
             void index_keep(metal_view tail, metal_view keys, metal_view out, const index_layout& l);
             void index_select(metal_view q, metal_view groups, metal_view lengths, metal_view scores,
-                metal_view picked, unsigned tokens, const index_layout& l);
+                metal_view picked, unsigned tokens, const index_layout& l, const metal_view* weights = nullptr);
             void attention_groups(metal_view q, metal_view region, metal_view blocks, metal_view lengths,
                 metal_view picked, unsigned table_stride, unsigned tokens, unsigned rep, unsigned parts,
                 unsigned q_stride, metal_view partial, metal_view ctx, const kv_layout& layout,

@@ -3662,6 +3662,27 @@ passe pas par ce noyau : c'était l'ordre des passes. En l'inversant, l'écart d
 
 **Mac ou Windows** : propre au Mac.
 
+### Changement 92 : la sélection des positions sur le GPU, pour Mistral 5 au-delà de 2 048 positions (Gulliver 9.26.0)
+
+Au-delà de 2 048 positions, les couches d'attention de Mistral 5 ne regardent que les positions les mieux notées par un
+index. Le GPU refusait ces séquences, et le processeur reprenait tout le calcul.
+
+- **Quoi** : noyau `index_scores_weighted` (notes signées et pondérées, rangées en entiers qui gardent l'ordre),
+  `index_select` sur 32 bits, normalisation à sortie séparée (`engine/metal_kernels.metal`) ; branchement dans
+  `engine/cpu_runtime_metal.cpp`.
+- **Exactitude** : perplexité du vrai modèle sur 4 096 tokens (un morceau) : 5,6777 sur le GPU, 5,6839 sur le processeur,
+  5,7021 avec llama.cpp sur le processeur. Qwen3-4B et Qwen3.5-4B : perplexité inchangée.
+
+| Mac mini M5 Pro, Mistral 5 Nano en IQ3_XXS, 4 096 tokens | Lecture | Écriture |
+|---|---|---|
+| Avant (processeur) | 47,6 tokens/s | 3,1 tokens/s |
+| Après (GPU) | 369,8 | 33,1 |
+
+Une seule série de mesures, non alternée : l'écart (×8 et ×11) dépasse de loin les variations relevées d'une séance à
+l'autre.
+
+**Mac ou Windows** : propre au Mac.
+
 ### Bilan
 
 | Sur le M2, 8 fils, modèle 2B | Moteur d'origine | Avec les noyaux du fork |

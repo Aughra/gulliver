@@ -2977,19 +2977,20 @@ struct layer_norm_args
     float eps;
 };
 
-// La norme centrée d'une ligne, avec ses poids et son biais : un simdgroup par ligne.
-kernel void layer_norm(device float* x [[buffer(0)]], device const float* w [[buffer(1)]],
-    device const float* b [[buffer(2)]], constant layer_norm_args& a [[buffer(3)]],
+// La norme centrée d'une ligne, avec ses poids et son biais : un simdgroup par ligne.  out peut être x.
+kernel void layer_norm(device const float* x [[buffer(0)]], device const float* w [[buffer(1)]],
+    device const float* b [[buffer(2)]], constant layer_norm_args& a [[buffer(3)]], device float* out [[buffer(4)]],
     uint row [[threadgroup_position_in_grid]], uint lane [[thread_index_in_simdgroup]])
 {
-    device float* xr = x + ulong(row) * a.width;
+    device const float* xr = x + ulong(row) * a.width;
+    device float* y = out + ulong(row) * a.width;
     float s = 0;
     for (uint i = lane; i < a.width; i += 32) s += xr[i];
     const float mean = simd_sum(s) / float(a.width);
     s = 0;
     for (uint i = lane; i < a.width; i += 32) s += (xr[i] - mean) * (xr[i] - mean);
     const float scale = 1.0f / sqrt(simd_sum(s) / float(a.width) + a.eps);
-    for (uint i = lane; i < a.width; i += 32) xr[i] = (xr[i] - mean) * scale * w[i] + b[i];
+    for (uint i = lane; i < a.width; i += 32) y[i] = (xr[i] - mean) * scale * w[i] + b[i];
 }
 
 // Les couches linéaires de Mistral 5, disposées comme commands::delta_layout.
@@ -3144,6 +3145,7 @@ struct index_args
     uint first;    // la position du premier token de la passe
     uint count;    // ses tokens
     uint stride;   // les notes d'un token
+    uint weighted; // 1 : des notes signées, rangées par index_scores_weighted()
 };
 
 // La moyenne des clés de chaque groupe que la passe achève ; qk_norm_rope la normalise et la tourne ensuite.
@@ -3190,10 +3192,31 @@ kernel void index_scores(device const float* q [[buffer(0)]], device const float
     scores[ulong(p.y) * a.stride + p.x] = fabs(sum);
 }
 
+// Comme index_scores(), chaque tête comptant avec son poids, qui peut être négatif (Mistral 5).  La note est rangée en
+// entier sans signe du même ordre : le bit de signe levé pour une note positive, tous les bits retournés pour une
+// négative, et un zéro négatif compté comme zéro.
+kernel void index_scores_weighted(device const float* q [[buffer(0)]], device const float* groups [[buffer(1)]],
+    device const int* lengths [[buffer(2)]], device uint* scores [[buffer(3)]], constant index_args& a [[buffer(4)]],
+    device const float* weights [[buffer(5)]], uint2 p [[thread_position_in_grid]])
+{
+    if (p.x >= uint(lengths[p.y]) / a.group) return;
+    device const float4* key = (device const float4*)(groups + ulong(p.x) * a.width);
+    float sum = 0;
+    for (uint h = 0; h < a.heads; ++h)
+    {
+        device const float4* r = (device const float4*)(q + (ulong(p.y) * a.heads + h) * a.width);
+        float s = 0;
+        for (uint e = 0; e < a.width / 4; ++e) s += dot(r[e], key[e]);
+        sum += max(0.0f, s) * weights[p.y * a.heads + h];
+    }
+    const uint bits = as_type<uint>(sum);
+    scores[ulong(p.y) * a.stride + p.x] = sum == 0.0f ? 0x80000000u : bits >> 31 ? ~bits : bits | 0x80000000u;
+}
+
 // Les budget groupes de meilleure note de chaque token, dans l'ordre des positions, le plus ancien l'emportant à
-// égalité.  Une note est positive : ses bits se comparent comme un entier, et la plus petite note retenue se trouve
-// en fixant ses 31 bits un à un, chaque essai comptant les notes qui l'atteignent.  Un threadgroup par token, chaque
-// fil prenant une plage de groupes qui se suivent.
+// égalité.  Une note est positive, ou rangée par index_scores_weighted() : ses bits se comparent comme un entier, et
+// la plus petite note retenue se trouve en fixant ses 31 bits (32 avec des poids) un à un, chaque essai comptant les
+// notes qui l'atteignent.  Un threadgroup par token, chaque fil prenant une plage de groupes qui se suivent.
 kernel void index_select(device const uint* scores [[buffer(0)]], device const int* lengths [[buffer(1)]],
     device int* picked [[buffer(2)]], constant index_args& a [[buffer(3)]], uint t [[threadgroup_position_in_grid]],
     uint tid [[thread_index_in_threadgroup]], uint threads [[threads_per_threadgroup]],
@@ -3208,7 +3231,7 @@ kernel void index_select(device const uint* scores [[buffer(0)]], device const i
     const uint b0 = min(n, tid * chunk), b1 = min(n, b0 + chunk);
     device const uint* s = scores + ulong(t) * a.stride;
     uint limit = 0;
-    for (int bit = 30; bit >= 0; --bit)
+    for (int bit = a.weighted ? 31 : 30; bit >= 0; --bit)
     {
         const uint tried = limit | (1u << bit);
         uint c = 0;

@@ -1,3 +1,11 @@
+## 2026-12-23 — Garder Mistral 5 sur le GPU dans les longues conversations (9.26.0)
+
+- **Quoi** : la sélection des positions au-delà de 2 048 se calcule sur le GPU ; la variante de mesure `GULLIVER_NAX_MM_TT=128` est retirée.
+- **Fichiers** : `engine/metal_kernels.metal`, `engine/metal_kernels_nax.metal`, `engine/metal_device.{h,cpp}`, `engine/cpu_runtime_metal.cpp`, `tests/test_metal.cpp`, `tests/test_runtime.cpp`, version, documents.
+- **Pourquoi** : étape m8 du plan `logs/plan-mistral5.md` ; avec un document joint, le modèle retombait sur le processeur. La variante 128 calculait faux (chaque fil chargeait 4 poids par groupes de 8, donc aucun) et allait moins vite.
+- **Étapes** : vrai modèle à 4 096 tokens, service arrêté : perplexité 5,6777 sur le GPU, 5,6839 sur le processeur, 5,7021 pour llama.cpp b13642 (processeur) ; lecture 369,8 tokens/s (47,6 avant), écriture 33,1 (3,1 avant). Qwen3-4B et Qwen3.5-4B : perplexité identique. Test complet.
+- **À savoir** : une seule série de mesures. Pas d'épisode de blog à cette étape : ces chiffres iront dans celui qui racontera le résultat du lundi 28 décembre.
+
 ## 2026-12-23 — Mettre DOMPurify à jour (9.25.1)
 
 - **Quoi** : DOMPurify 3.4.17 → 3.5.1, seule bibliothèque changée. Sert au carnet seulement.

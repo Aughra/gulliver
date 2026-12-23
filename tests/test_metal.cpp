@@ -15,7 +15,9 @@
     compilent pas (fork pour macOS, 2026-11-22 : un échec de compilation passait pour un « skipped »).
 */
 
+#include <bit>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -504,7 +506,7 @@ namespace
         c->streams_read(X, W, Y, T, l);
         c->streams_write(X, U, T, l);
         c->clamped_square(Q, T * d);
-        c->layer_norm(LN, LW, LB, ID, T, 1e-6f);
+        c->layer_norm(LN, LW, LB, LN, ID, T, 1e-6f);
         c->delta_product(MIX, AL, BE, Z, ST, SEG, 2, DT, A, NO, OUT, dl);
         c->finish();
 
@@ -701,18 +703,19 @@ namespace
 
     /*
         L'attention à index de Qwen 4 (9.19.1) : une séquence de L positions dont une passe calcule les T dernières, à
-        partir d'une position qui n'est pas forcément le début d'un groupe.  La référence suit cpu_qwen4.cpp, en double
+        partir d'une position qui n'est pas forcément le début d'un groupe.  signed_heads : Mistral 5, des groupes d'une
+        position et un poids signé par tête, dont la note est rangée en entier.  La référence suit cpu_qwen4.cpp, en double
         précision pour l'attention.
     */
     void test_index_attention(metal_device& gpu, kv_format format, long hd, unsigned rep, long L, unsigned T,
-        unsigned budget, bool ties)
+        unsigned budget, bool ties, bool signed_heads = false)
     {
         const bool q8 = format == kv_format::q8;
-        const long heads = 2, B = 16, ID = 128, IH = 4, G = 4, layer = 1, P0 = L - T;
+        const long heads = 2, B = 16, ID = 128, IH = 4, G = signed_heads ? 1 : 4, layer = 1, P0 = L - T;
         const unsigned H = static_cast<unsigned>(heads) * rep;
         const std::string of = std::string(q8 ? " q8" : " f16") + ", heads of " + std::to_string(hd) + ", rep "
             + std::to_string(rep) + ", " + std::to_string(T) + " tokens up to " + std::to_string(L) + ", "
-            + std::to_string(budget) + " groups" + (ties ? ", ties" : "");
+            + std::to_string(budget) + " groups" + (ties ? ", ties" : "") + (signed_heads ? ", signed heads" : "");
 
         // Les clés de l'index : la moyenne des groupes achevés et les dernières lignes gardées.
         std::vector<float> index_keys(static_cast<size_t>(L * ID));
@@ -733,6 +736,12 @@ namespace
         if (ties)
             for (long b = 7; b < nb; ++b) std::copy_n(gk + b % 7 * ID, ID, gk + b * ID);
         for (long i = 0; i < T * IH * ID; ++i) iq[i] = uniform(-1.0f, 1.0f);
+        // Un token sur trois n'a que des poids négatifs ; un sur trois, que des zéros négatifs : tout est à égalité.
+        metal_buffer IW = gpu.allocate(sizeof(float) * T * IH);
+        float* iw = static_cast<float*>(IW.contents());
+        for (long i = 0; i < T * IH; ++i)
+            iw[i] = i / IH % 3 == 1 ? uniform(-1.0f, -0.1f) : i / IH % 3 == 2 ? -0.0f : uniform(-1.0f, 1.0f);
+        const metal_view weights = IW;
 
         metal_device::commands::index_layout x;
         x.width = ID;
@@ -805,7 +814,7 @@ namespace
             auto c = gpu.begin();
             c->index_groups(TAIL, IK, MEAN, x);
             c->index_keep(TAIL, IK, TAIL, x);
-            c->index_select(IQ, GK, LEN, SCORES, PICKED, T, x);
+            c->index_select(IQ, GK, LEN, SCORES, PICKED, T, x, signed_heads ? &weights : nullptr);
             c->attention_groups(Q, region, TABLE, LEN, PICKED, table_stride, T, rep, 1, q_stride, PART, C1, layout, x, most);
             c->attention_groups(Q, region, TABLE, LEN, PICKED, table_stride, T, rep, parts, q_stride, PART, CN, layout, x);
             c->finish();
@@ -832,7 +841,14 @@ namespace
         for (unsigned t = 0; t < T; ++t)
         {
             const long length = P0 + t + 1, complete = length / G, k = std::min<long>(budget, complete);
-            const float* s = static_cast<const float*>(SCORES.contents()) + t * nb;
+            std::vector<float> s(static_cast<size_t>(nb));
+            std::memcpy(s.data(), static_cast<const float*>(SCORES.contents()) + t * nb, sizeof(float) * s.size());
+            if (signed_heads)
+                for (float& v : s)
+                {
+                    const uint32_t bits = std::bit_cast<uint32_t>(v);
+                    v = std::bit_cast<float>(bits >> 31 ? bits & 0x7fffffffu : ~bits);
+                }
             for (long b = 0; b < complete; ++b)
             {
                 double sum = 0, mag = 0;
@@ -845,13 +861,13 @@ namespace
                         d += m;
                         mag += std::fabs(m);
                     }
-                    sum += std::max(0.0, d);
+                    sum += std::max(0.0, d) * (signed_heads ? static_cast<double>(iw[t * IH + h]) : 1.0);
                 }
-                e_score = std::max(e_score, std::fabs(s[b] - sum) / mag);
+                e_score = std::max(e_score, std::fabs(s[static_cast<size_t>(b)] - sum) / mag);
             }
             std::vector<long> order(static_cast<size_t>(complete));
             for (long b = 0; b < complete; ++b) order[static_cast<size_t>(b)] = b;
-            std::stable_sort(order.begin(), order.end(), [&](long a, long b) { return s[a] > s[b]; });
+            std::stable_sort(order.begin(), order.end(), [&](long a, long b) { return s[static_cast<size_t>(a)] > s[static_cast<size_t>(b)]; });
             order.resize(static_cast<size_t>(k));
             std::sort(order.begin(), order.end());
             const int* picked = static_cast<const int*>(PICKED.contents()) + t * budget;
@@ -1348,6 +1364,10 @@ int main()
     test_index_attention(*gpu, kv_format::q8, 128, 4, 30, 30, 5, false);
     test_index_attention(*gpu, kv_format::f16, 64, 2, 41, 1, 20, false);
     test_index_attention(*gpu, kv_format::q8, 256, 8, 3001, 5, 512, true);
+    test_index_attention(*gpu, kv_format::q8, 256, 8, 301, 6, 80, false, true);
+    test_index_attention(*gpu, kv_format::f16, 256, 8, 303, 9, 80, true, true);
+    test_index_attention(*gpu, kv_format::q8, 64, 4, 30, 30, 20, false, true);
+    test_index_attention(*gpu, kv_format::q8, 256, 8, 3001, 4, 2048, true, true);
     test_attention(*gpu, kv_format::q8);
     test_attention(*gpu, kv_format::f16);
     test_attention(*gpu, kv_format::q8, 512, 8);

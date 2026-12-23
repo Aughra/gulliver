@@ -326,8 +326,8 @@ namespace
             check_qwen4(rt, tokens, whole, tolerance, metal_device::max_tokens, name, allowed);
             if (cfg.mistral5)
             {
-                // Au-delà du budget de l'index, le processeur continue avec la mémoire et les clés que le GPU a écrites.
-                // Des passes de 24 tokens au moins : en dessous, il arrondit ses produits à des entiers.
+                // Au-delà du budget de l'index, chaque token choisit les positions qu'il lit : des prompts, une passe qui
+                // franchit la limite, puis des étapes de 8 tokens au plus.
                 std::vector<int> longer = tokens;
                 while (static_cast<long>(longer.size()) < cfg.index_budget + 200) longer.push_back(longer[longer.size() - 700]);
                 const long end = static_cast<long>(longer.size());
@@ -335,7 +335,7 @@ namespace
                 reading across;
                 const int far = rt.create_sequence();
                 long at = 0;
-                for (const long to : { 900L, cfg.index_budget - 20, cfg.index_budget + 30, end })
+                for (const long to : { 900L, cfg.index_budget - 20, cfg.index_budget + 30, end - 16, end - 8, end - 3, end - 2, end })
                 {
                     read_on(rt, far, longer, at, to - at, metal_device::max_tokens, across);
                     at = to;
@@ -347,6 +347,15 @@ namespace
                 const stats d2 = compare(expected.data(), across.logits.data(), static_cast<long>(across.at.size()), cfg.vocab);
                 report((name + ", beyond the index").c_str(), d2);
                 expect(d2.max_abs <= std::max(allowed, tolerance * std::max(1.0, d2.scale)), name + ", beyond the index");
+                // D'une seule passe sur une suite neuve : des logits identiques diraient que le processeur l'a prise.
+                reading single;
+                const int fresh = rt.create_sequence();
+                read_on(rt, fresh, longer, 0, end, metal_device::max_tokens, single);
+                rt.release_sequence(fresh);
+                const stats d3 = compare(all.data() + (end - 1) * cfg.vocab, single.logits.data() + single.logits.size() - cfg.vocab, 1, cfg.vocab);
+                report((name + ", beyond the index in one pass").c_str(), d3);
+                expect(d3.max_abs > 0, name + ", beyond the index, computed by the GPU");
+                expect(d3.max_abs <= std::max(allowed, tolerance * std::max(1.0, d3.scale)), name + ", beyond the index in one pass");
             }
             // Une passe qui échoue rend le modèle au processeur.
             expect(rt.gpu_use().state == "on", name + ", no pass failed");

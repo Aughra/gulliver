@@ -147,6 +147,7 @@ Si m6 n'est pas fini dimanche, le modèle passe lundi sur le processeur, plus le
 
 ## Avancement
 
+- 2026-12-23 : **m8 fait (9.26.0)** : à 4 096 tokens sur le GPU, perplexité 5,6777 (processeur : 5,6839 ; llama.cpp : 5,7021), lecture 369,8 tokens/s, écriture 33,1. Le plan est fini ; reste à lire la mesure du lundi 28.
 - 2026-12-23 : **m7 fait (9.25.0)** : refus d'un modèle qui ne tient pas, page, import et essais par le service, mesure de la semaine essayée sur Mistral et un petit modèle. Répétition de la mesure de la semaine (512 tokens, un tour, Mac chargé à 15-19) : code 0, service relancé, réglages identiques, conseil intact. Mistral : écriture 31,8 tokens/s, perplexité 7,76 (8 morceaux), épreuve 100/100, cybersécurité 4/10 (3 échecs sur 32). Qwen3.5 4B : 54,7 tokens/s, 11,50, 92/100, 6/10. La lecture de Mistral y était donnée à 58 tokens/s : `bench_runtime` chronométrait la première lecture, poids encore à charger. Il en fait maintenant une à part (« first read ») : 48 et 103 tokens/s la première fois, 362 ensuite, deux fois sur deux ; Qwen3.5 4B : 1 011 à 1 154, puis 1 184 à 1 200. À 4 096 tokens, Mistral passe sur le processeur : lecture 48 tokens/s, écriture 3,1 (un essai, Mac chargé, swap presque plein) ; la mesure du lundi donnera ce chiffre-là aussi.
 - 2026-12-23 : **m6 fait (9.24.0)** : calcul sur le GPU, perplexité 10,0566 (llama.cpp : 10,0571), écriture 35 à 36 tokens/s ; les autres modèles ne changent pas. m7 en cours.
 - 2026-12-23 : **m4 et m5 faits (9.23.0)** : vrai fichier au processeur (10,0320), formats des experts sur le GPU.
