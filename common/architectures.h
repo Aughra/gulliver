@@ -15,12 +15,13 @@ namespace gulliver
         pour le service (host/models.cpp, qui écarte du catalogue les modèles qu'il ne pourrait pas charger
         et refuse de les télécharger).  Une architecture ajoutée au moteur s'ajoute ici.
     */
-    inline constexpr std::array<std::string_view, 19> supported_architectures = {
+    inline constexpr std::array<std::string_view, 20> supported_architectures = {
         "llama", "mistral", "mistral3", "granite",
         "qwen2", "qwen3", "qwen3vl",
         "mixtral", "granitemoe", "qwen3moe", "qwen3vlmoe",
         "phi3",
         "qwen35", "qwen35moe", "qwen4exp",
+        "nemochonk",
         "gemma4", "gemma3",
         "lfm2", "lfm2moe",
     };

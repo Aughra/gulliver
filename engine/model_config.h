@@ -247,6 +247,29 @@ namespace gulliver
         std::vector<uint64_t> ple_head_offsets;
         std::vector<uint64_t> ple_head_sizes;
 
+        /*
+            Mistral 5 (nemochonk), calculé par cpu_mistral5.cpp.  Le courant résiduel d'un token est fait de
+            hc_streams copies, relues par une somme pesée et réécrites par une petite matrice de mélange.  Chaque
+            couche mélange les tokens de l'une de ces deux façons :
+            - « Gated DeltaProduct » (conv_layers à 1) : une mémoire par tête de ssm_head_dim clés sur
+              ssm_value_head valeurs, corrigée ssm_updates fois par token, donc sans cache de clés et valeurs ;
+            - attention à une seule tête de clés et valeurs, sans rotation des positions, dont l'index note chaque
+              position passée (index_group à 1) au-delà de index_budget.
+            Suivent, selon la couche, des experts (moe_layers), un bloc dense (ffn_widths) ou rien.  Les experts
+            travaillent dans moe_latent valeurs, leur mélange est multiplié par experts_scale, et
+            router_bias_on_logits dit si le biais du choix s'ajoute avant la sigmoïde ou après.  decay_min, s'il est
+            négatif, borne le logarithme de l'oubli.
+        */
+        bool mistral5 = false;
+        long ssm_updates = 0;
+        long ssm_value_head = 0;
+        double decay_min = 0.0;
+        double layer_norm_eps = 1e-6;
+        long moe_latent = 0;
+        double experts_scale = 1.0;
+        bool router_bias_on_logits = false;
+        std::vector<char> moe_layers;
+
         std::vector<char> swa_layers;
         long sliding_window = 0;
         long head_dim_swa = 0;
@@ -257,9 +280,9 @@ namespace gulliver
         long d_per_layer = 0;
         double final_softcap = 0.0;
 
-        bool qwen4() const { return hc_streams > 0; }
+        bool qwen4() const { return hc_streams > 0 && !mistral5; }
         // Les valeurs du courant résiduel d'un token, toutes copies comprises.
-        long stream_width() const { return qwen4() ? hc_streams * d_model : d_model; }
+        long stream_width() const { return hc_streams > 0 ? hc_streams * d_model : d_model; }
         long ple_heads() const { return (ple_ngram - 1) * ple_heads_per_ngram; }
         bool is_moe() const { return n_experts > 0; }
         bool swa_layer(long li) const { return !swa_layers.empty() && swa_layers[static_cast<size_t>(li)] != 0; }
@@ -293,7 +316,11 @@ namespace gulliver
             return full_attention_interval > 0 && (li + 1) % full_attention_interval != 0;
         }
         // Les couches à experts (les premières de LFM2-MoE restent denses).
-        bool moe_layer(long li) const { return is_moe() && li >= n_dense_lead; }
+        bool moe_layer(long li) const
+        {
+            if (!moe_layers.empty()) return moe_layers[static_cast<size_t>(li)] != 0;
+            return is_moe() && li >= n_dense_lead;
+        }
         long n_attention_layers() const
         {
             long n = 0;
@@ -301,8 +328,12 @@ namespace gulliver
             return n;
         }
         // Les canaux de la convolution d'une couche linéaire : requêtes, clés, puis valeurs.
-        long ssm_conv_dim() const { return (2 * ssm_k_heads + ssm_v_heads) * ssm_head_dim; }
-        long ssm_value_dim() const { return ssm_v_heads * ssm_head_dim; }
+        long ssm_conv_dim() const
+        {
+            if (mistral5) return ssm_v_heads * (ssm_head_dim + ssm_updates * (ssm_head_dim + ssm_value_head));
+            return (2 * ssm_k_heads + ssm_v_heads) * ssm_head_dim;
+        }
+        long ssm_value_dim() const { return ssm_v_heads * (mistral5 ? ssm_value_head : ssm_head_dim); }
         // Les floats de l'état d'une séquence pour une couche linéaire : la fenêtre de la convolution, puis
         // une matrice par tête de valeurs (aucune pour la convolution courte de LFM2).
         long ssm_conv_state() const
@@ -311,7 +342,7 @@ namespace gulliver
         }
         long ssm_state_floats() const
         {
-            return lfm2 ? ssm_conv_state() : ssm_conv_state() + ssm_v_heads * ssm_head_dim * ssm_head_dim;
+            return lfm2 ? ssm_conv_state() : ssm_conv_state() + ssm_value_dim() * ssm_head_dim;
         }
         // Qwen 4 : le début d'un groupe de l'index, pas encore résumé, d'une couche d'attention.
         long index_tail_floats() const { return qwen4() ? index_group * index_dim : 0; }

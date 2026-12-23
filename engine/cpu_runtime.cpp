@@ -128,6 +128,13 @@ namespace gulliver
         {
             const std::string p = "blk." + std::to_string(i) + ".";
             layer& L = layers_[static_cast<size_t>(i)];
+            if (cfg_.mistral5)
+            {
+                load_mistral5_layer(f, i);
+                if (cfg_.linear_layer(i)) linear_slot_[static_cast<size_t>(i)] = n_linear++;
+                else kv_slot_[static_cast<size_t>(i)] = n_attention++;
+                continue;
+            }
             // Qwen4 n'a ni norme d'avant l'attention ni norme d'avant les experts : ses hyper-connexions en tiennent lieu.
             if (cfg_.qwen4()) load_qwen4_layer(f, i);
             else L.attn_norm = f.floats(p + "attn_norm.weight", static_cast<size_t>(d));
@@ -275,6 +282,7 @@ namespace gulliver
             states_.bytes = bytes;
         }
         // LFM2 range sa norme finale sous token_embd_norm, comme le relève llama.cpp (LLM_TENSOR_OUTPUT_NORM_LFM2).
+        if (cfg_.mistral5) out_read_ = f.floats("hc_head_read.weight", static_cast<size_t>(cfg_.hc_streams));
         if (cfg_.qwen4()) load_qwen4_output(f);
         else output_norm_ = f.floats(cfg_.lfm2 ? "token_embd_norm.weight" : "output_norm.weight", static_cast<size_t>(d));
         token_embd_ = f.matrix("token_embd.weight", cfg_.vocab, d);
@@ -401,7 +409,7 @@ namespace gulliver
             drop_checkpoints(s, -1);
             if (logs_.size() < sequences_.size()) logs_.resize(sequences_.size());
             logs_[static_cast<size_t>(s)] = token_log();
-            if (cfg_.qwen4()) cut_index_groups(s, 0);
+            if (cfg_.index_heads > 0) cut_index_groups(s, 0);
         }
         return s;
     }
@@ -523,7 +531,7 @@ namespace gulliver
                 for (const checkpoint& c : checkpoints_[static_cast<size_t>(src)])
                     if (c.position == length) from = &c;
             if (length != 0 && length != s.length && !from) return false;
-            if (cfg_.qwen4()) copy_index_groups(src, dst, length);
+            if (cfg_.index_heads > 0) copy_index_groups(src, dst, length);
             drop_checkpoints(dst, -1);
             if (length == 0) std::memset(state_of(dst), 0, state_slot_bytes_);
             else if (length == s.length) std::memcpy(state_of(dst), state_of(src), state_slot_bytes_);
@@ -1828,7 +1836,7 @@ namespace gulliver
         const float eps = static_cast<float>(cfg_.rms_eps);
         const float rs = static_cast<float>(cfg_.residual_scale);
         if (scratch_.empty()) scratch_.resize(1);
-        if (cfg_.qwen4() && (!batch.positions.empty() || !batch.embedding_rows.empty() || !batch.bidirectional.empty()))
+        if (cfg_.hc_streams > 0 && (!batch.positions.empty() || !batch.embedding_rows.empty() || !batch.bidirectional.empty()))
             throw std::runtime_error("cpu_runtime: this model reads tokens of text only");
 
         // Positions des tokens, qui prolongent leurs séquences.
@@ -1941,7 +1949,8 @@ namespace gulliver
         const forward_batch* active = &batch;
         // Qwen4 a sa propre boucle (cpu_qwen4.cpp).
         if (cfg_.qwen4()) run_qwen4_layers(batch);
-        for (long li = cfg_.qwen4() ? cfg_.n_layers : 0; li < cfg_.n_layers; ++li)
+        if (cfg_.mistral5) run_mistral5_layers(batch);
+        for (long li = cfg_.hc_streams > 0 ? cfg_.n_layers : 0; li < cfg_.n_layers; ++li)
         {
             const layer& L = layers_[static_cast<size_t>(li)];
             const long slot = kv_slot_[static_cast<size_t>(li)];
@@ -2101,7 +2110,7 @@ namespace gulliver
         const long R = static_cast<long>(batch.logit_rows.size());
         hidden_out_.resize(static_cast<size_t>(R * d));
         // Celles de Qwen4 viennent déjà de sa dernière hyper-connexion.
-        for (long r = cfg_.qwen4() ? R : 0; r < R; ++r)
+        for (long r = cfg_.hc_streams > 0 ? R : 0; r < R; ++r)
         {
             const long t = active == &narrowed ? narrowed.logit_rows[static_cast<size_t>(r)]
                                                : batch.logit_rows[static_cast<size_t>(r)];

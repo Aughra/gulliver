@@ -262,6 +262,37 @@ namespace
         expect(rt.kv_bytes_used() == 0, name + ", every block returned");
     }
 
+    void synthetic_mistral5(const std::string& folder)
+    {
+        const std::string path = folder + "test_runtime_mistral5.gguf";
+        const gulliver_test::tiny_gguf model = gulliver_test::tiny_gguf_writer().build_mistral5();
+        if (!model.save(path, model.bytes))
+        {
+            expect(false, "write the small Mistral 5 model");
+            return;
+        }
+        {
+            auto file = std::make_shared<model_file>(path);
+            const model_config cfg = read_model_config(*file);
+            std::printf("%s\n", describe(cfg).c_str());
+            const long T = 900;
+            std::vector<int> tokens(static_cast<size_t>(T));
+            uint32_t state = 11;
+            for (auto& t : tokens)
+            {
+                state = state * 1664525u + 1013904223u;
+                t = static_cast<int>((state >> 8) % 257);
+            }
+            thread_pool pool(4);
+            for (const kv_format kv : { kv_format::f16, kv_format::q8 })
+            {
+                cpu_runtime rt(file, cfg, pool, size_t(64) << 20, 16, kv);
+                check_qwen4(rt, tokens, run_whole(rt, tokens), 1e-3, T, kv == kv_format::q8 ? "mistral5, 8 bits" : "mistral5");
+            }
+        }
+        std::remove(path.c_str());
+    }
+
     void synthetic_qwen4(const std::string& folder, bool wide)
     {
         const std::string path = folder + "test_runtime_qwen4.gguf";
@@ -388,6 +419,7 @@ namespace
         std::remove(path.c_str());
         synthetic_qwen4(folder, false);
         synthetic_qwen4(folder, true);
+        synthetic_mistral5(folder);
         if (failures)
         {
             std::printf("%d checks FAILED\n", failures);

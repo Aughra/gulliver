@@ -1,3 +1,11 @@
+## 2026-12-23 — Calculer Mistral 5 sur le processeur (9.22.0)
+
+- **Quoi** : lecture des réglages et des poids de l'architecture `nemochonk`, et son calcul complet sur le processeur ; reprise d'une conversation à un point de contrôle et copie de séquence comprises.
+- **Fichiers** : `engine/cpu_mistral5.cpp` (nouveau), `engine/cpu_runtime.{h,cpp}`, `engine/cpu_qwen4.cpp`, `engine/cpu_runtime_metal.cpp`, `engine/model_config.{h,cpp}`, `common/architectures.h`, `host/hub.cpp`, `host/model_assess.cpp`, `CMakeLists.txt`, `tests/tiny_gguf.h`, `tests/test_runtime.cpp`, documents.
+- **Pourquoi** : étape m3 du plan `logs/plan-mistral5.md`.
+- **Étapes** : petit modèle inventé (4 couches) comparé à une référence indépendante en double précision : perplexité 357,2348 contre 357,1523 à 512 positions, 370,7918 contre 370,7702 à 32 (llama.cpp : 357,0163 et 366,7651). `test_runtime synthetic` passe, mémoire de contexte en demi-précision et sur 8 bits. Test complet : 150 étapes réussies, aucun échec.
+- **À savoir** : ces perplexités ont été relevées avec des têtes d'attention de 16 valeurs ; le petit modèle du dépôt en a 32 depuis (la mémoire sur 8 bits range par paquets de 32). L'écart restant avec la référence (2e-4 en relatif) n'est pas expliqué ; la demi-précision de la mémoire de contexte est la cause probable. Le vrai modèle n'est pas encore essayé (m4).
+
 ## 2026-12-23 — Lire les formats de poids et le langage de Mistral 5 (9.21.0)
 
 - **Quoi** : formats IQ3_XXS, IQ3_S, IQ2_S et MXFP4 sur le processeur ; découpage `tekken-num3` ; format de discussion de Mistral 5 (outils, niveau de raisonnement), réglages conseillés du modèle.

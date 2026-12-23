@@ -261,6 +261,7 @@ namespace gulliver
                      return false;
                  }())
             why = "query heads grouped otherwise";
+        else if (cfg_.mistral5) why = "the layers of Mistral 5";
         else if (cfg_.d_model % 256 != 0 || cfg_.q_dim() % 256 != 0 || !layer_widths())
             why = "widths that are not multiples of 256";
         else if (gemma4 && cfg_.d_per_layer > 0 && (cfg_.d_per_layer % 4 != 0 || layers_[0].ple_gate.type != gulliver::ggml_type::F32

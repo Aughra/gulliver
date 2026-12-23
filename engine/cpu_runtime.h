@@ -208,6 +208,14 @@ namespace gulliver
             std::vector<float> index_q_norm, index_k_norm;
             weight_matrix ngram_key, ngram_value;
             std::vector<float> ngram_norm_key, ngram_norm_query, ngram_norm_conv, ngram_conv;
+            /*
+                Mistral 5 (cpu_mistral5.cpp) : la lecture, l'écriture et le mélange des copies du courant résiduel
+                autour du mélange des tokens (0) et du bloc feed-forward (1), la lecture des experts ; le poids des
+                têtes de l'index et les biais de ses normes ; l'entrée et la sortie de l'espace des experts.
+            */
+            std::vector<float> stream_read[2], stream_write[2], stream_mix[2], experts_read;
+            weight_matrix index_proj, latent_down, latent_up;
+            std::vector<float> index_q_bias, index_k_bias;
             float out_scale = 1.0f;
             bool v_from_k = false;
         };
@@ -300,6 +308,19 @@ namespace gulliver
         void ngram_embedding(const forward_batch& batch);
         void indexed_attention(long li, const forward_batch& batch);
         void sparse_attention(long li, const forward_batch& batch);
+        // Mistral 5 (cpu_mistral5.cpp).
+        void load_mistral5_layer(const model_file& f, long li);
+        // Les couches sur les embeddings x_ ; les lignes demandées vont dans hidden_out_.
+        void run_mistral5_layers(const forward_batch& batch);
+        // La somme pesée des copies du courant de n tokens, normalisée ; et l'écriture de la sortie y d'un bloc.
+        void streams_read(const float* rows, long n, const std::vector<float>& weights, const std::vector<float>& norm,
+            float* y);
+        void streams_write(const float* y, long T, const std::vector<float>& mix, const std::vector<float>& weights);
+        // Les blocs lisent xn_ et écrivent dans tmp_ ; latent_experts lit aussi shortcut_.
+        void delta_product(const layer& L, long slot, const forward_batch& batch);
+        void single_key_attention(long li, const forward_batch& batch);
+        void clamped_ffn(const weight_matrix& up, const weight_matrix& down, long T, long width);
+        void latent_experts(const layer& L, long T);
         // Où commencent, dans l'état d'une séquence, les clés du groupe inachevé d'une couche d'attention, puis
         // l'état des n-grammes.
         size_t index_tail_offset(long slot) const;
@@ -458,6 +479,8 @@ namespace gulliver
         // couche d'attention, la clé d'index de chaque groupe complet de index_group positions.
         weight_matrix ngram_table_, out_hc_down_, out_hc_up_;
         std::vector<float> out_hc_norm_;
+        // Mistral 5 : les poids de la dernière lecture des copies du courant.
+        std::vector<float> out_read_;
         std::vector<std::vector<std::vector<float>>> index_groups_;
 
         // Tables rotatives : cos et sin pour chaque position calculée jusqu'ici.
@@ -472,6 +495,8 @@ namespace gulliver
 
         // Tampons de travail, réutilisés d'une passe à l'autre.
         aligned_floats x_, xn_, q_, k_, v_, ctx_, tmp_, gate_, up_;
+        // Mistral 5 : l'entrée des experts, la même et leur somme dans leur espace, et l'index (entrée, poids des têtes).
+        aligned_floats shortcut_, latent_, mixed_, index_x_, index_weights_;
         aligned_floats router_logits_, expert_x_, expert_gate_, expert_up_, expert_y_;
         // Gemma 4 26B-A4B : la sortie normalisée du bloc dense, et l'entrée du routeur.
         aligned_floats dense_out_, router_in_;

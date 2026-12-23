@@ -295,6 +295,141 @@ namespace gulliver_test
             return out_;
         }
 
+        // Un petit Mistral 5 (nemochonk) : trois couches linéaires (bloc dense, sans bloc, experts) et une attention
+        // à une tête de clés et valeurs, avec experts et index ; trois copies du courant.
+        tiny_gguf build_mistral5()
+        {
+            out_ = tiny_gguf();
+            const uint64_t d = 32, heads = 4, hd = 32, ff = 48, streams = 3, conv = 4;
+            const uint64_t groups = 2, state = 128, inner = groups * 64;
+            const uint64_t experts = 6, latent = 16, expert_ff = 40, index_heads = 2, index_dim = 16;
+            const std::vector<int32_t> dense = { 48, 0, 0, 0 }, routed = { 0, 40, 0, 40 }, kv_heads = { 0, 1, 0, 0 };
+            std::vector<std::string> tokens;
+            std::vector<int32_t> types;
+            vocabulary(tokens, types);
+            const uint64_t vocab = tokens.size();
+
+            std::vector<tensor> list;
+            list.push_back({ "token_embd.weight", { d, vocab } });
+            for (size_t l = 0; l < dense.size(); ++l)
+            {
+                const std::string p = "blk." + std::to_string(l) + ".";
+                auto add = [&](const char* name, const std::vector<uint64_t>& dims) { list.push_back({ p + name, dims }); };
+                add("attn_norm.weight", { d });
+                add("hc_attn_read.weight", { streams });
+                add("hc_attn_write.weight", { streams });
+                add("hc_attn_mix.weight", { streams, streams });
+                if (kv_heads[l] == 0)
+                {
+                    add("attn_q.weight", { d, groups * state });
+                    add("attn_k.weight", { d, 3 * groups * state });
+                    add("attn_v.weight", { d, 3 * inner });
+                    add("attn_gate.weight", { d, inner });
+                    add("attn_output.weight", { inner, d });
+                    add("ssm_conv1d.weight", { conv, groups * state + 3 * (groups * state + inner) });
+                    add("ssm_alpha.weight", { d, groups });
+                    add("ssm_beta.weight", { d, 3 * groups });
+                    add("ssm_a.weight", { groups });
+                    add("ssm_dt.bias", { groups });
+                    add("ssm_norm.weight", { inner });
+                }
+                else
+                {
+                    add("attn_q.weight", { d, heads * hd });
+                    add("attn_k.weight", { d, hd });
+                    add("attn_v.weight", { d, hd });
+                    add("attn_output.weight", { heads * hd, d });
+                    add("indexer.attn_k.weight", { d, index_dim });
+                    add("indexer.attn_q_b.weight", { d, index_heads * index_dim });
+                    add("indexer.proj.weight", { d, index_heads });
+                    add("indexer.k_norm.weight", { index_dim });
+                    add("indexer.k_norm.bias", { index_dim });
+                    add("indexer.q_norm.weight", { d });
+                    add("indexer.q_norm.bias", { d });
+                }
+                if (dense[l] == 0 && routed[l] == 0) continue;
+                add("ffn_norm.weight", { d });
+                add("hc_ffn_read.weight", { streams });
+                add("hc_ffn_write.weight", { streams });
+                add("hc_ffn_mix.weight", { streams, streams });
+                if (dense[l] > 0)
+                {
+                    add("ffn_up.weight", { d, ff });
+                    add("ffn_down.weight", { ff, d });
+                    continue;
+                }
+                add("hc_moe_read.weight", { streams });
+                add("ffn_pre_exp_norm.weight", { d });
+                add("ffn_gate_inp.weight", { d, experts });
+                add("exp_probs_b.bias", { experts });
+                add("ffn_latent_down.weight", { d, latent });
+                add("ffn_latent_up.weight", { latent, d });
+                add("ffn_routed_norm.weight", { latent });
+                add("ffn_up_exps.weight", { latent, expert_ff, experts });
+                add("ffn_down_exps.weight", { expert_ff, latent, experts });
+                add("ffn_up_shexp.weight", { d, expert_ff });
+                add("ffn_down_shexp.weight", { expert_ff, d });
+            }
+            list.push_back({ "hc_head_read.weight", { streams } });
+            list.push_back({ "output_norm.weight", { d } });
+            list.push_back({ "output.weight", { d, vocab } });
+
+            u32(0x46554747u);
+            u32(3);
+            u64(list.size());
+            const size_t kv_count_at = out_.bytes.size();
+            u64(0);
+            uint64_t kv = 0;
+            const std::string a = "nemochonk.";
+            auto number = [&](const std::string& k, uint64_t v) { kv_u32(a + k, static_cast<uint32_t>(v)); ++kv; };
+            auto real = [&](const std::string& k, float v) { kv_f32(a + k, v); ++kv; };
+            auto numbers = [&](const std::string& k, const std::vector<int32_t>& v) { kv_ints(a + k, v); ++kv; };
+            kv_str("general.architecture", "nemochonk"); ++kv;
+            kv_str("general.name", "tiny-mistral5"); ++kv;
+            kv_u32("general.alignment", 32); ++kv;
+            number("block_count", dense.size());
+            number("context_length", 4096);
+            number("embedding_length", d);
+            numbers("feed_forward_length", dense);
+            number("attention.head_count", heads);
+            numbers("attention.head_count_kv", kv_heads);
+            number("attention.key_length", hd);
+            number("attention.value_length", hd);
+            real("attention.layer_norm_rms_epsilon", 1e-5f);
+            real("attention.layer_norm_epsilon", 1e-6f);
+            real("rope.freq_base", 10000.0f);
+            number("expert_count", experts);
+            number("expert_used_count", 2);
+            number("expert_shared_count", 1);
+            numbers("expert_feed_forward_length", routed);
+            real("expert_weights_scale", 3.16f);
+            kv_bool(a + "expert_weights_norm", true); ++kv;
+            number("expert_gating_func", 2);
+            number("moe_latent_size", latent);
+            number("attention.indexer.head_count", index_heads);
+            number("attention.indexer.key_length", index_dim);
+            // L'index choisit dès la 65e position.
+            number("attention.indexer.top_k", 64);
+            number("ssm.conv_kernel", conv);
+            number("ssm.group_count", groups);
+            number("ssm.state_size", state);
+            number("ssm.time_step_rank", groups);
+            number("ssm.inner_size", inner);
+            kv_str(a + "router_bias_space", "score"); ++kv;
+            number("hyper_connection.count", streams);
+            number("vocab_size", vocab);
+            kv_str("tokenizer.ggml.model", "gpt2"); ++kv;
+            kv_str("tokenizer.ggml.pre", "tekken-num3"); ++kv;
+            kv_strings("tokenizer.ggml.tokens", tokens); ++kv;
+            kv_ints("tokenizer.ggml.token_type", types); ++kv;
+            kv_strings("tokenizer.ggml.merges", { "\xc4\xa0 t", "h e" }); ++kv;
+            kv_u32("tokenizer.ggml.eos_token_id", 258); ++kv;
+            kv_bool("tokenizer.ggml.add_bos_token", false); ++kv;
+            for (size_t i = 0; i < 8; ++i) out_.bytes[kv_count_at + i] = static_cast<unsigned char>(kv >> (8 * i));
+            write_tensors(list, false, true);
+            return out_;
+        }
+
     private:
         struct tensor { std::string name; std::vector<uint64_t> dims; };
         long head_dim_ = 16;
@@ -327,7 +462,8 @@ namespace gulliver_test
 
         // Les descriptions des tenseurs, en F32 (ou en Q8_0 pour ceux d'in_q8() si q8), puis leurs valeurs tirées
         // d'une suite fixe.
-        void write_tensors(const std::vector<tensor>& list, bool q8 = false)
+        // varied : les normes, les biais et ssm_a changent d'une valeur à l'autre, autour de 1 ou de -1.
+        void write_tensors(const std::vector<tensor>& list, bool q8 = false, bool varied = false)
         {
             uint64_t offset = 0;
             std::vector<uint64_t> offsets;
@@ -375,12 +511,14 @@ namespace gulliver_test
                     continue;
                 }
                 const bool norm = list[i].dims.size() == 1;
-                const bool decay = list[i].name.ends_with(".ssm_a");
+                const bool decay = list[i].name.ends_with(".ssm_a") || list[i].name.ends_with(".ssm_a.weight");
                 for (uint64_t k = 0; k < n; ++k)
                 {
                     state = state * 1664525u + 1013904223u;
                     // ssm_a est négatif : l'état d'une couche Gated DeltaNet s'efface avec le temps.
-                    const float v = decay ? -1.0f : norm ? 1.0f : (static_cast<float>(state >> 8) / 16777216.0f - 0.5f) * 0.4f;
+                    const float r = (static_cast<float>(state >> 8) / 16777216.0f - 0.5f) * 0.4f;
+                    const float one = varied ? 1.0f + r : 1.0f;
+                    const float v = decay ? -one : norm ? one : r;
                     unsigned char b[4];
                     std::memcpy(b, &v, 4);
                     out_.bytes.insert(out_.bytes.end(), b, b + 4);
@@ -444,6 +582,21 @@ namespace gulliver_test
             field("kv " + k, 8);
             u64(v);
         }
+        void kv_u32(const std::string& k, uint32_t v)
+        {
+            key(k, 4);
+            field("kv " + k, 4);
+            u32(v);
+        }
+
+        void kv_bool(const std::string& k, bool v)
+        {
+            str(k, "key " + k);
+            u32(7);
+            field("kv " + k, 1);
+            out_.bytes.push_back(v ? 1 : 0);
+        }
+
         void kv_f32(const std::string& k, float v)
         {
             key(k, 6);

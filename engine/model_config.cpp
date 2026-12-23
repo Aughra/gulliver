@@ -149,6 +149,135 @@ namespace gulliver
                 || (layer_state + tail) * c.n_layers + ple_state > (int64_t(1) << 29))
                 throw std::runtime_error("the states of the layers of this model are too large");
         }
+
+        /*
+            Les réglages de Mistral 5 (nemochonk), d'après ceux que lit llama.cpp (b13642).  Comme pour Qwen 4, ce
+            que le moteur ne calcule pas est refusé ici.  Trois nombres n'ont pas de clé dans le fichier : les trois
+            corrections par token, et la hauteur de l'écrêtage de l'activation (cpu_mistral5.cpp).
+        */
+        void read_mistral5_config(const model_file& f, model_config& c)
+        {
+            const gulliver::gguf_reader& g = f.reader();
+            const std::string a = c.arch;
+            auto refuse = [&](const std::string& what) {
+                throw std::runtime_error("this " + a + " model " + what + ", which this engine does not compute");
+            };
+            // Une valeur par couche ; un nombre seul vaut pour toutes.
+            auto per_layer = [&](const std::string& key, int64_t hi) {
+                const std::string k = a + "." + key;
+                std::vector<long> out(static_cast<size_t>(c.n_layers), 0);
+                if (!g.has(k)) throw std::runtime_error("the model metadata lacks " + k);
+                if (!g.at(k).is_array())
+                {
+                    std::fill(out.begin(), out.end(), bounded_int(g, k, 0, 0, hi));
+                    return out;
+                }
+                const std::vector<int64_t>& v = g.at(k).arr_int;
+                if (v.size() < out.size()) throw std::runtime_error("the model metadata holds an invalid " + k);
+                for (size_t i = 0; i < out.size(); ++i)
+                {
+                    if (v[i] < 0 || v[i] > hi) throw std::runtime_error("the model metadata holds an invalid " + k);
+                    out[i] = static_cast<long>(v[i]);
+                }
+                return out;
+            };
+
+            c.mistral5 = true;
+            c.n_layers = bounded_int(g, a + ".block_count", 0, 1, max_layers);
+            if (static_cast<size_t>(c.n_layers) > f.reader().tensors().size())
+                throw std::runtime_error("the model metadata announces more layers than the file holds");
+            if (bounded_int(g, a + ".nextn_predict_layers", 0, 0, max_layers) > 0)
+                refuse("holds its draft layers in the same file");
+            c.d_model = bounded_int(g, a + ".embedding_length", 0, 1, max_width);
+            c.ctx_train = bounded_int(g, a + ".context_length", 4096, 0, max_context);
+            c.rms_eps = finite_double(g, a + ".attention.layer_norm_rms_epsilon", 1e-5);
+            c.layer_norm_eps = finite_double(g, a + ".attention.layer_norm_epsilon", 1e-6);
+            if (c.rms_eps < 0 || c.layer_norm_eps < 0)
+                throw std::runtime_error("the model metadata holds a negative normalization epsilon");
+
+            c.hc_streams = bounded_int(g, a + ".hyper_connection.count", 0, 1, 64);
+            if (static_cast<int64_t>(c.hc_streams) * c.d_model > max_width)
+                throw std::runtime_error("the residual stream of this model is too wide");
+
+            // L'attention : une tête de clés et valeurs sur ses couches, aucune sur les autres.
+            c.n_heads = bounded_int(g, a + ".attention.head_count", 0, 1, max_heads);
+            c.n_kv_heads = 1;
+            c.head_dim = bounded_int(g, a + ".attention.key_length", 0, 2, max_head_dim);
+            c.head_dim_v = bounded_int(g, a + ".attention.value_length", c.head_dim, 2, max_head_dim);
+            if (c.head_dim % 2 != 0 || c.head_dim_v != c.head_dim) throw std::runtime_error("unsupported head geometry");
+            // Les tables de rotation sont dimensionnées d'après rope_dims, même si rien n'est tourné ici.
+            c.rope_dims = c.head_dim;
+            for (long n : per_layer("attention.head_count_kv", max_heads))
+            {
+                if (n > 1) refuse("has several key/value heads");
+                c.conv_layers.push_back(n == 0 ? 1 : 0);
+            }
+            c.index_heads = bounded_int(g, a + ".attention.indexer.head_count", 0, 1, max_heads);
+            c.index_dim = bounded_int(g, a + ".attention.indexer.key_length", 0, 1, max_head_dim);
+            c.index_budget = bounded_int(g, a + ".attention.indexer.top_k", 0, 1, max_context);
+            c.index_group = 1;
+
+            // Les couches linéaires.
+            c.ssm_conv_kernel = bounded_int(g, a + ".ssm.conv_kernel", 0, 2, 64);
+            c.ssm_v_heads = c.ssm_k_heads = bounded_int(g, a + ".ssm.group_count", 0, 1, 256);
+            c.ssm_head_dim = bounded_int(g, a + ".ssm.state_size", 0, 1, max_head_dim);
+            c.ssm_updates = 3;
+            const long inner = bounded_int(g, a + ".ssm.inner_size", 0, 1, max_width);
+            if (inner % c.ssm_v_heads != 0 || inner / c.ssm_v_heads > c.ssm_head_dim)
+                throw std::runtime_error("unsupported geometry of the linear layers");
+            c.ssm_value_head = inner / c.ssm_v_heads;
+            if (bounded_int(g, a + ".ssm.time_step_rank", c.ssm_v_heads, 1, 256) != c.ssm_v_heads)
+                refuse("shares the decay of its linear layers between heads");
+            c.decay_min = finite_double(g, a + ".ssm.decay_min", 0.0);
+            const int64_t state = static_cast<int64_t>(c.ssm_v_heads) * c.ssm_head_dim * c.ssm_value_head;
+            const int64_t window = static_cast<int64_t>(c.ssm_v_heads)
+                * (c.ssm_head_dim + c.ssm_updates * static_cast<int64_t>(c.ssm_head_dim + c.ssm_value_head))
+                * (c.ssm_conv_kernel - 1);
+            if (state + window > (int64_t(1) << 26)
+                || (state + window) * (c.n_layers - c.n_attention_layers()) > (int64_t(1) << 29))
+                throw std::runtime_error("the state of the linear layers of this model is too large");
+
+            // Le bloc feed-forward : des experts, un bloc dense, ou rien.
+            c.ffn_widths = per_layer("feed_forward_length", max_ffn);
+            c.d_ffn = *std::max_element(c.ffn_widths.begin(), c.ffn_widths.end());
+            c.n_experts = bounded_int(g, a + ".expert_count", 0, 0, max_experts);
+            if (c.is_moe())
+            {
+                for (long w : per_layer("expert_feed_forward_length", max_ffn))
+                {
+                    if (w > 0 && c.d_ffn_expert > 0 && w != c.d_ffn_expert) refuse("has experts of several widths");
+                    if (w > 0) c.d_ffn_expert = w;
+                    c.moe_layers.push_back(w > 0 ? 1 : 0);
+                }
+                for (long li = 0; li < c.n_layers; ++li)
+                    if (c.moe_layer(li) && c.layer_ffn(li) > 0) refuse("has a layer with both experts and a dense block");
+                if (c.d_ffn_expert == 0) throw std::runtime_error("the model metadata announces experts no layer holds");
+                c.n_experts_used = bounded_int(g, a + ".expert_used_count", 0, 1, c.n_experts);
+                if (bounded_int(g, a + ".expert_shared_count", 1, 0, max_experts) != 1)
+                    refuse("does not have exactly one shared expert");
+                c.d_ffn_shared = c.d_ffn_expert;
+                if (g.get_int(a + ".expert_gating_func", 2) != 2) refuse("does not weigh its experts with a sigmoid");
+                c.expert_sigmoid = true;
+                c.moe_latent = bounded_int(g, a + ".moe_latent_size", 0, 1, max_width);
+                c.experts_scale = finite_double(g, a + ".expert_weights_scale", 1.0);
+                const std::string space = g.get_str(a + ".router_bias_space", "score");
+                if (space != "score" && space != "logit") refuse("adds the bias of its router in the space '" + space + "'");
+                c.router_bias_on_logits = space == "logit";
+            }
+
+            if (g.has("tokenizer.ggml.tokens"))
+            {
+                const size_t n = g.at("tokenizer.ggml.tokens").arr_str.size();
+                if (n > static_cast<size_t>(max_vocab)) throw std::runtime_error("the vocabulary of the model is too large");
+                c.vocab = static_cast<long>(n);
+            }
+            else
+                c.vocab = bounded_int(g, a + ".vocab_size", 0, 0, max_vocab);
+            if (c.vocab <= 0) throw std::runtime_error("the model metadata is incomplete (missing dimensions)");
+            c.tied_embeddings = !f.has("output.weight");
+            c.chat_template = g.get_str("tokenizer.chat_template", "");
+            c.tokenizer_pre = g.get_str("tokenizer.ggml.pre", "");
+        }
     }
 
     model_config read_model_config(const model_file& f)
@@ -173,10 +302,17 @@ namespace gulliver
         const bool gemma3 = a == "gemma3";
         // LFM2 et LFM2-MoE (fork pour macOS) : convolutions courtes et attention, experts routés par sigmoïde.
         const bool lfm2 = a == "lfm2" || a == "lfm2moe";
+        // Mistral 5 : ses réglages n'ont presque rien de commun avec les autres, il a sa propre lecture.
+        const bool mistral5 = a == "nemochonk";
         // La liste commune au service (common/architectures.h) doit dire la même chose que ces familles.
         if (!architecture_supported(a) || (!llama_like && !qwen_like && !moe_arch && !phi && !qwen35 && !gemma4
-                && !gemma3 && !lfm2))
+                && !gemma3 && !lfm2 && !mistral5))
             throw std::runtime_error("the architecture '" + a + "' is not supported by this engine");
+        if (mistral5)
+        {
+            read_mistral5_config(f, c);
+            return c;
+        }
 
         if (!g.has(a + ".block_count") || !g.has(a + ".attention.head_count") || !g.has(a + ".embedding_length"))
             throw std::runtime_error("the model metadata is incomplete (missing dimensions)");
@@ -604,7 +740,12 @@ namespace gulliver
         if (c.dense_beside_experts) o << " beside the dense block";
         if (c.is_moe() && c.n_dense_lead > 0) o << " after " << c.n_dense_lead << " dense layers";
         if (c.expert_sigmoid) o << ", sigmoid routing";
-        if (c.lfm2)
+        if (c.mistral5)
+            o << ", " << c.hc_streams << " residual streams, " << c.n_layers - c.n_attention_layers()
+              << " gated deltaproduct layers (" << c.ssm_v_heads << " heads of " << c.ssm_head_dim << "x"
+              << c.ssm_value_head << ", conv " << c.ssm_conv_kernel << ") and " << c.n_attention_layers()
+              << " attention layers indexed beyond " << c.index_budget << " positions";
+        else if (c.lfm2)
             o << ", " << c.n_layers - c.n_attention_layers() << " short convolution layers of " << c.conv_kernel
               << " positions and " << c.n_attention_layers() << " attention layers";
         else if (c.recurrent())

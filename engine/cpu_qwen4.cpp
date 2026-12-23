@@ -512,7 +512,8 @@ namespace gulliver
         const float scale = cfg_.attention_scale > 0.0
             ? static_cast<float>(cfg_.attention_scale)
             : 1.0f / std::sqrt(static_cast<float>(hd));
-        const float score_scale = 1.0f / std::sqrt(static_cast<float>(ID));
+        // Mistral 5 pèse chaque tête de l'index, token par token, l'échelle comprise (single_key_attention).
+        const float score_scale = cfg_.mistral5 ? 1.0f : 1.0f / std::sqrt(static_cast<float>(ID));
         const long n = static_cast<long>(sparse_tokens_.size());
         token_sequences_.resize(batch.tokens.size());
         for (const auto& s : batch.segments)
@@ -542,7 +543,11 @@ namespace gulliver
             for (long b = 0; b < nb; ++b)
             {
                 float sum = 0.0f;
-                for (long h = 0; h < IH; ++h) sum += std::max(0.0f, qk_dot_f32(q + h * ID, groups.data() + b * ID, ID));
+                for (long h = 0; h < IH; ++h)
+                {
+                    const float dot = std::max(0.0f, qk_dot_f32(q + h * ID, groups.data() + b * ID, ID));
+                    sum += cfg_.mistral5 ? dot * index_weights_[static_cast<size_t>(t * IH + h)] : dot;
+                }
                 scores[static_cast<size_t>(b)] = sum * score_scale;
             }
             std::vector<long>& picked = selected_groups_[static_cast<size_t>(i)];
