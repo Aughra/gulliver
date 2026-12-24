@@ -42,6 +42,7 @@
 #include <vector>
 
 #include <fcntl.h>
+#include <libproc.h>
 #include <spawn.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -245,8 +246,17 @@ namespace gulliver::essai
         pid_t ppid = 0;
     };
 
+    // Le chemin entier du fichier qu'un programme exécute, vide si le système ne le donne pas.  ps, lui, rend le chemin tel
+    // qu'il a été tapé : « build/… » pour un programme lancé depuis le dépôt.
+    inline std::string real_path_of(pid_t pid)
+    {
+        char buf[PROC_PIDPATHINFO_MAXSIZE];
+        const int n = proc_pidpath(pid, buf, sizeof(buf));
+        return n > 0 ? std::string(buf, static_cast<size_t>(n)) : std::string();
+    }
+
     // {pid: (uid, secondes de calcul, exécutable, protégé, parent)} ; la protection se lit sur la ligne de commande
-    // entière (tous les scripts d'un interprète ont le même exécutable).
+    // entière (tous les scripts d'un interprète ont le même exécutable) et sur le vrai chemin du programme.
     inline std::map<pid_t, proc_info> processes()
     {
         std::map<pid_t, std::string> args;
@@ -271,6 +281,11 @@ namespace gulliver::essai
             bool safe = me.count(pid) || p.uid != getuid();
             for (const std::string& part : protected_parts())
                 safe = safe || p.path.find(part) != std::string::npos || cmd.find(part) != std::string::npos;
+            if (!safe)
+            {
+                const std::string real = real_path_of(pid);
+                for (const std::string& part : protected_parts()) safe = safe || real.find(part) != std::string::npos;
+            }
             p.safe = safe;
             procs[pid] = p;
         }
@@ -371,6 +386,13 @@ namespace gulliver::essai
             if (bench_running())
             {
                 // La mesure du lundi chauffe le Mac exprès : rien n'est compté pendant qu'elle tourne.
+                samples_.clear();
+                prev_ = procs;
+                return;
+            }
+            if (!samples_.empty() && now - samples_.back().time > c_.window / 4)
+            {
+                // Un trou (le Mac dormait, ou un relevé est resté bloqué) : un seul relevé ne dit rien de tout ce temps.
                 samples_.clear();
                 prev_ = procs;
                 return;

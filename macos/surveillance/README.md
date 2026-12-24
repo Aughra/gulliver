@@ -9,7 +9,9 @@ Toutes les 10 secondes, il relève la température de la puce (la sonde la plus 
 3. un **mail à l'administrateur** de Gulliver (`tools/mail_admin.h`, par Proton Mail Bridge) donne les chiffres, ce qui a été arrêté et les gros consommateurs protégés ;
 4. la surveillance repart d'une demi-heure vide.
 
-**Jamais arrêtés** : les programmes du système (ceux d'un autre utilisateur ; l'agent n'a d'ailleurs pas le droit de les arrêter), le service de Gulliver, le tunnel de Cloudflare, Proton Mail Bridge, VS Code, Claude, les programmes de Gulliver (`build/macos-gulliver/bin/`), llama.cpp, MLX, le Finder, le Dock, le Terminal et le surveillant lui-même (la protection se lit sur la ligne de commande entière). Les programmes construits dans le brouillon d'une session de Claude (`/private/tmp/claude-501/…`) ne sont pas protégés. **Pendant la mesure du lundi** (`macos/bench-hebdo/`), qui chauffe le Mac exprès, rien n'est compté ni arrêté. Les seuils sont dans `tools/surveillant.h` (`surveillant_config` : `cpu_threshold`, `temp_threshold`, `cores`, `window`).
+Elle repart aussi de zéro quand plus d'un quart de la fenêtre passe sans relevé (Mac en veille) : un seul relevé ne suffit jamais à arrêter un programme.
+
+**Jamais arrêtés** : les programmes du système (ceux d'un autre utilisateur ; l'agent n'a d'ailleurs pas le droit de les arrêter), le service de Gulliver, le tunnel de Cloudflare, Proton Mail Bridge, VS Code, Claude, les programmes de Gulliver (`build/macos-gulliver/bin/`), llama.cpp, MLX, le Finder, le Dock, le Terminal et le surveillant lui-même (la protection se lit sur la ligne de commande entière, et sur le vrai chemin du programme quand il a été lancé par un chemin relatif). Les programmes construits dans le brouillon d'une session de Claude (`/private/tmp/claude-501/…`) ne sont pas protégés. **Pendant la mesure du lundi** (`macos/bench-hebdo/`), qui chauffe le Mac exprès, rien n'est compté ni arrêté. Les seuils sont dans `tools/surveillant.h` (`surveillant_config` : `cpu_threshold`, `temp_threshold`, `cores`, `window`).
 
 | Action | Commande |
 |---|---|
