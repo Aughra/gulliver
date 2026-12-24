@@ -1,3 +1,10 @@
+## 2026-12-24 — Écrire le carnet de la nuit du 23 au 24 décembre
+
+- **Quoi** : les décisions prises seul, ce qui n'a pas marché, et le choix à faire avant la mesure du lundi.
+- **Fichiers** : `logs/nuit-2026-12-23.md`, `logs/reprise.md`.
+- **Pourquoi** : l'humain a demandé un bilan au réveil.
+- **Étapes** : chiffres repris du journal et des plans ; aucun code changé.
+
 ## 2026-12-24 — Retirer des blocs d'un modèle Granite (9.34.1)
 
 - **Quoi** : les réglages rangés bloc par bloc perdent les mêmes blocs que le modèle ; `atelier_eleve retirer` retire des blocs déjà choisis.

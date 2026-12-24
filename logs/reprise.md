@@ -21,6 +21,8 @@
   9.34.0 : leçons à thèmes (`atelier_eux`, `atelier_sources`), retrait de blocs (`atelier_eleve blocs`), deux défauts du
   surveillant corrigés. LoRA mesuré sur le 350M : apprend presque autant que le fine-tuning complet, oublie bien moins
   (tableau dans `logs/plan-lora.md`).
+  Décisions de la nuit du 23 au 24 : `logs/nuit-2026-12-23.md`.
+  **À trancher par l'humain avant lundi** : `tools/bench_modeles.sh` arrête le service pour mesurer Mistral 5 et Huihui 35B.
   **Ne jamais arrêter le service** (humain, 2026-12-23) : Eux et Kate en dépendent. Si la mémoire manque, arrêter les essais.
   Étape 13 (`logs/plan-allegement.md`) : 350M à 24 blocs écrit et mesuré (9.34.1) ; reste
   13c, le réparer par un fine-tuning, une fois les leçons à thèmes écrites (un seul travail lourd à la fois).
