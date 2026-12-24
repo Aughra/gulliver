@@ -152,3 +152,14 @@ Gulliver : lire les extraits qui accompagnent la question, y répondre fidèleme
 1. **Retiré** : la recherche par le sens (elle chargerait le service) et les distributions.
 2. **Ajouté** : `system_lecon`, le cas « ne le disent pas », le tri des nombres, la trace des sources.
 3. **Changé** : les sources avant le code, pour choisir le budget sur des textes réels.
+
+## La consigne des réponses sourcées, corrigée (2026-12-24)
+
+Sur les 13 premières réponses où les extraits couvraient le sujet, 7 parlaient des extraits, souvent pour dire que la réponse
+manquait avant de la donner. L'élève aurait appris à refuser à tort. Le calcul a été arrêté au bout de 8 minutes.
+
+- `consigne_sourcee` : répondre tout de suite, et dire à la fin seulement ce qui manque.
+- `consigne_absente` : dire en deux phrases que la réponse n'y est pas, sans énumérer.
+- `trier` écarte aussi une réponse de plus de 500 octets qui commence par dire que les extraits n'ont pas la réponse.
+
+Les demandes gardent les mêmes extraits : seule la consigne du maître a été remplacée.

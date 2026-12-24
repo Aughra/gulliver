@@ -23,7 +23,9 @@
   (tableau dans `logs/plan-lora.md`).
   9.34.2 : la consigne du maire suit le jeu ; 546 avis gardés sur 600, 200 demandes au maire prêtes.
   Décisions de la nuit du 23 au 24 : `logs/nuit-2026-12-23.md`.
-  **À trancher par l'humain avant lundi** : `tools/bench_modeles.sh` arrête le service pour mesurer Mistral 5 et Huihui 35B.
+  9.34.3 : le maître ne dit plus que la réponse manque avant de la donner ; réponses tirées des sources recommencées.
+  La mesure du lundi n'arrête plus le service sans accord : Mistral 5 et Huihui 35B sont passés, sauf si l'humain accepte
+  (`touch build/bench/hebdo/arret-accepte`, valable une fois). **Réponse de l'humain attendue avant lundi 8 h.**
   **Ne jamais arrêter le service** (humain, 2026-12-23) : Eux et Kate en dépendent. Si la mémoire manque, arrêter les essais.
   Étape 13 (`logs/plan-allegement.md`) : 350M à 24 blocs écrit et mesuré (9.34.1) ; reste
   13c, le réparer par un fine-tuning, une fois les leçons à thèmes écrites (un seul travail lourd à la fois).

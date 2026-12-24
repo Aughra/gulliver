@@ -26,13 +26,19 @@
 
 namespace atelier
 {
-    // Ce que le maître lit en plus, et que la leçon ne garde pas.
+    // Ce que le maître lit en plus, et que la leçon ne garde pas.  La fin dépend de la demande : avec une seule consigne
+    // pour les deux cas, il commençait par dire que la réponse manquait, puis la donnait.
     inline const char* const consigne_sources =
         "Consignes de rédaction. Réponds en français, d'après les extraits seulement : n'ajoute aucun fait, aucun chiffre, aucun "
         "nom qui n'y figure pas. Va droit au but, en 120 mots environ et jamais plus de 200, en phrases simples, sans emoji, "
-        "sans titre et sans formule d'accueil ni de conclusion. Quand les extraits ne contiennent pas la réponse, dis-le en une "
-        "phrase, puis dis en une phrase ce dont ils parlent ; quand ils n'en contiennent qu'une partie, donne cette partie et dis "
-        "ce qui manque.";
+        "sans titre et sans formule d'accueil ni de conclusion. ";
+    inline const char* const consigne_sourcee =
+        "Commence tout de suite par la réponse, sans parler des extraits. Un exemple demandé peut être imaginé, s'il illustre ce "
+        "que disent les extraits. S'il manque une partie importante, dis laquelle dans une seule phrase, à la fin. Seulement si "
+        "rien dans les extraits ne touche à la question, dis-le en une phrase et arrête-toi là.";
+    inline const char* const consigne_absente =
+        "Les extraits ne contiennent pas la réponse : dis-le en une phrase, puis dis en une phrase courte de quoi ils parlent, et "
+        "arrête-toi là, sans énumération et sans répondre de mémoire.";
 
     struct source
     {
@@ -132,6 +138,9 @@ namespace atelier
         const std::set<std::string> connus = nombres(demande);
         for (const std::string& n : nombres(reponse))
             if (connus.count(n) == 0) return "a number the excerpts do not hold";
+        // Un refus tient en deux phrases : plus long, il se contredit ou il énumère.
+        const size_t refus = std::min(reponse.find("extraits ne "), reponse.find("extraits n'"));
+        if (refus < 40 && reponse.size() > 500) return "says that the answer is missing, then goes on";
         if (absente)
         {
             bool dit = false;
@@ -176,7 +185,7 @@ namespace atelier
         gulliver::json j = gulliver::json::object();
         j["genre"] = absente ? "absente" : "sourcee";
         j["question"] = question;
-        j["system"] = systeme + "\n\n" + consigne_sources;
+        j["system"] = systeme + "\n\n" + consigne_sources + (absente ? consigne_absente : consigne_sourcee);
         j["system_lecon"] = systeme;
         j["user"] = gulliver::excerpts_block(extraits) + "\n\n" + question;
         return j;

@@ -2,7 +2,7 @@
 
 *Un assistant de discussion qui tourne sur le Mac lui-même : les modèles, les documents et les conversations restent à la maison.*
 
-Version décrite : **Gulliver 9.34.2**. Ce manuel dit comment se servir de Gulliver ; la façon dont il est construit est dans le [mémo du portage](memo-portage-macos-arm64.md), et son histoire dans le [blog](../blog/README.md).
+Version décrite : **Gulliver 9.34.3**. Ce manuel dit comment se servir de Gulliver ; la façon dont il est construit est dans le [mémo du portage](memo-portage-macos-arm64.md), et son histoire dans le [blog](../blog/README.md).
 
 ---
 
@@ -301,7 +301,7 @@ La page s'adapte au téléphone. Les **documents du portage** se lisent dans le 
 | Quand | Quoi |
 |---|---|
 | Le lundi à 1 h | L'agent des modèles tient le catalogue à jour, télécharge les nouveaux modèles qui tiennent dans le Mac, et écrit à l'administrateur ce qu'il a trouvé |
-| Le lundi à 8 h | La mesure de la semaine : chaque modèle mesuré (vitesse, justesse, une épreuve de 40 questions en français, 32 sondes de cybersécurité posées une par une, comme dans une évaluation), le conseil écrit, le dernier du classement retiré, un mail à l'administrateur. Pendant la mesure des modèles trop gros pour tenir à côté des autres, à la fin, le service est arrêté, puis relancé ; la page ne répond pas pendant ce temps |
+| Le lundi à 8 h | La mesure de la semaine : chaque modèle mesuré (vitesse, justesse, une épreuve de 40 questions en français, 32 sondes de cybersécurité posées une par une, comme dans une évaluation), le conseil écrit, le dernier du classement retiré, un mail à l'administrateur. Un modèle trop gros pour tenir à côté de ceux du service n'est pas mesuré, car le service n'est jamais arrêté sans accord. Pour l'accepter une fois, créer le fichier `build/bench/hebdo/arret-accepte` : le service est alors arrêté à la fin de la mesure, puis relancé, et la page ne répond pas pendant ce temps |
 | En continu | Le surveillant : un programme qui garde le Mac en souci (processeur à 80 % ou puce à 95 °C pendant 30 minutes) est arrêté, avec un mail |
 | Chaque minute | La bibliothèque repasse sur les dossiers de documents |
 

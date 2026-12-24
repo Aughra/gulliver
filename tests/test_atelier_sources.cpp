@@ -42,12 +42,14 @@ int main()
     verifier(contient(lecon, "argon2.txt (txt)") && contient(lecon, gulliver::data_rule) && contient(lecon, "Current date: 2027-"),
              "the system message is Gulliver's");
     verifier(!contient(lecon, "Consignes de rédaction"), "the lesson does not hold the master's instructions");
-    verifier(maitre == lecon + "\n\n" + consigne_sources, "the master gets its instructions");
+    verifier(maitre == lecon + "\n\n" + consigne_sources + consigne_sourcee, "the master gets its instructions");
     verifier(demande_sourcee(b, q1, q1, meme, 4000).dump() == j.dump(), "the same seed gives the same request");
 
     const gulliver::json k = demande_sourcee(b, q1, q2, r, 4000);
     verifier(k["genre"].str() == "absente" && contient(k["user"].str(), "digue.md") && !contient(k["user"].str(), "en 2015"),
              "a question can get the excerpts of another");
+    verifier(contient(k["system"].str(), consigne_absente) && !contient(k["system"].str(), consigne_sourcee),
+             "the master is told that the answer is missing");
     verifier(!demande_sourcee(b, "zzz", "zzz", r, 4000).is_object(), "nothing found, no request");
 
     const std::string bonne = "Argon2 a gagné en 2015 un concours de hachage des mots de passe.";
@@ -59,6 +61,11 @@ int main()
     verifier(!defaut(bonne, user, true, true).empty(), "an answer that hides that the excerpts lack it is dropped");
     verifier(defaut("Les extraits ne mentionnent pas ce concours ; ils parlent de la digue.", user, true, true).empty(),
              "an answer that says so is kept");
+    std::string longue = "Les extraits ne contiennent pas la réponse.";
+    while (longue.size() <= 500) longue += " " + bonne;
+    verifier(!defaut(longue, user, true, false).empty(), "an answer that denies then answers is dropped");
+    verifier(defaut(longue.substr(longue.find("Argon2")) + " Les extraits ne donnent pas son auteur.", user, true, false).empty(),
+             "a gap told at the end is kept");
     if (echecs == 0) std::printf("all checks passed\n");
     return echecs == 0 ? 0 : 1;
 }

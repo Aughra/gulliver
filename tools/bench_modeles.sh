@@ -21,8 +21,10 @@
 # (programme epreuve, une note sur 100, lignes « quiz|id|note ») sur chaque modèle ; le conseil s'appuie sur elle et
 # désigne le dernier du classement, que bench_hebdo.sh retire ensuite (programme retrait_modeles).
 #
-# Un modèle trop gros pour tenir en mémoire à côté de ceux du service (Mistral 5, 9.25.0) est mesuré en dernier, le
-# service arrêté proprement, puis relancé, même si la mesure s'interrompt ; un moteur qui fait déborder la mémoire sur le
+# Le service n'est jamais arrêté sans accord : Eux et Kate en dépendent (demande de l'humain, 2026-12-23).  Un modèle trop
+# gros pour tenir en mémoire à côté de ceux du service (Mistral 5, 9.25.0) est donc passé, et c'est dit.  Avec l'accord de
+# l'humain pour cette mesure (fichier build/bench/hebdo/arret-accepte, retiré après usage, ou BENCH_ARRET_SERVICE=1), il est
+# mesuré en dernier, le service arrêté proprement, puis relancé, même si la mesure s'interrompt ; un moteur qui fait déborder la mémoire sur le
 # disque est arrêté.  Sans l'agent du service (launchd), ou s'il ne s'arrête pas, ces modèles sont passés, et c'est dit.
 #
 # BENCH_TRIAL="id id…" essaie le script sur ces modèles seulement, le premier servant de référence : tout s'écrit dans
@@ -243,7 +245,14 @@ trap restore_service EXIT
 trap 'exit 1' INT TERM HUP
 
 [ ${#SMALL[@]} -gt 0 ] && campaign "$([ -n "$REF_ID" ] && [ "$REF_BIG" = 0 ] && echo 1 || echo 0)" "${SMALL[@]}"
-if [ ${#BIG[@]} -gt 0 ]; then
+ACCORD=$ROOT/build/bench/hebdo/arret-accepte
+if [ ${#BIG[@]} -gt 0 ] && [ "${BENCH_ARRET_SERVICE:-0}" != 1 ] && [ ! -f "$ACCORD" ]; then
+  for entry in "${BIG[@]}"; do
+    IFS='|' read -r _ name _ <<< "$entry"
+    echo "$name : trop gros à côté du service, pas mesuré (le service n'est pas arrêté sans accord)"
+  done
+elif [ ${#BIG[@]} -gt 0 ]; then
+  rm -f "$ACCORD"
   echo "modèles trop gros à côté du service : ${#BIG[@]}, service arrêté le temps de leur mesure"
   if stop_service; then
     memory_guard & GUARD=$!

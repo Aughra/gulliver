@@ -1,3 +1,10 @@
+## 2026-12-24 — Ne plus arrêter le service pour la mesure du lundi, corriger la consigne du maître (9.34.3)
+
+- **Quoi** : `tools/bench_modeles.sh` passe les modèles trop gros au lieu d'arrêter le service, sauf accord donné pour une mesure. La consigne des réponses sourcées est séparée en deux (réponse présente, réponse absente), et le tri écarte un refus suivi d'une réponse.
+- **Fichiers** : `tools/bench_modeles.sh`, `atelier/sources.h`, `tests/test_atelier_sources.cpp`, version, notes de version, manuel, différences, `logs/plan-themes.md`, reprise.
+- **Pourquoi** : Eux et Kate dépendent du service (demande de l'humain, 2026-12-23). Et 7 des 13 premières réponses du maître parlaient des extraits, souvent pour annoncer que la réponse manquait avant de la donner.
+- **Étapes** : `bash -n`, puis le bloc de décision essayé seul dans les trois cas (sans accord, fichier, variable), avec un faux service ; la mesure entière n'a pas été lancée. `test_atelier_sources` et `test_openapi` passent. Test complet non relancé : le moteur et le service ne changent pas.
+
 ## 2026-12-24 — Relire la consigne actuelle du maire d'Eux (9.34.2)
 
 - **Quoi** : `atelier_eux` lit les bornes que le jeu tire maintenant de la ville, et la phrase sur ce qui se vote à part.
