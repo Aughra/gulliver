@@ -28,6 +28,14 @@ conviennent pas à un modèle spécialisé.
 
 Critère : gardé s'il gagne sur les leçons de contrôle **et** sur les sondes ou le JSON du maire, sans perdre à l'épreuve.
 
+## Durée mesurée (2026-12-24, 1 h 51 à 2 h 11)
+
+Le maître, sur le processeur à côté du service, écrit 58 avis en 20 minutes (174 par heure, environ 110 tokens chacun).
+**Décidé : garder les trois parts entières.** Estimations, à remesurer sur les premières réponses de chaque part : 3 h
+pour les avis restants, 5 à 6 h pour les 200 maires, 12 à 16 h pour les 916 réponses sourcées (textes longs à lire), puis
+environ 9 h de fine-tuning. Cela tient avant le lundi 28 à 1 h. Si un retard dépasse une demi-journée, réduire les trois
+parts ensemble pour qu'elles restent égales.
+
 ## Ce qui peut mal tourner
 
 - L'élève imite le maître, erreurs comprises : il gagne du style et des réflexes, pas des faits que le maître ignore. Les faits
