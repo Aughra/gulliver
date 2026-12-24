@@ -365,6 +365,11 @@ if [ $ready -eq 1 ]; then
     record "settings saved" PASS "the body of the web application, 0 days, en/fr accepted and de/it/es refused"
   else record "settings saved" FAIL "$SAVED / $REFUSED / $RESET_LANGUAGE / language values accepted: $LANGUAGE_ACCEPTED, refused: $LANGUAGE_REFUSED"
   fi
+  # Un texte qui contient un caractère nul est refusé, avec son endroit (Gulliver 9.35.0).
+  NUL=$(api -X POST -H "Content-Type: application/json" --data '{"text": "a\u0000b"}' "$URL/v1/text/anonymize")
+  if printf '%s' "$NUL" | grep -q '"code":"binary_content"'; then record "binary text refused" PASS "binary_content"
+  else record "binary text refused" FAIL "$NUL"
+  fi
   # Les termes imposés : gardés, remplacés avant tout le reste, et refusés avec leur raison.
   SET=$(admin_json PUT /v1/terms '{"terms": [{"term": "Projet Alpha", "type": "ORG"},
     {"term": "KX-77", "type": "ID", "case_sensitive": true}]}')

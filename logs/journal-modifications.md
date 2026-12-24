@@ -1,3 +1,10 @@
+## 2026-12-24 — Refuser les données binaires, garder un message par ligne au journal (9.35.0)
+
+- **Quoi** : un corps JSON dont un texte contient un caractère nul ou des octets hors UTF-8 reçoit 400 (`binary_content`), dans Gulliver et Pseudalis ; un message du journal tient sur une ligne ; la page et le service remplacent le caractère nul avant l'envoi.
+- **Fichiers** : `common/json.h`, `common/text_safe.h`, `common/log.cpp`, `host/server.cpp`, `host/relay.cpp`, `engine/engine.cpp`, `pseudalis/host/server.cpp`, `web/js/json_text.js` et les modules qui envoient, page de Pseudalis, tests, descriptions, manuel, différences, sécurité ANSSI.
+- **Pourquoi** : demande de l'humain, d'après l'original (Albireo 1.1.9, `0e8edc1d`), réécrit pour Gulliver.
+- **Étapes** : plan `logs/plan-binaire-journal.md`. Test complet : 150 PASS, aucun échec ; les quatre modèles de plus de 16 Go passés, car le calcul du moteur ne change pas. Page : 71 contrôles, aucun échec. Le maître n'était pas en pause pendant le test : il avait changé de numéro de programme entre-temps.
+
 ## 2026-12-24 — Retirer la phrase finale sur ce qui manque (9.34.4)
 
 - **Quoi** : `atelier_sources trier` retire la dernière phrase quand elle signale une partie manquante, et réécrit la leçon avec le vocabulaire du maître.

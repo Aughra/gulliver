@@ -3,6 +3,8 @@
 
 // Appels au service local : son interface compatible OpenAI et sa propre interface.
 
+import { jsonText } from './json_text.js';
+
 // Une erreur du service, avec le code de sa réponse (model_not_found,
 // context_length_exceeded, unloaded...), que l'interface explique dans sa langue.
 function serviceError(message, code) {
@@ -79,7 +81,7 @@ export function limitedSignal(signal, ms) {
 
 export async function putJSON(url, body, signal) {
   const r = await fetch(url, {
-    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: jsonText(body), signal
   });
   if (!r.ok) throw await errorOf(r);
   return r.json();
@@ -93,7 +95,7 @@ export async function deleteJSON(url, signal) {
 
 export async function postJSON(url, body, signal) {
   const r = await fetch(url, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: jsonText(body), signal
   });
   if (!r.ok) throw await errorOf(r);
   return r.json();
@@ -108,7 +110,7 @@ export async function* streamChat(body, signal) {
   const r = await fetch('/v1/chat/completions', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
-    body: JSON.stringify(Object.assign({}, body, { stream: true, stream_options: { include_usage: true } })),
+    body: jsonText(Object.assign({}, body, { stream: true, stream_options: { include_usage: true } })),
     signal
   });
   if (!r.ok) throw await errorOf(r);

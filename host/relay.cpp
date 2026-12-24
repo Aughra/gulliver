@@ -21,6 +21,7 @@
 #include "../common/engine_api.h"
 #include "../common/log.h"
 #include "../common/platform.h"
+#include "../common/text_safe.h"
 #include "../common/version.h"
 #include "certificates.h"
 #include "crypto.h"
@@ -1564,7 +1565,7 @@ namespace gulliver
             }
             const std::string out = kind == GULLIVER_EVENT_REASONING ? reasoning_restorer.feed(text)
                                                                      : content_restorer.feed(text);
-            if (!out.empty()) j->sink(kind, out);
+            if (!out.empty()) j->sink(kind, without_nul(out));
         };
         /*
             Les blocs d'une réponse de Claude qu'ajoute sa recherche sur le web : les requêtes de

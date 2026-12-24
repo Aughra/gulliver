@@ -2,6 +2,18 @@
 
 Gulliver, le service de chat local pour macOS sur puce Apple, dérivé d'Albireo Community Edition (Cydral Technology) et maintenu par papy cyber. Les numéros suivent la gestion sémantique des versions : majeur pour une rupture, mineur pour une fonction nouvelle, correctif pour une correction. Les versions sont présentées de la plus récente à la plus ancienne. (Les sections antérieures à la 6.0.0 nomment le service « Albireo », son nom avant le renommage.)
 
+## 9.35.0
+
+### Sécurité
+
+- **Données binaires refusées.** Une requête dont un texte contient un caractère nul ou des octets hors UTF-8 reçoit une
+  erreur 400 (`binary_content`) qui en donne l'endroit, dans Gulliver comme dans Pseudalis. La page remplace le caractère
+  nul d'un texte collé ou d'un document avant l'envoi, et le service celui d'une réponse ou d'un document lu.
+- **Un message du journal tient sur une ligne.** Les retours à la ligne, les caractères de contrôle et les marques qui
+  renversent le sens d'un texte y sont écrits sous forme de codes : un texte reçu ne peut plus imiter une ligne du journal.
+
+---
+
 ## 9.34.4
 
 ### Corrections

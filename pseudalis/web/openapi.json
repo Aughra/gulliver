@@ -2,7 +2,7 @@
  "openapi": "3.0.3",
  "info": {
   "title": "Interface de Pseudalis",
-  "version": "9.34.4",
+  "version": "9.35.0",
   "description": "L'interface locale de Pseudalis, sur ce Mac (https://localhost:8444 par défaut) et, une fois l'accès réseau activé (réglage lan), en HTTP simple sur chaque adresse du Mac, au port lan_port (8445 par défaut), sans mot de passe. Les fichiers voyagent tels quels, dans le corps des requêtes. Aucun compte ni jeton n'est nécessaire : sur macOS, les opérations d'administration sont ouvertes sur le Mac, comme les routes de Gulliver ; chaque requête doit toutefois nommer le serveur local dans son en-tête Host, et une requête venue d'une page doit venir du serveur local. Depuis la 3.0.0 (fork pour macOS), chaque protection écrit des pseudonymes sans retour, faits sous une clé jetable par document : ni balise, ni restauration à partir des pseudonymes ; /v1/restore rend l'original conservé, et le paramètre ou réglage tags est sans effet.",
   "contact": {
    "name": "Cydral Technology",
@@ -534,7 +534,7 @@
       "$ref": "#/components/responses/Error"
      }
     },
-    "description": "Le corps est {\"text\"}, avec \"tags\" à false pour un texte sans balises : un objet JSON, refusé sinon (400, code bad_request). Un corps plus grand que ce qu'accepte la route est refusé avant d'être lu (413) : les fichiers jusqu'au max_file_mb des réglages, les corps JSON jusqu'à 16 Mo. Lorsque tous les emplacements de travail restent occupés pendant une minute, la réponse est 503 avec Retry-After (code busy). Les termes imposés (/v1/terms) sont remplacés avant la lecture de toute autre valeur. La réponse donne la place des balises écrites (\"tags\"), que l'application web colore selon leur type."
+    "description": "Le corps est {\"text\"}, avec \"tags\" à false pour un texte sans balises : un objet JSON, refusé sinon (400, code bad_request, ou binary_content quand un texte contient un caractère nul ou des octets hors UTF-8). Un corps plus grand que ce qu'accepte la route est refusé avant d'être lu (413) : les fichiers jusqu'au max_file_mb des réglages, les corps JSON jusqu'à 16 Mo. Lorsque tous les emplacements de travail restent occupés pendant une minute, la réponse est 503 avec Retry-After (code busy). Les termes imposés (/v1/terms) sont remplacés avant la lecture de toute autre valeur. La réponse donne la place des balises écrites (\"tags\"), que l'application web colore selon leur type."
    }
   },
   "/v1/text/restore": {
@@ -631,7 +631,7 @@
       "$ref": "#/components/responses/Error"
      }
     },
-    "description": "Le corps est {\"text\"}, avec \"substitutions\" pour un texte protégé sans balises : un objet JSON, refusé sinon (400, code bad_request). Un corps plus grand que ce qu'accepte la route est refusé avant d'être lu (413) : les fichiers jusqu'au max_file_mb des réglages, les corps JSON jusqu'à 16 Mo. Lorsque tous les emplacements de travail restent occupés pendant une minute, la réponse est 503 avec Retry-After (code busy). La réponse donne la place des valeurs restaurées (\"restored\"), que l'application web souligne."
+    "description": "Le corps est {\"text\"}, avec \"substitutions\" pour un texte protégé sans balises : un objet JSON, refusé sinon (400, code bad_request, ou binary_content quand un texte contient un caractère nul ou des octets hors UTF-8). Un corps plus grand que ce qu'accepte la route est refusé avant d'être lu (413) : les fichiers jusqu'au max_file_mb des réglages, les corps JSON jusqu'à 16 Mo. Lorsque tous les emplacements de travail restent occupés pendant une minute, la réponse est 503 avec Retry-After (code busy). La réponse donne la place des valeurs restaurées (\"restored\"), que l'application web souligne."
    }
   },
   "/v1/text/detect": {
@@ -685,7 +685,7 @@
       "$ref": "#/components/responses/Error"
      }
     },
-    "description": "Le corps est {\"text\"} : un objet JSON, refusé sinon (400, code bad_request). Un corps plus grand que ce qu'accepte la route est refusé avant d'être lu (413) : les fichiers jusqu'au max_file_mb des réglages, les corps JSON jusqu'à 16 Mo. Lorsque tous les emplacements de travail restent occupés pendant une minute, la réponse est 503 avec Retry-After (code busy). Les termes imposés (/v1/terms) viennent en premier, avec une confiance de 1."
+    "description": "Le corps est {\"text\"} : un objet JSON, refusé sinon (400, code bad_request, ou binary_content quand un texte contient un caractère nul ou des octets hors UTF-8). Un corps plus grand que ce qu'accepte la route est refusé avant d'être lu (413) : les fichiers jusqu'au max_file_mb des réglages, les corps JSON jusqu'à 16 Mo. Lorsque tous les emplacements de travail restent occupés pendant une minute, la réponse est 503 avec Retry-After (code busy). Les termes imposés (/v1/terms) viennent en premier, avec une confiance de 1."
    }
   },
   "/v1/names/anonymize": {

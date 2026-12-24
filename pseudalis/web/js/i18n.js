@@ -150,6 +150,7 @@ window.PSEUDALIS_TEXTS = {
     saved: 'Enregistré.',
     saved_restart: 'Enregistré : le service redémarre.',
     err_http: "Le service a répondu par l'erreur {status}.",
+    err_binary_content: 'Le texte contient des caractères illisibles (données binaires).',
     err_busy: "Le service traite d'autres fichiers : réessayez dans un instant.",
     err_settings_publication: "Le proxy n'a pas une forme que le service lit.",
     err_engine: "Le moteur de Pseudalis n'est pas prêt.",

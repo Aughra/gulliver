@@ -9,6 +9,7 @@
 #include <fstream>
 
 #include "platform.h"
+#include "text_safe.h"
 
 namespace gulliver
 {
@@ -68,7 +69,7 @@ namespace gulliver
         std::strftime(stamp, sizeof(stamp), "%Y-%m-%d %H:%M:%S", &tm);
         char ms_part[8];
         std::snprintf(ms_part, sizeof(ms_part), ".%03ld", ms);
-        const std::string line = std::string(stamp) + ms_part + " [" + names[static_cast<int>(level)] + "] " + message;
+        const std::string line = std::string(stamp) + ms_part + " [" + names[static_cast<int>(level)] + "] " + log_text(message);
 
         std::lock_guard<std::mutex> lock(m_);
         recent_.push_back(line);

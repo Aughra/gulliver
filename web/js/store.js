@@ -18,6 +18,7 @@
 
 import { state } from './state.js';
 import { authHeaders, hasProfile } from './profile.js';
+import { jsonText } from './json_text.js';
 
 const BASE = '/gulliver/v1/profile';
 
@@ -32,7 +33,7 @@ async function req(method, path, body, keepalive, signal) {
   const res = await fetch(BASE + path, {
     method,
     headers: authHeaders({ 'Content-Type': 'application/json' }),
-    body: body ? JSON.stringify(body) : undefined,
+    body: body ? jsonText(body) : undefined,
     keepalive: !!keepalive,
     signal
   });

@@ -25,6 +25,7 @@
 */
 
 import * as api from './api.js';
+import { jsonText } from './json_text.js';
 
 // Les caractères d'une page que le modèle reçoit à chaque appel, et les liens d'une page listés à sa fin.
 export const sliceChars = 8000;
@@ -389,7 +390,7 @@ async function pdfTextViaService(bytes) {
   for (let i = 0; i < view.length; i += 0x8000) bin += String.fromCharCode.apply(null, view.subarray(i, i + 0x8000));
   const r = await fetch('/gulliver/v1/extract', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name: 'page.pdf', bytes: btoa(bin) })
+    body: jsonText({ name: 'page.pdf', bytes: btoa(bin) })
   });
   if (!r.ok) {
     let code = String(r.status);

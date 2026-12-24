@@ -20,6 +20,7 @@
 */
 
 import { icon } from './icons.js';
+import { jsonText } from './json_text.js';
 
 const KEY = 'gulliver.profile';
 const SESSION = 'gulliver.session';
@@ -120,7 +121,7 @@ export function authHeaders(extra) {
 // Un appel JSON au service avec la session ; lève une erreur qui porte le statut et le code de l'erreur.
 async function call(method, path, body) {
   const res = await fetch(path, {
-    method, headers: authHeaders({ 'Content-Type': 'application/json' }), body: body ? JSON.stringify(body) : undefined
+    method, headers: authHeaders({ 'Content-Type': 'application/json' }), body: body ? jsonText(body) : undefined
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -154,7 +155,7 @@ export async function loadProfileModels() {
 // Choisit le modèle d'un rôle pour le profil (model vide : le modèle commun) ; le service le charge.
 export async function chooseProfileModel(role, model) {
   const res = await fetch('/gulliver/v1/profile/models', {
-    method: 'PUT', headers: authHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ role, model })
+    method: 'PUT', headers: authHeaders({ 'Content-Type': 'application/json' }), body: jsonText({ role, model })
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok || data.ok === false) {

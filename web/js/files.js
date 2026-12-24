@@ -18,6 +18,7 @@ import { icon } from './icons.js';
 import { escapeHtml } from './markdown.js';
 import { state, ui } from './state.js';
 import { inputsLabel, modelName, roleInputs, roleModel } from './status.js';
+import { jsonText } from './json_text.js';
 
 // Les documents du Mac (fork pour macOS).
 /*
@@ -49,7 +50,7 @@ async function extractBody(f) {
 // Une requête au service d'extraction ; l'échec porte le code du service (e.code) et, pour pdf-images, e.pages.
 async function extractRequest(path, body, signal) {
   const r = await fetch(path, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: jsonText(body), signal
   });
   if (!r.ok) {
     let code = String(r.status), message = r.statusText, pages = 0;

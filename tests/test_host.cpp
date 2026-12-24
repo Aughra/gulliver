@@ -92,6 +92,7 @@
 #include "../common/engine_api.h"
 #include "../common/log.h"
 #include "../common/platform.h"
+#include "../common/text_safe.h"
 #include "../common/version.h"
 #include "../host/accounts.h"
 #include "../host/crypto.h"
@@ -1723,6 +1724,25 @@ int main(int argc, char** argv)
         gulliver::log_warning("models: a line of the log");
         check(read_text(log_path).find("[warning] models: a line of the log") != std::string::npos,
             "the log writes its lines as they are given");
+        gulliver::log_warning("models: a name\n2026-01-01 [info] forged \xE2\x80\xAE\xFF");
+        check(read_text(log_path).find("models: a name\\n2026-01-01 [info] forged \\u202E\\xFF\n") != std::string::npos,
+            "a message of the log stays on one line");
+        check(gulliver::log_text("d\xC3\xA9j\xC3\xA0\t\xF0\x9F\x98\x80 C:\\n") == "d\xC3\xA9j\xC3\xA0\t\xF0\x9F\x98\x80 C:\\n",
+            "the log keeps accents, emojis, tabs and backslashes");
+        check(gulliver::without_nul(std::string("a\0b\0", 4)) == "a\xEF\xBF\xBD" "b\xEF\xBF\xBD", "a NUL character is written as U+FFFD");
+
+        // Les chaînes d'un corps JSON qui ne sont pas du texte.
+        const auto binary = [](const std::string& text) {
+            json j;
+            return json::parse(text, j) ? j.first_binary_string() : std::string("not parsed");
+        };
+        check(binary("{\"messages\":[{\"content\":\"\xC3\xA9\\t\\n\xF0\x9F\x98\x80\\ud800\"}]}").empty(), "text is not binary");
+        check(binary("{\"messages\":[{\"content\":\"ok\"},{\"content\":\"a\\u0000\"}]}") == "messages[1].content",
+            "a NUL character is found");
+        check(binary("{\"a\":[[\"\xFF\"]]}") == "a[0][0]", "bytes outside UTF-8 are found");
+        check(binary("{\"a\":{\"b\\u0000\":1}}") == "a.(a member name)", "a binary member name is found");
+        check(binary("\"\xC0\x80\"") == "(the document)", "an overlong NUL is found");
+        check(binary("{\"" + std::string(500, 'k') + "\":\"\xFF\"}").size() == 200, "the place is bounded");
     }
 
     {

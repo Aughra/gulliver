@@ -214,6 +214,12 @@ namespace gulliver::pseudalis
                 send_error(res, 400, "the body must be a JSON object", "bad_request");
                 return false;
             }
+            const std::string binary = body.first_binary_string();
+            if (!binary.empty())
+            {
+                send_error(res, 400, "the body holds binary data where text is expected: " + binary, "binary_content");
+                return false;
+            }
             return true;
         }
     }

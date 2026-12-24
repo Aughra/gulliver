@@ -19,6 +19,7 @@
 
 #include "../common/engine_api.h"
 #include "../common/system_info.h"
+#include "../common/text_safe.h"
 #include "../common/version.h"
 #include "chat_format.h"
 #include "cpu_runtime.h"
@@ -3175,6 +3176,7 @@ namespace gulliver
             const bool kept = !r.messages.empty();
             for (auto& e : events)
             {
+                e.text = without_nul(std::move(e.text));     // le service refuserait ce caractère à la question suivante
                 if (e.kind == output_kind::content)
                 {
                     if (kept) r.answer += e.text;

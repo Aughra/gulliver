@@ -17,6 +17,7 @@
 
 import * as store from './store.js';
 import { authHeaders } from './profile.js';
+import { jsonText } from './json_text.js';
 
 // Le modèle d'embedding du service : {id, dimensions}, ou null.
 let model = null;
@@ -103,7 +104,7 @@ export async function indexDocument(owner, doc, options = {}) {
         method: 'POST',
         headers: authHeaders({ 'Content-Type': 'application/json' }),
         signal,
-        body: JSON.stringify({ owner, doc: doc.id, name: doc.name, text: doc.text || '', persistent: true })
+        body: jsonText({ owner, doc: doc.id, name: doc.name, text: doc.text || '', persistent: true })
       }
     );
   } catch (e) {
@@ -218,7 +219,7 @@ async function searchInService(owners, question, options = {}) {
       method: 'POST',
       headers: authHeaders({ 'Content-Type': 'application/json' }),
       signal,
-      body: JSON.stringify({
+      body: jsonText({
         question,
         owners,
         library,

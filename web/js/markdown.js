@@ -14,6 +14,7 @@
 */
 
 import { icon } from './icons.js';
+import { jsonText } from './json_text.js';
 
 function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -50,7 +51,7 @@ function flush() {
       const part = all.slice(k, k + 64);
       fetch('/gulliver/v1/markdown', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ texts: part.map((w) => w.text), live })
+        body: jsonText({ texts: part.map((w) => w.text), live })
       }).then((r) => (r.ok ? r.json() : null)).catch(() => null).then((j) => {
         part.forEach((w, i) => {
           const html = j && Array.isArray(j.html) && typeof j.html[i] === 'string' ? j.html[i] : null;

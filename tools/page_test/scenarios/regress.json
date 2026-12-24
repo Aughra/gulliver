@@ -462,5 +462,16 @@
    true,
    true
   ]
+ },
+ {
+  "name": "json sans caractère nul",
+  "eval": "const {jsonText}=await import('/js/json_text.js'); const v={a:'x\\u0000y','k\\u0000':'\\\\u0000',b:'é\\n'}; const r=JSON.parse(jsonText(v)); return [r.a==='x\\ufffdy', r['k\\ufffd']==='\\\\u0000', r.b==='é\\n', jsonText({c:1})==='{\"c\":1}', jsonText(undefined)===undefined]",
+  "expect": [
+   true,
+   true,
+   true,
+   true,
+   true
+  ]
  }
 ]

@@ -25,7 +25,7 @@ export function errorText(e) {
   const known = { model_not_found: 'errModelNotFound', context_length_exceeded: 'errContextLength', unloaded: 'errUnloaded',
     starting: 'errStarting', model_loading: 'modelLoading',
     too_many_images: 'errTooManyImages', invalid_image_format: 'errImageFormat',
-    engine_busy: 'errEngineBusy', busy: 'errBusy', relay_refused: 'errRelayRefused', relay_failed: 'errRelayFailed',
+    engine_busy: 'errEngineBusy', busy: 'errBusy', binary_content: 'errBinary', relay_refused: 'errRelayRefused', relay_failed: 'errRelayFailed',
     relay_no_answer: 'errRelayFailed', relay_not_interface: 'errRelayFailed', relay_unreachable: 'errRelayUnreachable',
     relay_proxy: 'errRelayUnreachable', relay_certificate: 'errRelayUnreachable', offline: 'errRelayOffline',
     relay_offline: 'errRelayOffline', relay_offline_remote: 'errRelayOffline', relay_offline_unresolved: 'errRelayOffline',

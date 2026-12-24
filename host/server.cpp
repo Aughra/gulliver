@@ -56,6 +56,7 @@
 #include "../common/engine_api.h"
 #include "../common/log.h"
 #include "../common/platform.h"
+#include "../common/text_safe.h"
 #include "../common/system_info.h"
 #include "../common/version.h"
 #include "accounts.h"
@@ -676,6 +677,13 @@ namespace gulliver
             if (!json::parse(req.body, body, &error, 64, max_body_values) || !body.is_object())
             {
                 send_error(res, 400, "invalid_request_error", "the body is not a JSON object: " + error);
+                return false;
+            }
+            const std::string binary = body.first_binary_string();
+            if (!binary.empty())
+            {
+                send_error(res, 400, "invalid_request_error", "the body holds binary data where text is expected: " + binary,
+                    "binary_content");
                 return false;
             }
             return true;
@@ -2168,7 +2176,7 @@ namespace gulliver
             guard_report report;
             try
             {
-                text = guard_document(extract_text(name, bytes), report);
+                text = guard_document(without_nul(extract_text(name, bytes)), report);
             }
             catch (const doc_error& e)
             {
@@ -2706,7 +2714,7 @@ namespace gulliver
                 // Le contrôle d'entrée (R25 du guide ANSSI-PA-119) : le texte sans ses caractères invisibles,
                 // et les signes d'injection trouvés, que la page signale avant d'envoyer le document.
                 guard_report report;
-                const std::string text = guard_document(extract_text(name, bytes), report);
+                const std::string text = guard_document(without_nul(extract_text(name, bytes)), report);
                 json out = json::object();
                 out["text"] = text;
                 if (!report.signs.empty())

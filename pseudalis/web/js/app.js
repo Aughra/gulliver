@@ -544,6 +544,13 @@
   if (window.ResizeObserver) new ResizeObserver(syncMarks).observe(textArea);
   textReady = true;
 
+  // Le corps d'une requête sans caractère nul, que le service refuse (comme web/js/json_text.js de Gulliver).
+  function jsonText(value) {
+    const text = JSON.stringify(value);
+    if (!text.includes('\\u0000')) return text;
+    return text.replace(/\\(?:u0000|[^])/g, (m) => (m === '\\u0000' ? '\ufffd' : m));
+  }
+
   async function textRoute(route) {
     const out = document.getElementById('text-result');
     const request = { text: textArea.value };
@@ -554,7 +561,7 @@
       r = await fetch(route, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(request)
+        body: jsonText(request)
       });
     } catch (e) {
       out.hidden = false;
@@ -731,7 +738,7 @@
       r = await adminFetch(route, {
         method: method || 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(value)
+        body: jsonText(value)
       });
     } catch (e) {
       return { ok: false, status: 0, body: null };

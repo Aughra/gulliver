@@ -189,6 +189,7 @@ const texts = {
       'personnelles en clair.',
     errRelayUnavailable: 'Le relais n’est pas prêt : voir l’onglet Service.',
     errEngineBusy: 'Le modèle est occupé par d\'autres images : envoyez de nouveau la question dans un instant.',
+    errBinary: 'La question ou un document contient des caractères illisibles (données binaires) : le service la refuse.',
     errBusy: 'Le service lit trop de grandes requêtes à la fois : envoyez de nouveau la question dans un instant.',
     errZipInvalid: 'le fichier est endommagé, ou n\'est pas le document qu\'indique son nom',
     errZipCompression: 'il utilise une méthode de compression que le navigateur ne lit pas',

@@ -326,6 +326,32 @@ namespace gulliver
             return len;
         }
 
+        /*
+            L'endroit de la première chaîne, nom de membre compris, qui n'est pas du texte (un caractère nul, ou des octets
+            hors UTF-8), comme « messages[0].content » ; vide quand tout est du texte.  200 octets au plus.
+        */
+        std::string first_binary_string() const
+        {
+            std::string where;
+            if (!find_binary(where)) return std::string();
+            if (where.empty()) return "(the document)";
+            if (where.size() > 200) where.resize(200);
+            return where;
+        }
+
+        static bool is_text(const std::string& s)
+        {
+            const unsigned char* p = reinterpret_cast<const unsigned char*>(s.data());
+            for (size_t i = 0; i < s.size();)
+            {
+                if (p[i] == 0) return false;
+                const size_t len = p[i] < 0x80 ? 1 : utf8_sequence_length(p + i, s.size() - i);
+                if (len == 0) return false;
+                i += len;
+            }
+            return true;
+        }
+
         // Parsing
 
         // Lit au plus max_depth niveaux d'imbrication et max_values valeurs, chaque élément,
@@ -765,6 +791,30 @@ namespace gulliver
                 if (std::strtod(buf, nullptr) == number_) break;
             }
             out += buf;
+        }
+
+        // Vrai quand une chaîne n'est pas du texte ; where est alors son chemin, bâti au retour.
+        bool find_binary(std::string& where) const
+        {
+            if (kind_ == kind::string_value) return !is_text(string_);
+            if (kind_ == kind::array_value)
+            {
+                for (size_t i = 0; i < array_.size(); ++i)
+                    if (array_[i].find_binary(where))
+                    {
+                        where = "[" + std::to_string(i) + "]" + (where.empty() || where[0] == '[' ? "" : ".") + where;
+                        return true;
+                    }
+            }
+            else if (kind_ == kind::object_value)
+                for (const auto& kv : object_)
+                {
+                    if (!is_text(kv.first)) { where = "(a member name)"; return true; }
+                    if (!kv.second.find_binary(where)) continue;
+                    where = kv.first + (where.empty() || where[0] == '[' ? "" : ".") + where;
+                    return true;
+                }
+            return false;
         }
 
         static const json& null_json() { static const json v; return v; }

@@ -2,7 +2,7 @@
 
 *Un assistant de discussion qui tourne sur le Mac lui-même : les modèles, les documents et les conversations restent à la maison.*
 
-Version décrite : **Gulliver 9.34.4**. Ce manuel dit comment se servir de Gulliver ; la façon dont il est construit est dans le [mémo du portage](memo-portage-macos-arm64.md), et son histoire dans le [blog](../blog/README.md).
+Version décrite : **Gulliver 9.35.0**. Ce manuel dit comment se servir de Gulliver ; la façon dont il est construit est dans le [mémo du portage](memo-portage-macos-arm64.md), et son histoire dans le [blog](../blog/README.md).
 
 ---
 
@@ -317,9 +317,10 @@ Les mails partent par Proton Mail Bridge, sur le Mac, avec les réglages de la r
 | Le code de connexion n'arrive pas | Proton Mail Bridge doit tourner sur le Mac ; vérifier la rubrique « Mail des comptes » de l'onglet Service (depuis le Mac, sans session) |
 | Rien ne se passe après le mot de passe | Le mot de passe est faux, ou le frein attend (partie 3) : patienter, ou demander le lien « Mot de passe oublié » |
 | « Ce profil n'a pas encore de mot de passe » | Demander le lien « Mot de passe oublié ou première connexion » |
+| « … contient des caractères illisibles (données binaires) » | Le texte envoyé n'est pas du texte : renvoyer le document comme pièce jointe, plutôt que de coller son contenu |
 | Un modèle répond lentement | Il tourne peut-être sur le processeur : la ligne d'état, en bas de la colonne, dit « GPU » ou « processeur » ; le journal du service dit pourquoi |
 | Un document n'est pas trouvé par la bibliothèque | Ouvrir « Documents du Mac » : son état dit « indexé », « en quarantaine » (à valider, partie 6), « indexation en cours », « sans texte à chercher » ou la raison d'un échec |
 | « … est protégé (mot de passe…) » sur un PDF | Retirer la protection depuis Aperçu (partie 5) |
 | Une nouvelle version n'apparaît pas | « Appliquer et redémarrer » ne relit pas le programme : arrêter et relancer le service (partie 2) |
 
-Le journal du service est dans `<GULLIVER_HOME>/logs/service.log` ; l'administrateur le lit aussi depuis la page.
+Le journal du service est dans `<GULLIVER_HOME>/logs/service.log` ; l'administrateur le lit aussi depuis la page. Un message y tient toujours sur une ligne ; un retour à la ligne y est écrit `\n`.
