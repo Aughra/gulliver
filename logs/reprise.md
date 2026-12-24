@@ -25,6 +25,9 @@
   Décisions de la nuit du 23 au 24 : `logs/nuit-2026-12-23.md`.
   9.34.3 : le maître ne dit plus que la réponse manque avant de la donner ; réponses tirées des sources recommencées.
   9.34.4 : le tri retire la phrase finale « Il manque… » (`atelier_sources trier lecons.bin reponses.jsonl gardees.bin maitre.gguf`).
+  Le Mac a redémarré le 2026-12-24 à 8 h 54 et 15 h 29 : maître coupé à 414 réponses sur 916, relancé à 18 h 25 ; après une
+  coupure : `bash build/themes/outils/lecons.sh build/themes/sourcees.jsonl build/themes/sourcees-rep.bin 400`. Le service
+  est en 9.34.4 depuis ce redémarrage.
   La mesure du lundi n'arrête plus le service sans accord : les modèles trop gros sont passés, sauf accord
   (`touch build/bench/hebdo/arret-accepte`, valable une fois). **Accord donné par l'humain le 2026-12-24 pour le lundi 28** :
   fichier créé ; Mistral 5 et Huihui 35B seront mesurés en dernier, le service arrêté puis relancé.
