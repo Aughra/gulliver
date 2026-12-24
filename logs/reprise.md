@@ -33,6 +33,8 @@
   La mesure du lundi n'arrête plus le service sans accord : les modèles trop gros sont passés, sauf accord
   (`touch build/bench/hebdo/arret-accepte`, valable une fois). **Accord donné par l'humain le 2026-12-24 pour le lundi 28** :
   fichier créé ; Mistral 5 et Huihui 35B seront mesurés en dernier, le service arrêté puis relancé.
+  **Eux est prioritaire** (humain, 2026-12-24) : rien de lourd pendant qu'il joue, ni maître, ni test complet, ni mesure.
+  `build/themes/outils/garde.sh` n'écrit de leçons qu'après 20 min sans requête ni jeu ouvert, et s'arrête à la première.
   **Ne jamais arrêter le service** (humain, 2026-12-23) : Eux et Kate en dépendent. Si la mémoire manque, arrêter les essais.
   Étape 13 (`logs/plan-allegement.md`) : 350M à 24 blocs écrit et mesuré (9.34.1) ; reste
   13c, le réparer par un fine-tuning, une fois les leçons à thèmes écrites (un seul travail lourd à la fois).
