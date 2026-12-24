@@ -1,3 +1,10 @@
+## 2026-12-24 — Retirer des blocs d'un modèle Granite (9.34.1)
+
+- **Quoi** : les réglages rangés bloc par bloc perdent les mêmes blocs que le modèle ; `atelier_eleve retirer` retire des blocs déjà choisis.
+- **Fichiers** : `atelier/reecrire.h`, `atelier/eleve.cpp`, `tests/test_atelier_reecrire.cpp`, version, notes de version, manuel, différences, mémo, `logs/plan-allegement.md`, reprise.
+- **Pourquoi** : le premier essai sur le vrai 350M a choisi ses quatre blocs puis refusé d'écrire ; le petit modèle du test n'avait pas de tels réglages.
+- **Étapes** : test propre réussi ; 350M à 24 blocs écrit, perte relue identique (2,6812), perplexité 32,15 contre 24,89 avant retrait ; test complet : 149 étapes réussies, 0 échec, les quatre modèles de plus de 16 Go sautés exprès (pas lancés).
+
 ## 2026-12-24 — Préparer des leçons à thèmes, retirer des blocs, corriger le surveillant (9.34.0)
 
 - **Quoi** : `atelier_eux` et `atelier_sources` préparent et trient des leçons ; `atelier_maitre` accepte une consigne propre à l'élève ; `atelier_eleve blocs` retire les blocs les moins utiles ; le surveillant reconnaît un programme lancé par un chemin relatif et ne juge plus une fenêtre sur un seul relevé après une coupure. Épisode 99 du blog : LoRA mesuré sur le 350M.

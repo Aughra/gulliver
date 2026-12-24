@@ -2976,6 +2976,27 @@ namespace
     }
 }
 
+namespace
+{
+    // Retirer des blocs déjà choisis, donnés en liste (« 12,13 »), sans refaire la mesure.
+    int retirer(const std::string& path, const std::string& liste, const std::string& sortie)
+    {
+        std::set<long> retires;
+        for (size_t p = 0; p <= liste.size();)
+        {
+            const size_t fin = std::min(liste.find(',', p), liste.size());
+            const std::string mot = liste.substr(p, fin - p);
+            if (mot.empty() || mot.size() > 4 || mot.find_first_not_of("0123456789") != std::string::npos ||
+                !retires.insert(std::stol(mot)).second)
+                throw std::runtime_error("atelier_eleve: a list of blocks such as 12,13 is expected, not " + liste);
+            p = fin + 1;
+        }
+        atelier::retirer_blocs(model_file(path), retires, sortie);
+        std::printf("%s written without %zu blocks\n", sortie.c_str(), retires.size());
+        return 0;
+    }
+}
+
 int main(int argc, char** argv)
 {
     try
@@ -2988,6 +3009,7 @@ int main(int argc, char** argv)
         if (c == "mesurer" && argc >= 4) return mesurer(argv[2], argv[3]);
         if (c == "blocs" && argc >= 5)
             return choisir_blocs(argv[2], argv[3], std::atol(argv[4]), argc > 5 ? argv[5] : "");
+        if (c == "retirer" && argc >= 5) return retirer(argv[2], argv[3], argv[4]);
         if (c == "instruire" && argc >= 5)
             return instruire(argv[2], argv[3], argv[4], argc > 5 ? std::atol(argv[5]) : 2,
                              argc > 6 ? std::atof(argv[6]) : 5e-5, argc > 7 ? std::atol(argv[7]) : 16,
@@ -2997,6 +3019,7 @@ int main(int argc, char** argv)
                     "       atelier_eleve reecrire modele.gguf sortie.gguf\n"
                     "       atelier_eleve mesurer apprenti.gguf lecons.bin\n"
                     "       atelier_eleve blocs modele.gguf lecons.bin combien [sortie.gguf]\n"
+                    "       atelier_eleve retirer modele.gguf 12,13 sortie.gguf\n"
                     "       atelier_eleve gemm apprenti.gguf [essais=5]\n"
                     "       atelier_eleve instruire apprenti.gguf lecons.bin sortie.gguf [epoques=2] [pas=5e-5] [lot=16]"
                     " [lambda=0]\n"

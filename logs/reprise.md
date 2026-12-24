@@ -22,7 +22,8 @@
   surveillant corrigés. LoRA mesuré sur le 350M : apprend presque autant que le fine-tuning complet, oublie bien moins
   (tableau dans `logs/plan-lora.md`).
   **Ne jamais arrêter le service** (humain, 2026-12-23) : Eux et Kate en dépendent. Si la mémoire manque, arrêter les essais.
-  Étape 13 (`logs/plan-allegement.md`) : `atelier_eleve blocs` écrit et testé sur un petit modèle ; reste le vrai essai.
+  Étape 13 (`logs/plan-allegement.md`) : 350M à 24 blocs écrit et mesuré (9.34.1) ; reste
+  13c, le réparer par un fine-tuning, une fois les leçons à thèmes écrites (un seul travail lourd à la fois).
   **Fine-tuning sur les thèmes de l'humain** (cyber, IA, ville d'Eux), sa priorité pour LoRA : `logs/plan-themes.md`.
   Prévu : un épisode de blog après le résultat du lundi, avec les chiffres de m8.
 - **2026-12-23 : pause levée par l'humain, service relancé.** Partie C, étape 10, Qwen4 35B A3B, en cours. Faites :

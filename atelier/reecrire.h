@@ -95,6 +95,36 @@ namespace atelier
         }
 
         /*
+            Raccourcit un tableau d'entiers rangé bloc par bloc : ses valeurs aux blocs retirés s'en vont, les autres
+            gardent leurs octets.  Rend false si la clé n'y est pas sous la forme attendue (rien n'est alors changé).
+        */
+        inline bool raccourcir(std::string& tete, const std::string& nom, uint64_t blocs, const std::set<long>& retires)
+        {
+            for (const uint32_t type : { 4u, 5u })         // UINT32, INT32 : quatre octets par valeur
+            {
+                std::string cle;
+                poser<uint64_t>(cle, nom.size());
+                cle += nom;
+                poser<uint32_t>(cle, 9);                    // un tableau
+                poser<uint32_t>(cle, type);
+                const size_t compte = cle.size();
+                poser<uint64_t>(cle, blocs);
+                const size_t p = tete.find(cle);
+                if (p == std::string::npos) continue;
+                const size_t debut = p + cle.size();
+                if (tete.size() - debut < blocs * 4) return false;
+                std::string restent;
+                for (uint64_t b = 0; b < blocs; ++b)
+                    if (retires.count(static_cast<long>(b)) == 0) restent.append(tete, debut + b * 4, 4);
+                const uint64_t n = restent.size() / 4;
+                std::memcpy(tete.data() + p + compte, &n, 8);
+                tete.replace(debut, blocs * 4, restent);
+                return true;
+            }
+            return false;
+        }
+
+        /*
             Le fichier : les métadonnées données, la table des tenseurs ts, puis leurs octets, demandés un tenseur à
             la fois.  Écrit à côté puis renommé : un échec laisse le fichier d'avant en place.
         */
@@ -164,8 +194,9 @@ namespace atelier
 
     /*
         Le même modèle sans certains de ses blocs (chantier R9) : les blocs qui restent gardent leurs poids au bit
-        près et se renumérotent à la suite.  Un modèle dont une métadonnée se range bloc par bloc est refusé : il
-        faudrait savoir ce qu'elle veut dire pour la raccourcir.
+        près et se renumérotent à la suite.  Les têtes d'attention et la largeur du calcul interne se rangent parfois
+        bloc par bloc (Granite) : ces tableaux perdent les mêmes blocs.  Tout autre tableau aussi long fait refuser le
+        modèle : il faudrait savoir ce qu'il veut dire pour le raccourcir.
     */
     inline void retirer_blocs(const model_file& file, const std::set<long>& retires, const std::string& sortie)
     {
@@ -176,10 +207,19 @@ namespace atelier
         if (retires.empty() || *retires.begin() < 0 || *retires.rbegin() >= blocs ||
             static_cast<long>(retires.size()) >= blocs)
             throw std::runtime_error("atelier: these blocks cannot be removed from a model of " + std::to_string(blocs));
+        std::string tete(reinterpret_cast<const char*>(file.data()),
+                         static_cast<size_t>(detail::fin_des_metadonnees(file)));
+        const std::set<std::string> par_bloc{ arch + ".attention.head_count", arch + ".attention.head_count_kv",
+                                              arch + ".feed_forward_length",
+                                              arch + ".expert_feed_forward_length" };
         for (const auto& [nom, v] : file.reader().metadata())
-            if (v.is_array() && nom.starts_with(arch + ".") &&
-                static_cast<long>(std::max({ v.arr_int.size(), v.arr_float.size(), v.arr_str.size() })) >= blocs)
+        {
+            if (!v.is_array() || !nom.starts_with(arch + ".") ||
+                static_cast<long>(std::max({ v.arr_int.size(), v.arr_float.size(), v.arr_str.size() })) < blocs)
+                continue;
+            if (par_bloc.count(nom) == 0 || !detail::raccourcir(tete, nom, static_cast<uint64_t>(blocs), retires))
                 throw std::runtime_error("atelier: " + nom + " has one value per block, blocks cannot be removed");
+        }
 
         std::vector<tensor_view> ts;
         for (tensor_view t : file.tensors())
@@ -194,8 +234,6 @@ namespace atelier
             }
             ts.push_back(std::move(t));
         }
-        std::string tete(reinterpret_cast<const char*>(file.data()),
-                         static_cast<size_t>(detail::fin_des_metadonnees(file)));
         const auto [ou, taille] = detail::place_entier(tete, cle);
         if (taille == 0) throw std::runtime_error("atelier: " + cle + " was not found in the model");
         const uint64_t reste = static_cast<uint64_t>(blocs) - retires.size(), nombre = ts.size();

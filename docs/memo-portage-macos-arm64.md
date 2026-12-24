@@ -152,6 +152,7 @@ build/macos-gulliver/bin/atelier_eux conseillers <dépôt eux> atelier/situation
 build/macos-gulliver/bin/atelier_maitre reponses <maître.gguf> <demandes.jsonl> <lecons.bin> <tokens>
 build/macos-gulliver/bin/atelier_sources trier <lecons.bin> <lecons.bin.jsonl> <gardees.bin>
 build/macos-gulliver/bin/atelier_eleve blocs <modele.gguf> <lecons.bin> <combien> [sortie.gguf]
+build/macos-gulliver/bin/atelier_eleve retirer <modele.gguf> 12,13 <sortie.gguf>   # des blocs déjà choisis
 build/macos-gulliver/tests/test_atelier_sources ; build/macos-gulliver/tests/test_atelier_eux
 ```
 

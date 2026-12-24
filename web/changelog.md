@@ -2,6 +2,16 @@
 
 Gulliver, le service de chat local pour macOS sur puce Apple, dérivé d'Albireo Community Edition (Cydral Technology) et maintenu par papy cyber. Les numéros suivent la gestion sémantique des versions : majeur pour une rupture, mineur pour une fonction nouvelle, correctif pour une correction. Les versions sont présentées de la plus récente à la plus ancienne. (Les sections antérieures à la 6.0.0 nomment le service « Albireo », son nom avant le renommage.)
 
+## 9.34.1
+
+### Corrections
+
+- **Atelier : retirer des blocs d'un modèle Granite.** Le retrait était refusé quand le modèle range un réglage bloc par bloc
+  (nombre de têtes, largeur du calcul interne) ; ces tableaux perdent maintenant les mêmes blocs que le modèle.
+- `atelier_eleve retirer` retire des blocs déjà choisis, sans refaire la mesure.
+
+---
+
 ## 9.34.0
 
 ### Plateforme

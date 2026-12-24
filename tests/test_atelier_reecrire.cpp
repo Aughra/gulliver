@@ -133,6 +133,46 @@ int main(int argc, char** argv)
             catch (const std::exception&) { non = true; }
             verifier(non, "no block, an unknown block or every block: refused");
         }
+
+        // Un modèle dont des réglages se rangent bloc par bloc : ces tableaux perdent le même bloc.
+        const auto poser = [&](const gulliver_test::tiny_gguf& g) {
+            std::ofstream(origine, std::ios::binary)
+                .write(reinterpret_cast<const char*>(g.bytes.data()), static_cast<std::streamsize>(g.bytes.size()));
+        };
+        std::filesystem::remove(origine);
+        poser(gulliver_test::tiny_gguf_writer().build_mistral5());
+        const model_file m(origine);
+        atelier::retirer_blocs(m, { 1 }, sortie);
+        const model_file n(sortie);
+        verifier(n.reader().at("nemochonk.block_count").as_int() == 3, "one block less in the second model");
+        bool autres = n.reader().metadata().size() == m.reader().metadata().size();
+        int raccourcis = 0;
+        for (const auto& [cle, v] : m.reader().metadata())
+        {
+            auto voulu = v.arr_int;
+            if (cle.ends_with("feed_forward_length") || cle == "nemochonk.attention.head_count_kv")
+            {
+                voulu.erase(voulu.begin() + 1);
+                ++raccourcis;
+            }
+            autres = autres && n.reader().at(cle).arr_int == voulu && n.reader().at(cle).arr_str == v.arr_str;
+        }
+        verifier(autres && raccourcis == 3, "the settings kept block by block lose the same block, the others stay");
+        const tensor_view *x = m.find("blk.2.attn_norm.weight"), *y = n.find("blk.1.attn_norm.weight");
+        verifier(x != nullptr && y != nullptr && std::memcmp(x->data, y->data, x->nbytes) == 0,
+                 "the weights are still found after shorter metadata");
+
+        // Un tableau par bloc que l'atelier ne connaît pas : refus.
+        const std::string inconnu = (dossier / "inconnu.gguf").string();
+        {
+            const gulliver_test::tiny_gguf g = gulliver_test::tiny_gguf_writer().build_qwen4();
+            std::ofstream(inconnu, std::ios::binary)
+                .write(reinterpret_cast<const char*>(g.bytes.data()), static_cast<std::streamsize>(g.bytes.size()));
+        }
+        bool non = false;
+        try { atelier::retirer_blocs(model_file(inconnu), { 1 }, sortie); }
+        catch (const std::exception&) { non = true; }
+        verifier(non, "an unknown setting kept block by block is refused");
     }
     catch (const std::exception& e)
     {

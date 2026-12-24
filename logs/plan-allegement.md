@@ -23,8 +23,9 @@ fait travailler une équipe réduite jusqu'à ce qu'elle retrouve ses habitudes.
 | `atelier/reecrire.h` | `retirer_blocs(file, blocs, sortie)` : tenseurs des blocs retirés absents, les suivants renumérotés, `<arch>.block_count` et le nombre de tenseurs corrigés | — |
 | `tests/test_atelier_reecrire.cpp` | Modèle minuscule sans un bloc : relu, un bloc de moins, chaque tenseur gardé identique au bit près sous son nouveau numéro | « all checks passed » |
 
-Refus : bloc absent, tous les blocs retirés, métadonnée rangée par bloc (un tableau aussi long que le nombre de blocs), modèle en
-plusieurs fichiers.
+Refus : bloc absent, tous les blocs retirés, métadonnée rangée par bloc et inconnue de l'atelier, modèle en plusieurs fichiers.
+Depuis la 9.34.1, les tableaux connus (`attention.head_count`, `attention.head_count_kv`, `feed_forward_length`,
+`expert_feed_forward_length`) perdent les mêmes blocs : sans cela, le vrai 350M était refusé au moment d'écrire.
 
 ## 13b — Choisir les blocs par la mesure
 
@@ -36,7 +37,19 @@ inutiles séparément peuvent être indispensables ensemble).
 - Sauter un bloc ne copie rien : la liste des couches perd une entrée, les poids ne bougent pas.
 - Vérification : la perte de validation annoncée avant l'écriture est celle que `mesurer` relit dans le fichier écrit.
 
+**Mesuré sur le vrai 350M (2026-12-24)** : blocs retirés, dans l'ordre, 13, 14, 15 puis 12 (quatre blocs voisins, au milieu).
+
+| Modèle | Perte (239 leçons) | Accord avec le maître | Perplexité, texte ordinaire | Fichier |
+|---|---|---|---|---|
+| 350M d'origine, 28 blocs | 2,2987 | 55,99 % | 24,89 ± 1,05 | 378 Mo |
+| Sans les 4 blocs, avant réparation | 2,6812 | 48,68 % | 32,15 ± 1,36 | 340 Mo |
+
+La perte annoncée par `blocs` est celle que `mesurer` relit dans le fichier écrit. Le choix a duré 48 min 33 s, pauses comprises ;
+`atelier_eleve retirer` refait le fichier sans le refaire. Fichier : `build/atelier/granite-4.0-350m-24blocs.gguf`.
+
 ## 13c — Réparer et comparer
+
+**Pas encore fait** : attend que le maître ait fini les leçons à thèmes (un seul travail lourd à la fois).
 
 Entraînement ordinaire (`instruire`, deux époques, mêmes réglages que l'élève 7) du 350M allégé de 4 blocs sur 28.
 Comparaison sur les 239 leçons de validation avec l'élève 7 (1,4014 et 66,20 %) et le 350M d'origine ; perplexité
