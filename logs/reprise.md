@@ -24,6 +24,7 @@
   9.34.2 : la consigne du maire suit le jeu ; 546 avis gardés sur 600, 200 demandes au maire prêtes.
   Décisions de la nuit du 23 au 24 : `logs/nuit-2026-12-23.md`.
   9.34.3 : le maître ne dit plus que la réponse manque avant de la donner ; réponses tirées des sources recommencées.
+  9.34.4 : le tri retire la phrase finale « Il manque… » (`atelier_sources trier lecons.bin reponses.jsonl gardees.bin maitre.gguf`).
   La mesure du lundi n'arrête plus le service sans accord : Mistral 5 et Huihui 35B sont passés, sauf si l'humain accepte
   (`touch build/bench/hebdo/arret-accepte`, valable une fois). **Réponse de l'humain attendue avant lundi 8 h.**
   **Ne jamais arrêter le service** (humain, 2026-12-23) : Eux et Kate en dépendent. Si la mémoire manque, arrêter les essais.

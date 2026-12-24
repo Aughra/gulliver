@@ -66,6 +66,10 @@ int main()
     verifier(!defaut(longue, user, true, false).empty(), "an answer that denies then answers is dropped");
     verifier(defaut(longue.substr(longue.find("Argon2")) + " Les extraits ne donnent pas son auteur.", user, true, false).empty(),
              "a gap told at the end is kept");
+    verifier(sans_manque(bonne + "  \n\nIl manque une partie importante : son auteur.") == bonne, "a gap told at the end is cut");
+    verifier(sans_manque(bonne + " Une partie manquante est son auteur. Il manque aussi sa date.") == bonne, "two gaps are cut");
+    verifier(sans_manque(bonne + " Il sert encore.") == bonne + " Il sert encore.", "an ordinary last sentence stays");
+    verifier(sans_manque("Il manque son auteur.") == "Il manque son auteur.", "the only sentence stays");
     if (echecs == 0) std::printf("all checks passed\n");
     return echecs == 0 ? 0 : 1;
 }

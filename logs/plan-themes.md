@@ -163,3 +163,8 @@ manquait avant de la donner. L'élève aurait appris à refuser à tort. Le calc
 - `trier` écarte aussi une réponse de plus de 500 octets qui commence par dire que les extraits n'ont pas la réponse.
 
 Les demandes gardent les mêmes extraits : seule la consigne du maître a été remplacée.
+
+Relecture des 16 premières réponses après correction : plus aucun refus suivi d'une réponse. Près d'une réponse sur deux finit
+par « Il manque une partie importante… », le plus souvent sans raison. `trier` retire cette phrase (9.34.4), sans refaire le
+calcul. Essai sur 19 réponses : 17 gardées, dont 8 raccourcies. Limite connue : une réponse sur le sel prend SHA-1 en exemple,
+comme sa source ; à surveiller dans les leçons sur les mots de passe.

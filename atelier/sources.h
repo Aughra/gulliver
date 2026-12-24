@@ -129,6 +129,30 @@ namespace atelier
         return false;
     }
 
+    /*
+        La réponse sans ses dernières phrases sur ce qui « manque » : le maître en ajoute une à près d'une réponse sur deux,
+        le plus souvent sans raison, et l'élève en ferait un tic.  La première phrase n'est jamais retirée.
+    */
+    inline std::string sans_manque(std::string s)
+    {
+        const auto rogner = [&s] { while (!s.empty() && std::isspace(static_cast<unsigned char>(s.back()))) s.pop_back(); };
+        const std::string avant = s;
+        for (bool coupee = true, une = false;; une = true)
+        {
+            rogner();
+            size_t debut = 0;
+            for (size_t i = 0; i + 1 < s.size(); ++i)
+                if (s[i + 1] == '\n' || (s[i + 1] == ' ' && (s[i] == '.' || s[i] == '!' || s[i] == '?'))) debut = i + 2;
+            const std::string derniere = s.substr(debut);
+            coupee = debut > 0 && (derniere.rfind("Il manque ", 0) == 0
+                                   || (derniere.rfind("Une partie ", 0) == 0 && derniere.find("manqu") != std::string::npos)
+                                   || derniere.find("ne mentionne") != std::string::npos
+                                   || derniere.find("les extraits") != std::string::npos);
+            if (!coupee) return une ? s : avant;
+            s.resize(debut);
+        }
+    }
+
     inline std::string defaut(const std::string& reponse, const std::string& demande, bool finie, bool absente)
     {
         if (!finie) return "cut at the length limit";

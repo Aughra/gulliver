@@ -1,3 +1,10 @@
+## 2026-12-24 — Retirer la phrase finale sur ce qui manque (9.34.4)
+
+- **Quoi** : `atelier_sources trier` retire la dernière phrase quand elle signale une partie manquante, et réécrit la leçon avec le vocabulaire du maître.
+- **Fichiers** : `atelier/sources.h`, `atelier/sources_main.cpp`, `tests/test_atelier_sources.cpp`, version, notes de version, manuel, différences, `logs/plan-themes.md`, reprise.
+- **Pourquoi** : près d'une réponse du maître sur deux finit ainsi, le plus souvent sans raison ; l'élève en aurait fait un tic.
+- **Étapes** : `test_atelier_sources` et `test_openapi` passent. Essai sur une copie de 19 vraies réponses : 17 gardées, 8 raccourcies. Test complet non relancé : seul cet outil change.
+
 ## 2026-12-24 — Ne plus arrêter le service pour la mesure du lundi, corriger la consigne du maître (9.34.3)
 
 - **Quoi** : `tools/bench_modeles.sh` passe les modèles trop gros au lieu d'arrêter le service, sauf accord donné pour une mesure. La consigne des réponses sourcées est séparée en deux (réponse présente, réponse absente), et le tri écarte un refus suivi d'une réponse.
