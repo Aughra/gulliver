@@ -87,6 +87,14 @@ if [ -x "$BUILD/tests/test_atelier_reecrire" ]; then
   step "atelier rewritten model" "all checks passed" "$BUILD/tests/test_atelier_reecrire" "$WORK/reecrire"
 else skip "atelier rewritten model" "no $BUILD/tests/test_atelier_reecrire"
 fi
+if [ -x "$BUILD/tests/test_atelier_eux" ]; then
+  step "atelier city lessons" "all checks passed" "$BUILD/tests/test_atelier_eux"
+else skip "atelier city lessons" "no $BUILD/tests/test_atelier_eux"
+fi
+if [ -x "$BUILD/tests/test_atelier_sources" ]; then
+  step "atelier sourced lessons" "all checks passed" "$BUILD/tests/test_atelier_sources"
+else skip "atelier sourced lessons" "no $BUILD/tests/test_atelier_sources"
+fi
 if [ -x "$BUILD/bin/atelier_eleve" ]; then
   step "atelier gradients" "LoRA gradient check" "$BUILD/bin/atelier_eleve" verifier
 else skip "atelier gradients" "no $BUILD/bin/atelier_eleve"

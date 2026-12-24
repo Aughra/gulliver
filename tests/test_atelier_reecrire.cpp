@@ -99,6 +99,40 @@ int main(int argc, char** argv)
         }
         catch (const std::exception&) { refuse = true; }
         verifier(refuse && octets(sortie) == garde, "a matrix of the wrong size is refused, the previous file stays");
+
+        // Un bloc retiré (chantier R9) : les autres se renumérotent et gardent leurs octets.
+        const long blocs = static_cast<long>(a.reader().at("qwen3.block_count").as_int());
+        verifier(blocs >= 2, "the small model has at least two blocks");
+        atelier::retirer_blocs(a, { 0 }, sortie);
+        const model_file c(sortie);
+        verifier(c.reader().at("qwen3.block_count").as_int() == blocs - 1, "the block count follows");
+        size_t attendus = 0;
+        bool gardes = true;
+        for (const tensor_view& t : a.tensors())
+        {
+            if (t.name.starts_with("blk.0.")) continue;
+            ++attendus;
+            std::string neuf_nom = t.name;
+            if (t.name.starts_with("blk."))
+            {
+                size_t lus = 0;
+                const long n = std::stol(t.name.substr(4), &lus);
+                neuf_nom = "blk." + std::to_string(n - 1) + t.name.substr(4 + lus);
+            }
+            const tensor_view* u = c.find(neuf_nom);
+            gardes = gardes && u != nullptr && u->type == t.type && u->dims == t.dims && u->nbytes == t.nbytes &&
+                std::memcmp(u->data, t.data, t.nbytes) == 0;
+        }
+        verifier(gardes && c.tensors().size() == attendus, "the blocks that stay move down with the same bytes");
+        std::set<long> tous;
+        for (long i = 0; i < blocs; ++i) tous.insert(i);
+        for (const std::set<long>& mauvais : { std::set<long>{}, std::set<long>{ blocs }, std::set<long>{ -1 }, tous })
+        {
+            bool non = false;
+            try { atelier::retirer_blocs(a, mauvais, sortie); }
+            catch (const std::exception&) { non = true; }
+            verifier(non, "no block, an unknown block or every block: refused");
+        }
     }
     catch (const std::exception& e)
     {

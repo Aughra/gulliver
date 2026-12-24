@@ -10,7 +10,7 @@
 
 cmake_minimum_required(VERSION 3.26)
 # Swift (7.39.0) remplace l'Objective-C++ fichier par fichier ; CMake le compile avec Ninja.
-project(gulliver VERSION 9.33.1 LANGUAGES C CXX OBJCXX Swift)
+project(gulliver VERSION 9.34.0 LANGUAGES C CXX OBJCXX Swift)
 set(CMAKE_Swift_LANGUAGE_VERSION 6)
 
 # La version est écrite à quatre endroits qui doivent concorder : project() ci-dessus, les numéros et
@@ -511,6 +511,29 @@ if (GULLIVER_TESTS AND GULLIVER_PROGRAMS)
    gulliver_engine_uses_swift(atelier_eleve)
    target_compile_options(atelier_eleve PRIVATE ${GULLIVER_WARNINGS})
    gulliver_output_dir(atelier_eleve ${CMAKE_BINARY_DIR}/bin)
+   # Les leçons tirées du jeu Eux : demandes des conseillers et du maire, décisions jugées et triées (2026-12-23).
+   add_executable(atelier_eux atelier/eux_main.cpp)
+   target_link_libraries(atelier_eux PRIVATE gulliver_common Threads::Threads)
+   target_compile_options(atelier_eux PRIVATE ${GULLIVER_WARNINGS})
+   gulliver_output_dir(atelier_eux ${CMAKE_BINARY_DIR}/bin)
+   add_executable(test_atelier_eux tests/test_atelier_eux.cpp)
+   target_link_libraries(test_atelier_eux PRIVATE gulliver_common Threads::Threads)
+   target_compile_options(test_atelier_eux PRIVATE ${GULLIVER_WARNINGS})
+   gulliver_output_dir(test_atelier_eux ${CMAKE_BINARY_DIR}/tests)
+   # Les leçons tirées de sources : extraits trouvés par les mots, dans la forme exacte des demandes de Gulliver (2026-12-24).
+   set(ATELIER_SOURCES_DEPS host/prompt.cpp host/spotlight.cpp host/titles.cpp host/summary.cpp host/rag_engine.cpp)
+   add_executable(atelier_sources atelier/sources_main.cpp ${ATELIER_SOURCES_DEPS} host/doc_extract.cpp host/doc_extract_pdf.cpp
+      host/crypto.cpp)
+   gulliver_uses_swift(atelier_sources)
+   target_link_libraries(atelier_sources PRIVATE gulliver_common ZLIB::ZLIB icucore "-framework PDFKit" "-framework Quartz"
+      "-framework CoreFoundation")
+   target_compile_options(atelier_sources PRIVATE ${GULLIVER_WARNINGS})
+   gulliver_output_dir(atelier_sources ${CMAKE_BINARY_DIR}/bin)
+   add_executable(test_atelier_sources tests/test_atelier_sources.cpp ${ATELIER_SOURCES_DEPS})
+   gulliver_uses_swift(test_atelier_sources)
+   target_link_libraries(test_atelier_sources PRIVATE gulliver_common icucore)
+   target_compile_options(test_atelier_sources PRIVATE ${GULLIVER_WARNINGS})
+   gulliver_output_dir(test_atelier_sources ${CMAKE_BINARY_DIR}/tests)
    # Les noyaux Metal comparés au processeur, sur des données aléatoires (portage macOS).
    # Les tampons de l'atelier : un tableau de flottants dont la mémoire vient du GPU (chantier X9, étape 2).
    add_executable(test_atelier_tampon tests/test_atelier_tampon.cpp engine/metal_device.cpp

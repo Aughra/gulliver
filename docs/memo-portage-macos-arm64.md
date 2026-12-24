@@ -144,6 +144,20 @@ build/macos-gulliver/bin/atelier_eleve reecrire <modele.gguf> <sortie.gguf>   # 
 build/macos-gulliver/tests/test_atelier_reecrire                              # le fichier refait, relu
 ```
 
+Depuis Gulliver 9.34.0, des leçons sur des thèmes choisis (`logs/plan-themes.md`) et le retrait de blocs (`logs/plan-allegement.md`) :
+
+```sh
+build/macos-gulliver/bin/atelier_sources demandes <questions.txt> <dossier de sources> <graine> <demandes.jsonl> <controle.jsonl>
+build/macos-gulliver/bin/atelier_eux conseillers <dépôt eux> atelier/situations-eux.txt <conseils> <graine> <dossier existant>
+build/macos-gulliver/bin/atelier_maitre reponses <maître.gguf> <demandes.jsonl> <lecons.bin> <tokens>
+build/macos-gulliver/bin/atelier_sources trier <lecons.bin> <lecons.bin.jsonl> <gardees.bin>
+build/macos-gulliver/bin/atelier_eleve blocs <modele.gguf> <lecons.bin> <combien> [sortie.gguf]
+build/macos-gulliver/tests/test_atelier_sources ; build/macos-gulliver/tests/test_atelier_eux
+```
+
+Un travail long se lance par son chemin absolu, depuis une copie du programme dans `build/macos-gulliver/bin/` : une compilation
+ne le gêne pas, et le surveillant le reconnaît.
+
 `ATELIER_LORA` est le rang, `ATELIER_LORA_ALPHA` l'échelle (deux fois le rang par défaut) ; `ATELIER_FENETRE=1` garde la base
 compressée et déplie une couche à la fois (elle demande LoRA) ; LoRA et `ATELIER_MOYENNE` ne vont pas ensemble. Modèles acceptés :
 llama, granite et qwen3 denses, à vocabulaire partagé entre l'entrée et la sortie ; Granite 4.2 3B et Ministral 3 3B sont

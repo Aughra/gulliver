@@ -1,6 +1,6 @@
 # Reprise — portage Mac de Dlib-Transformer-extensions
 
-> À lire en premier à chaque session (règle de CLAUDE.md). Dernière mise à jour : 2026-12-23, sur le **Mac mini M5 Pro** (machine actuelle ; le M2 reste joignable par `ssh m2`). Ce fichier va **du plus récent au plus ancien** : l'état actuel, ce qui est en cours et à faire, puis ce qui est fait et les décisions (antéchronologiques), les problèmes ouverts et les commandes. Le détail de chaque étape est dans `logs/journal-modifications.md`.
+> À lire en premier à chaque session (règle de CLAUDE.md). Dernière mise à jour : 2026-12-24, sur le **Mac mini M5 Pro** (machine actuelle ; le M2 reste joignable par `ssh m2`). Ce fichier va **du plus récent au plus ancien** : l'état actuel, ce qui est en cours et à faire, puis ce qui est fait et les décisions (antéchronologiques), les problèmes ouverts et les commandes. Le détail de chaque étape est dans `logs/journal-modifications.md`.
 
 ## État actuel
 
@@ -18,6 +18,9 @@
   9.33.0 : message système et mesure du contexte au service (morceau 15, `logs/plan-arriere-plan-service.md`). Suite :
   morceau 16, la boucle de l'agent : 16a faite (`host/agent_loop`, rien de branché) ; 16b et 16c après le lundi 28.
   9.33.1 : sans modèle de recherche, les documents se cherchent par les mots ; `test_comptes` est dans le test complet.
+  9.34.0 : leçons à thèmes (`atelier_eux`, `atelier_sources`), retrait de blocs (`atelier_eleve blocs`), deux défauts du
+  surveillant corrigés. LoRA mesuré sur le 350M : apprend presque autant que le fine-tuning complet, oublie bien moins
+  (tableau dans `logs/plan-lora.md`).
   **Ne jamais arrêter le service** (humain, 2026-12-23) : Eux et Kate en dépendent. Si la mémoire manque, arrêter les essais.
   Étape 13 (`logs/plan-allegement.md`) : `atelier_eleve blocs` écrit et testé sur un petit modèle ; reste le vrai essai.
   **Fine-tuning sur les thèmes de l'humain** (cyber, IA, ville d'Eux), sa priorité pour LoRA : `logs/plan-themes.md`.

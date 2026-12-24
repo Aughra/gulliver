@@ -1,0 +1,71 @@
+# Thèmes habituels de papy cyber (2026-12-23) : cybersécurité, IA, gestion d'une ville. Même format que themes.txt.
+# Cybersécurité
+le durcissement d'un serveur Linux
+la sécurité de macOS sur Apple Silicon
+la segmentation réseau et les pare-feu
+le modèle Zero Trust
+la gestion des identités et le moindre privilège
+OAuth 2.0 et OpenID Connect : usages et erreurs courantes
+TLS 1.3 et la gestion des certificats
+le stockage des mots de passe : Argon2, sel, poivre
+la réponse à incident, de l'alerte au retour d'expérience
+l'analyse de journaux et la détection d'intrusion
+l'écriture de règles Sigma et YARA
+le cadre MITRE ATT&CK côté défense
+l'analyse de risques avec EBIOS Risk Manager
+les guides de l'ANSSI
+la directive NIS 2 et ses obligations
+le RGPD et la sécurité des données personnelles
+les failles web de l'OWASP Top 10 et leur correction
+la relecture de code orientée sécurité
+la sécurité mémoire en C++ et en Rust
+la sécurité de la chaîne logicielle : dépendances, signatures, SBOM
+la gestion des vulnérabilités et des correctifs
+la sécurité des conteneurs
+les sauvegardes et la résistance aux rançongiciels
+le hameçonnage : le reconnaître et s'en protéger
+la méthode d'un test d'intrusion autorisé et son rapport
+la sécurité des systèmes industriels
+la gestion de crise cyber
+# Intelligence artificielle
+le fonctionnement d'un modèle Transformer
+l'attention et le cache KV
+les modèles à mélange d'experts (MoE)
+la quantification des modèles et le format GGUF
+l'inférence sur GPU Apple avec Metal
+le décodage spéculatif des modèles de langage : un petit modèle propose des tokens, le grand les vérifie
+le fine-tuning, LoRA et QLoRA
+la distillation d'un grand modèle vers un petit
+la préparation d'un jeu de données d'affinage
+l'évaluation d'un modèle : perplexité, épreuves, biais de mesure
+la recherche dans les documents (RAG)
+les embeddings et la recherche vectorielle
+les agents bâtis sur un modèle de langage, et comment ils se servent d'outils logiciels (function calling)
+l'injection de consignes et la sécurité des modèles de langage
+les hallucinations des modèles de langage (réponses inventées) et comment les réduire
+écrire une bonne consigne pour un modèle
+les world models et l'apprentissage par la surprise
+les simulations d'agents autonomes et l'émergence
+faire tourner un modèle en local : mémoire et vitesse
+le règlement européen sur l'IA
+# Gestion d'une ville
+le budget d'une commune : recettes, dépenses, équilibre
+la dette d'une ville : emprunter ou rembourser
+l'impôt local et le bonheur des habitants
+l'arbitrage du maire entre des conseillers en désaccord
+loger plus d'habitants : pavillons ou immeubles
+les espaces verts et les squares en ville
+l'eau potable et l'assainissement
+les déchets et la propreté
+le réseau électrique et les pannes générales
+la circulation, les transports publics et le stationnement
+les pompiers et la police municipale
+les écoles, les crèches et les cantines
+la santé publique et l'hôpital
+l'emploi, les commerces et l'industrie
+la pollution de l'air et de l'eau
+l'inondation, la canicule et la tempête en ville
+la gestion d'une épidémie dans une ville
+le recrutement des services municipaux selon le besoin
+la communication d'une mairie en temps de crise
+la consultation des habitants et la démocratie locale

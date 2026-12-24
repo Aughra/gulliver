@@ -5,11 +5,13 @@
     lui-même ce que son apprenti apprendra.
 
         atelier_maitre questions grand.gguf themes.txt questions.txt [par_theme=10]
+        atelier_maitre trier     questions.txt gardees.txt
         atelier_maitre reponses  grand.gguf questions.txt lecons.bin [tokens=400] [debut=0] [nombre=0]
         atelier_maitre distributions grand.gguf lecons.bin lecons-dist.bin [k=16] [debut=0] [nombre=0]
 
     « questions » : pour chaque thème de themes.txt, le modèle propose par_theme questions variées qu'un utilisateur
     poserait (en français, ou en anglais pour un thème marqué « [en] ») ; une question par ligne dans questions.txt.
+    « trier » : garde les questions qui se comprennent seules, une fois chacune (`questions.h`) ; aucun modèle n'est lu.
     « reponses » : pour chaque question, le prompt rendu avec le format de discussion du modèle, puis sa réponse
     gloutonne (le token le plus probable, celui que l'apprenti doit deviner pour qu'une étape le garde), au plus
     tokens tokens.  lecons.bin reçoit, à la suite, une leçon par question (ajoutée en fin de fichier : une génération
@@ -21,6 +23,16 @@
     exact, celui que lit l'élève, est décrit dans `lecons.h`.  Aucune conversation de l'utilisateur n'entre :
     seulement les thèmes du fichier et ce que le modèle en tire.  Ces deux commandes écrivent plusieurs séquences à
     la fois sur le GPU (8, la taille des passes de plusieurs tokens).
+
+    Quand le fichier des questions finit par .jsonl, chaque ligne est un objet {"system", "user", …} : le prompt porte
+    alors la consigne et le message.  Le même objet, avec sa réponse en texte (« reponse »), est écrit à la suite de
+    lecons.bin.jsonl, dans l'ordre des leçons (les demandes de la ville d'Eux, atelier_eux), avec « finie » : faux quand la
+    réponse a été coupée à la longueur demandée.  Un champ « system_lecon » facultatif remplace « system » dans la leçon :
+    le maître suit des consignes que l'élève ne verra pas (atelier_sources).
+
+    ATELIER_GPU=0 fait calculer le maître par le processeur seul : ses poids restent alors des pages du fichier, que
+    macOS peut jeter et relire, au lieu d'une mémoire retenue par le GPU ; il tient ainsi à côté du modèle du service.
+    ATELIER_COEURS borne le nombre de fils (tous les cœurs sinon).
 
     « distributions » : relit des leçons déjà écrites et y ajoute, à chaque position de la réponse, les k tokens les
     plus probables du maître et leurs probabilités, pour que l'élève apprenne sur sa distribution et non sur son
@@ -39,13 +51,16 @@
 #include <cstring>
 #include <fstream>
 #include <memory>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <thread>
 #include <vector>
 
 #include "../common/gguf_reader.h"
+#include "../common/json.h"
 #include "lecons.h"
+#include "questions.h"
 #include "../engine/chat_format.h"
 #include "../engine/cpu_runtime.h"
 #include "../engine/hf_tokenizer.h"
@@ -59,6 +74,13 @@ using namespace gulliver;
 namespace
 {
     using clock_type = std::chrono::steady_clock;
+
+    // Une demande au maître : une question seule, ou une consigne et un message (fichier .jsonl).
+    struct demande
+    {
+        std::string system, user;
+        json origine;       // la ligne du fichier .jsonl, recopiée avec la réponse
+    };
 
     // Le grand modèle, sur le GPU.
     struct maitre
@@ -74,7 +96,8 @@ namespace
         // doit aussi deviner les raisonnements du modèle.
         bool raisonnement = false;
 
-        maitre(const char* path, thread_pool& pool, metal_device& gpu, long context, long sequences)
+        // gpu nul : tout se calcule sur le processeur (ATELIER_GPU=0).
+        maitre(const char* path, thread_pool& pool, metal_device* gpu, long context, long sequences)
         {
             {
                 gguf_reader g(path);
@@ -86,9 +109,12 @@ namespace
                 * kv_row_bytes(kv_format::f16, cfg.head_dim);
             rt = std::make_unique<cpu_runtime>(file, cfg, pool,
                 per_token * static_cast<size_t>((context + 512) * sequences), 256, kv_format::f16);
-            rt->set_gpu_prompts(24, context + 64);
-            rt->set_gpu(gpu, [](int, const std::string& m) { std::fprintf(stderr, "%s\n", m.c_str()); });
-            rt->check_gpu();
+            if (gpu)
+            {
+                rt->set_gpu_prompts(24, context + 64);
+                rt->set_gpu(*gpu, [](int, const std::string& m) { std::fprintf(stderr, "%s\n", m.c_str()); });
+                rt->check_gpu();
+            }
             file->warm_up(false);
             format = chat_format::detect(tok, cfg.chat_template);
             stops = format->stop_tokens();
@@ -97,11 +123,16 @@ namespace
 
         bool stop(int t) const { return std::find(stops.begin(), stops.end(), t) != stops.end(); }
 
-        std::vector<int> prompt(const std::string& question)
+        std::vector<int> prompt(const demande& d)
         {
-            std::vector<chat_message> messages(1);
-            messages[0].role = "user";
-            messages[0].content = question;
+            std::vector<chat_message> messages;
+            for (const auto& [role, texte] : { std::pair("system", &d.system), std::pair("user", &d.user) })
+            {
+                if (texte == &d.system && texte->empty()) continue;
+                messages.emplace_back();
+                messages.back().role = role;
+                messages.back().content = *texte;
+            }
             render_options opt;
             current_dates(opt);
             opt.reasoning = raisonnement && format->supports_reasoning();
@@ -160,7 +191,7 @@ namespace
         chacune dès qu'elle est finie (fin du modèle, ou max_new tokens).
     */
     template <typename F>
-    void ecrire(maitre& m, const std::vector<std::string>& questions, long max_new, long sequences, F done)
+    void ecrire(maitre& m, const std::vector<demande>& questions, long max_new, long sequences, F done)
     {
         std::vector<place> places;
         size_t suivante = 0;
@@ -329,36 +360,63 @@ int main(int argc, char** argv)
     try
     {
         const std::string commande = argc > 1 ? argv[1] : "";
+        if (commande == "trier" && argc == 4)
+        {
+            std::set<std::string> vues;
+            long ecartees = 0;
+            const std::vector<std::string> toutes = lignes(argv[2]);
+            std::ofstream out(argv[3], std::ios::trunc);
+            for (const std::string& q : toutes)
+            {
+                if (atelier::question_utile(q) && vues.insert(q).second) out << q << '\n';
+                else { ++ecartees; std::fprintf(stderr, "dropped: %s\n", q.c_str()); }
+            }
+            if (!out.flush()) throw std::runtime_error(std::string("cannot write ") + argv[3]);
+            std::printf("%zu questions kept, %ld dropped\n", vues.size(), ecartees);
+            return 0;
+        }
         if (argc < 5 || (commande != "questions" && commande != "reponses" && commande != "reponses-raisonnees"
                          && commande != "distributions"))
         {
             std::printf("usage: atelier_maitre questions grand.gguf themes.txt questions.txt [par_theme=10]\n"
+                        "       atelier_maitre trier questions.txt gardees.txt\n"
                         "       atelier_maitre reponses grand.gguf questions.txt lecons.bin [tokens=400] [debut=0] [nombre=0]\n"
                         "       atelier_maitre reponses-raisonnees ... (the same, with the reasoning of the model open)\n"
                         "       atelier_maitre distributions grand.gguf lecons.bin lecons-dist.bin [k=16] [debut=0] [nombre=0]\n");
             return 2;
         }
         std::string why;
-        std::unique_ptr<metal_device> gpu = metal_device::open(why);
-        if (!gpu) { std::printf("no GPU: %s\n", why.c_str()); return 1; }
-        thread_pool pool(static_cast<int>(std::thread::hardware_concurrency()));
+        const char* avec_gpu = std::getenv("ATELIER_GPU");
+        std::unique_ptr<metal_device> gpu;
+        if (!avec_gpu || std::string(avec_gpu) != "0")
+        {
+            gpu = metal_device::open(why);
+            if (!gpu) { std::printf("no GPU: %s\n", why.c_str()); return 1; }
+        }
+        const char* coeurs = std::getenv("ATELIER_COEURS");
+        const long voulus = coeurs ? std::atol(coeurs) : 0;
+        const long tous = static_cast<long>(std::thread::hardware_concurrency());
+        thread_pool pool(static_cast<int>(voulus > 0 ? std::min(voulus, tous) : tous));
         const long sequences = metal_device::max_tokens;
         const auto t0 = clock_type::now();
 
         if (commande == "questions")
         {
             const long par_theme = argc > 5 ? std::atol(argv[5]) : 10;
-            maitre m(argv[2], pool, *gpu, 2048, sequences);
-            std::vector<std::string> themes = lignes(argv[3]), demandes;
+            maitre m(argv[2], pool, gpu.get(), 2048, sequences);
+            std::vector<std::string> themes = lignes(argv[3]);
+            std::vector<demande> demandes;
             for (const std::string& t : themes)
             {
                 const bool en = t.rfind("[en] ", 0) == 0;
                 const std::string sujet = en ? t.substr(5) : t;
-                demandes.push_back("Write " + std::to_string(par_theme) + " varied and precise questions that a user "
+                demandes.push_back({ "", "Write " + std::to_string(par_theme) + " varied and precise questions that a user "
                     "could ask an AI assistant about the following topic: " + sujet + ". Mix practical questions, "
                     "requests for explanations, small tasks (write, summarize, compare, fix, give examples) and "
                     "questions for beginners and for experts. Write them in " + (en ? "English" : "French")
-                    + ", one per line, without numbering and without any other text.");
+                    + ", one per line, without numbering and without any other text. Each question must be complete on "
+                      "its own line: a text or a piece of code to work on is quoted in the question itself, never replaced by "
+                      "a placeholder.", json() });
             }
             std::ofstream out(argv[4], std::ios::trunc);
             long total = 0;
@@ -406,7 +464,7 @@ int main(int argc, char** argv)
             in.clear();
             in.seekg(0);
             std::fprintf(stderr, "%ld lessons, the longest holds %ld tokens\n", combien, plus_longue);
-            maitre m(argv[2], pool, *gpu, plus_longue + 64, 1);
+            maitre m(argv[2], pool, gpu.get(), plus_longue + 64, 1);
             std::ofstream out(argv[4], std::ios::binary | std::ios::app);
             if (!out) throw std::runtime_error(std::string("cannot write ") + argv[4]);
             std::vector<int> ordre;
@@ -450,22 +508,64 @@ int main(int argc, char** argv)
         const long max_new = argc > 5 ? std::atol(argv[5]) : 400;
         const long debut = argc > 6 ? std::atol(argv[6]) : 0;
         const long nombre = argc > 7 ? std::atol(argv[7]) : 0;
-        std::vector<std::string> questions = lignes(argv[3]);
+        const std::string source = argv[3];
+        const bool en_json = source.size() > 6 && source.compare(source.size() - 6, 6, ".jsonl") == 0;
+        std::vector<demande> questions;
+        for (const std::string& ligne : lignes(argv[3]))
+        {
+            demande d;
+            d.user = ligne;
+            if (en_json)
+            {
+                if (!json::parse(ligne, d.origine) || !d.origine["user"].is_string())
+                    throw std::runtime_error("atelier_maitre: a line of " + source + " is not a request");
+                d.system = d.origine["system"].str();
+                d.user = d.origine["user"].str();
+            }
+            questions.push_back(std::move(d));
+        }
         if (debut > 0) questions.erase(questions.begin(), questions.begin() + std::min<long>(debut, static_cast<long>(questions.size())));
         if (nombre > 0 && nombre < static_cast<long>(questions.size())) questions.resize(static_cast<size_t>(nombre));
-        maitre m(argv[2], pool, *gpu, 2048 + max_new, sequences);
+        // La place des clés et valeurs suit la plus longue demande ; un token du français tient plus de deux octets.
+        size_t octets = 0;
+        for (const demande& d : questions) octets = std::max(octets, d.system.size() + d.user.size());
+        const long contexte = std::max<long>(2048, static_cast<long>(octets / 2) + 256) + max_new;
+        maitre m(argv[2], pool, gpu.get(), contexte, sequences);
         m.raisonnement = commande == "reponses-raisonnees";
         if (m.raisonnement && !m.format->supports_reasoning())
             throw std::runtime_error("the model does not reason");
         std::ofstream out(argv[4], std::ios::binary | std::ios::app);
         if (!out) throw std::runtime_error(std::string("cannot write ") + argv[4]);
+        std::ofstream textes;
+        if (en_json)
+        {
+            textes.open(std::string(argv[4]) + ".jsonl", std::ios::app);
+            if (!textes) throw std::runtime_error(std::string("cannot write ") + argv[4] + ".jsonl");
+        }
         long faites = 0, tokens = 0;
         ecrire(m, questions, max_new, sequences,
-            [&](size_t, const std::vector<int>& prompt, const std::vector<int>& rep) {
+            [&](size_t q, const std::vector<int>& prompt, const std::vector<int>& rep) {
+                if (en_json)
+                {
+                    std::vector<int> texte(rep);
+                    if (!texte.empty() && m.stop(texte.back())) texte.pop_back();
+                    json j = questions[q].origine;
+                    j["reponse"] = m.tok.decode(texte);
+                    j["finie"] = texte.size() < rep.size();     // sinon, coupée à la longueur demandée
+                    textes << j.dump() << '\n';
+                    textes.flush();
+                }
                 atelier::lecon l;
                 l.tokens = prompt;
+                // La leçon garde le message système de Gulliver, sans les consignes données au maître seul.
+                if (en_json && questions[q].origine["system_lecon"].is_string())
+                {
+                    demande d = questions[q];
+                    d.system = d.origine["system_lecon"].str();
+                    l.tokens = m.prompt(d);
+                }
+                l.prompt = static_cast<long>(l.tokens.size());
                 l.tokens.insert(l.tokens.end(), rep.begin(), rep.end());
-                l.prompt = static_cast<long>(prompt.size());
                 atelier::ecrire_lecon(out, l);
                 out.flush();
                 ++faites;

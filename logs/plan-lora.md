@@ -3,12 +3,23 @@
 Écrit le 2026-12-23. Avancement dans `logs/reprise.md`.
 
 **Avancement (2026-12-23)** : 12a, 12b et l'écriture de 12c livrés en 9.31.0. Qwen3 4B : trois pas, pic de 8,7 Go, 41 à 43 tokens/s,
-perte de départ 8,42 parce que les leçons sont dans le vocabulaire de Granite. **Reste** : un entraînement LoRA entier sur le
-350M, comparé à l'élève 7 ; des leçons dans le vocabulaire de Qwen (`atelier_maitre`) avant tout entraînement utile du 4B ; R7 après lundi.
+perte de départ 8,42 parce que les leçons sont dans le vocabulaire de Granite. **Reste** : des leçons dans le vocabulaire de Qwen (`atelier_maitre`) avant tout entraînement utile du 4B ; R7 après lundi.
 
 **L'idée.** Au lieu de récrire tout le livre, on colle des post-it dans les marges. Chaque matrice W du modèle reste gelée ; on
 apprend une petite correction s·B·A, deux matrices très étroites (rang r). Le but final est d'affiner un modèle de 4 milliards de
 paramètres sur ce Mac, ce que l'entraînement complet (poids, gradients et deux mémoires d'AdamW en 32 bits) ne permet pas.
+
+**Mesure sur le 350M (2026-12-24)**, 239 leçons de validation et perplexité sur un texte ordinaire (512 tokens, 20 morceaux) :
+
+| Modèle | Perte des leçons | Accord avec le maître | Perplexité du texte ordinaire |
+|---|---|---|---|
+| Granite 4.0 350M de départ | 2,2987 | 55,99 % | 24,89 ± 1,05 |
+| LoRA rang 16, **une** époque | 1,4690 | 65,19 % | 28,75 ± 1,22 |
+| Fine-tuning complet, **deux** époques (élève 7) | 1,4014 | 66,20 % | 40,35 ± 1,93 |
+
+LoRA apprend presque autant et oublie bien moins. Réserve : une époque contre deux, donc pas à durée égale ; une partie de l'écart
+d'oubli peut venir de là. La deuxième époque a été arrêtée au pas 374 sur 570 par la garde de mémoire ; la validation y
+progressait encore. `comparer` : atelier et moteur d'accord 24 fois sur 24 sur le modèle écrit.
 
 ## Ce qui existe déjà
 

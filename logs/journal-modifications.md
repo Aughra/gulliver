@@ -1,3 +1,11 @@
+## 2026-12-24 — Préparer des leçons à thèmes, retirer des blocs, corriger le surveillant (9.34.0)
+
+- **Quoi** : `atelier_eux` et `atelier_sources` préparent et trient des leçons ; `atelier_maitre` accepte une consigne propre à l'élève ; `atelier_eleve blocs` retire les blocs les moins utiles ; le surveillant reconnaît un programme lancé par un chemin relatif et ne juge plus une fenêtre sur un seul relevé après une coupure. Épisode 99 du blog : LoRA mesuré sur le 350M.
+- **Fichiers** : `atelier/{maitre,eleve,eux_main,sources_main}.cpp`, `atelier/{eux,sources,questions,reecrire}.h`, `atelier/{situations-eux,themes-papy-cyber}.txt`, `tools/surveillant.h`, tests, `CMakeLists.txt`, `tools/test_macos.sh`, version, notes de version, manuel, différences, mémo, feuille de route, plans, reprise, blog.
+- **Pourquoi** : le fine-tuning demandé par l'humain sur ses thèmes ; l'étape 13 ; le surveillant avait arrêté l'élève 8 et `atelier_eleve`.
+- **Étapes** : tests propres réussis ; test complet : 149 étapes réussies, 0 échec, les quatre modèles de plus de 16 Go sautés exprès (pas lancés).
+- **Décidé seul** : les réponses de cybersécurité, d'IA et de ville s'appuient sur des extraits de documents, car le maître invente quand on l'interroge de mémoire ; le maître calcule sur le processeur, pour ne pas ralentir le service.
+
 ## 2026-12-23 — Écrire la décision de la boucle de l'agent (16a)
 
 - **Quoi** : une classe C++ décide, après chaque étape d'une réponse, d'exécuter des appels, de continuer ou de finir, et quand retirer les outils. Rien n'est branché : aucun programme livré ne change, la version reste 9.33.1.

@@ -1,0 +1,50 @@
+# Situations soumises au conseil de la ville d'Eux (2026-12-23). {Q} : un quartier tiré au hasard.
+Une canalisation maîtresse a cédé dans le quartier {Q} : la moitié des foyers n'a plus d'eau.
+Un incendie a détruit un entrepôt du quartier {Q} ; les pompiers disent être arrivés trop tard.
+Le quartier {Q} va mal : ses habitants réclament que la ville agisse.
+Une usine propose de s'installer dans le quartier {Q}, avec cent emplois et une cheminée.
+Les bus ne desservent plus le quartier {Q} après 20 heures, et une pétition circule.
+La crue menace le quartier {Q} ; il reste deux jours pour se préparer.
+Un promoteur veut bâtir des immeubles de six étages dans le quartier {Q}, sur un ancien verger.
+Les loyers ont doublé dans le quartier {Q} et des familles dorment dans leur voiture.
+L'école du quartier {Q} refuse des enfants faute de place.
+Une odeur d'égout s'est installée dans le quartier {Q} depuis une semaine.
+Les commerçants du quartier {Q} ferment les uns après les autres.
+Les ouvriers municipaux sont en grève et demandent une paie plus élevée.
+La banque prévient la ville : sa dette inquiète, elle prêtera bientôt plus cher.
+Un hiver très froid est annoncé et cinquante logements du quartier {Q} n'ont pas de chauffage.
+La canicule dure depuis dix jours ; le quartier {Q} n'a presque pas d'arbres.
+Le vieux marché couvert du quartier {Q} menace de s'effondrer.
+Une association propose de transformer une friche du quartier {Q} en jardins partagés.
+Le pont qui relie le quartier {Q} au reste de la ville est fermé aux camions, pompiers compris.
+Un cirque demande à s'installer un mois dans le quartier {Q}, contre une petite redevance.
+Les poissons meurent dans le bassin du quartier {Q}, et personne ne sait pourquoi.
+Des habitants du quartier {Q} refusent de payer l'impôt tant que leur rue n'est pas refaite.
+Le quartier {Q} accueille plus de monde qu'il n'a de logements.
+Une fuite de gaz a fait évacuer trois rues du quartier {Q}.
+Un musée privé offre ses collections à la ville, à condition qu'elle les loge.
+Les pannes d'électricité se répètent dans le quartier {Q} chaque soir.
+Une épidémie de grippe remplit l'hôpital, et le quartier {Q} est le plus touché.
+Les déchets ne sont plus ramassés dans le quartier {Q} depuis cinq jours.
+Un donateur anonyme propose une somme à la ville si un square porte son nom.
+Les jeunes du quartier {Q} demandent un lieu à eux et occupent la mairie.
+Une entreprise menace de quitter la ville si l'impôt ne baisse pas.
+Un immeuble du quartier {Q} s'est fissuré ; ses quarante habitants sont à la rue.
+La récolte des maraîchers est perdue et les prix du marché s'envolent.
+Le quartier {Q} se plaint du bruit des camions qui traversent la ville toute la journée.
+Le réservoir d'eau de la ville n'est plus qu'à un quart de sa capacité.
+Une foule manifeste contre la fumée des cheminées du quartier {Q}.
+Des touristes arrivent en nombre et le quartier {Q} ne sait où les loger.
+Deux accidents graves en une semaine au même carrefour du quartier {Q}.
+La ville voisine propose de partager ses pompiers, contre une part de nos recettes.
+La toiture de la crèche du quartier {Q} s'est envolée pendant la tempête.
+Un rapport affirme que le sol d'une friche du quartier {Q} est pollué.
+Les anciens du quartier {Q} disent qu'ils n'osent plus sortir le soir.
+La caisse est presque vide et la paie des employés tombe dans trois jours.
+# Situations gardées pour le contrôle, jamais apprises.
+!Un pétrolier s'est échoué à l'entrée du port et une nappe approche du quartier {Q}.
+!Un tremblement de terre a coupé les routes du quartier {Q}.
+!Le seul médecin du quartier {Q} prend sa retraite sans remplaçant.
+!Le conseil a un excédent inattendu et chaque service réclame sa part.
+!Les habitants du quartier {Q} demandent à fermer leur rue aux voitures.
+!Un vieux cinéma du quartier {Q} est à vendre, et un supermarché veut l'acheter.

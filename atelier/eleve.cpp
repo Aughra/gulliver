@@ -40,10 +40,12 @@
 #include <cstring>
 #include <fstream>
 #include <functional>
+#include <limits>
 #include <map>
 #include <memory>
 #include <numeric>
 #include <random>
+#include <set>
 #include <source_location>
 #include <stdexcept>
 #include <string>
@@ -2567,6 +2569,70 @@ namespace
         return 0;
     }
 
+    /*
+        Les blocs dont l'absence coûte le moins (chantier R9).  À chaque tour, chaque bloc encore là est sauté et la
+        perte mesurée ; le moins utile part, et l'on recommence avec ceux qui restent, parce que deux blocs inutiles
+        séparément peuvent se remplacer l'un l'autre.  Le choix se fait sur des leçons d'entraînement : celles de
+        validation ne servent qu'à juger.
+    */
+    int choisir_blocs(const std::string& path, const std::string& lecons, long combien, const std::string& sortie)
+    {
+        const auto file = std::make_shared<const model_file>(path);
+        poids<float> w = charger(*file, read_model_config(*file));
+        if (combien < 1 || combien >= w.f.L)
+            throw std::runtime_error("atelier_eleve: a model of " + std::to_string(w.f.L) + " blocks cannot lose " +
+                                     std::to_string(combien));
+        std::vector<lecon> train, valid, choix;
+        partager(lire_lecons(lecons, 1024), train, valid);
+        const size_t n = std::min<size_t>(60, train.size());
+        for (size_t i = 0; i < n; ++i) choix.push_back(train[i * train.size() / n]);
+        double p = 0, a = 0;
+        evaluer(w, choix, p, a);
+        std::printf("%ld blocks, %zu training lessons to choose: loss %.4f, agreement %.2f %%\n", w.f.L, choix.size(), p,
+                    100 * a);
+        evaluer(w, valid, p, a);
+        std::printf("validation: %zu lessons, loss %.4f, agreement %.2f %%\n", valid.size(), p, 100 * a);
+
+        std::vector<long> restent(static_cast<size_t>(w.f.L));
+        std::iota(restent.begin(), restent.end(), 0L);
+        std::set<long> retires;
+        // Sauter un bloc : la liste des couches perd une entrée, les poids ne bougent pas.
+        const auto sauter = [&](size_t i) {
+            const auto c = w.c[i];
+            w.c.erase(w.c.begin() + static_cast<long>(i));
+            --w.f.L;
+            return c;
+        };
+        for (long tour = 1; tour <= combien; ++tour)
+        {
+            size_t meilleur = 0;
+            double moindre = std::numeric_limits<double>::infinity();
+            for (size_t i = 0; i < restent.size(); ++i)
+            {
+                const auto c = sauter(i);
+                evaluer(w, choix, p, a);
+                w.c.insert(w.c.begin() + static_cast<long>(i), c);
+                ++w.f.L;
+                std::printf("round %ld, without block %ld: loss %.4f, agreement %.2f %%\n", tour, restent[i], p, 100 * a);
+                std::fflush(stdout);
+                if (p < moindre) { moindre = p; meilleur = i; }
+            }
+            if (!std::isfinite(moindre)) throw std::runtime_error("atelier_eleve: no block gives a finite loss");
+            sauter(meilleur);
+            retires.insert(restent[meilleur]);
+            std::printf("round %ld: block %ld removed, loss %.4f\n", tour, restent[meilleur], moindre);
+            restent.erase(restent.begin() + static_cast<long>(meilleur));
+        }
+        evaluer(w, valid, p, a);
+        std::printf("validation without these %ld blocks: loss %.4f, agreement %.2f %%\n", combien, p, 100 * a);
+        if (!sortie.empty())
+        {
+            atelier::retirer_blocs(*file, retires, sortie);
+            std::printf("%s written, %zu blocks\n", sortie.c_str(), restent.size());
+        }
+        return 0;
+    }
+
     int instruire(const std::string& path, const std::string& lecons, const std::string& sortie, long epoques,
                   double pas_max, long lot, double lambda)
     {
@@ -2920,6 +2986,8 @@ int main(int argc, char** argv)
         if (c == "reecrire" && argc >= 4) return reecrire(argv[2], argv[3]);
         if (c == "gemm" && argc >= 3) return banc_gemm(argv[2], argc > 3 ? std::atol(argv[3]) : 5);
         if (c == "mesurer" && argc >= 4) return mesurer(argv[2], argv[3]);
+        if (c == "blocs" && argc >= 5)
+            return choisir_blocs(argv[2], argv[3], std::atol(argv[4]), argc > 5 ? argv[5] : "");
         if (c == "instruire" && argc >= 5)
             return instruire(argv[2], argv[3], argv[4], argc > 5 ? std::atol(argv[5]) : 2,
                              argc > 6 ? std::atof(argv[6]) : 5e-5, argc > 7 ? std::atol(argv[7]) : 16,
@@ -2928,6 +2996,7 @@ int main(int argc, char** argv)
                     "       atelier_eleve comparer apprenti.gguf lecons.bin\n"
                     "       atelier_eleve reecrire modele.gguf sortie.gguf\n"
                     "       atelier_eleve mesurer apprenti.gguf lecons.bin\n"
+                    "       atelier_eleve blocs modele.gguf lecons.bin combien [sortie.gguf]\n"
                     "       atelier_eleve gemm apprenti.gguf [essais=5]\n"
                     "       atelier_eleve instruire apprenti.gguf lecons.bin sortie.gguf [epoques=2] [pas=5e-5] [lot=16]"
                     " [lambda=0]\n"

@@ -2,6 +2,26 @@
 
 Gulliver, le service de chat local pour macOS sur puce Apple, dérivé d'Albireo Community Edition (Cydral Technology) et maintenu par papy cyber. Les numéros suivent la gestion sémantique des versions : majeur pour une rupture, mineur pour une fonction nouvelle, correctif pour une correction. Les versions sont présentées de la plus récente à la plus ancienne. (Les sections antérieures à la 6.0.0 nomment le service « Albireo », son nom avant le renommage.)
 
+## 9.34.0
+
+### Plateforme
+
+- **Atelier : des leçons sur des thèmes choisis.** `atelier_eux` prépare et trie des leçons tirées des consignes du jeu
+  Eux (conseillers et maire) ; `atelier_sources` joint à chaque question des extraits de documents et écarte les réponses
+  coupées, trop courtes, à emoji ou qui affirment un nombre absent des extraits.
+- `atelier_maitre` accepte une consigne pour le maître différente de celle que l'élève apprendra (`system_lecon`), et
+  signale les réponses coupées à la longueur demandée.
+- **Atelier : retirer des blocs d'un modèle** (`atelier_eleve blocs`) : le programme mesure ce que coûte l'absence de chaque
+  bloc et retire les moins utiles, un à la fois.
+
+### Corrections
+
+- **Surveillant du Mac** : un programme de Gulliver lancé par un chemin relatif est reconnu et n'est plus arrêté ; après une
+  interruption des relevés (mise en veille, par exemple), une fenêtre de 30 minutes entière est de nouveau nécessaire
+  avant d'agir.
+
+---
+
 ## 9.33.1
 
 ### Corrections
