@@ -148,7 +148,7 @@ namespace
     int maire(char** a)
     {
         const jeu g(a[2]);
-        const std::string consigne = eux::consigne_cs(g.conseil, "ConsigneMaire", { { "fiche", g.fiche("Maire") } });
+        const std::string consigne = eux::consigne_cs(g.conseil, "ConsigneMaire", eux::valeurs_maire(g.fiche("Maire")));
         std::map<long long, std::vector<json>> conseils;
         for (const json& j : lire_jsonl(a[3]))
             if (j["genre"].str() == "conseiller") conseils[j["conseil"].as_int()].push_back(j);

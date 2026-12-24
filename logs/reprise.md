@@ -21,6 +21,7 @@
   9.34.0 : leçons à thèmes (`atelier_eux`, `atelier_sources`), retrait de blocs (`atelier_eleve blocs`), deux défauts du
   surveillant corrigés. LoRA mesuré sur le 350M : apprend presque autant que le fine-tuning complet, oublie bien moins
   (tableau dans `logs/plan-lora.md`).
+  9.34.2 : la consigne du maire suit le jeu ; 546 avis gardés sur 600, 200 demandes au maire prêtes.
   Décisions de la nuit du 23 au 24 : `logs/nuit-2026-12-23.md`.
   **À trancher par l'humain avant lundi** : `tools/bench_modeles.sh` arrête le service pour mesurer Mistral 5 et Huihui 35B.
   **Ne jamais arrêter le service** (humain, 2026-12-23) : Eux et Kate en dépendent. Si la mémoire manque, arrêter les essais.

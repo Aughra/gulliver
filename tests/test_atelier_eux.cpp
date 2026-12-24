@@ -66,12 +66,23 @@ int main()
             { "Maire", "00-direction/maire.md" },
             { "Finances", "00-direction/finances.md" },
         };
+        public const string A_PART = "Une école se vote " +
+            "à part. ";
+        static string ConsigneMaire(string fiche, EtatVille ville) =>
+            $"{Economie.CoutMax(ville.jeunesse)} sous, {ville.TauxMax} %, " + ville.CoutIlot + " l'îlot. " + A_PART + fiche;
+        const string BOUCLE = "a" + BOUCLE;
+        static string Folle(string x) => BOUCLE;
         string apres = "rien";)cs";
     verifier(consigne_cs(code, "Consigne", { { "nom", "Finances" }, { "fiche", "LA FICHE" } })
              == "Tu es « Finances » ; écoute.\nForme : {\"titre\": \"…\"}\nLA FICHE", "the instruction read from C#");
     bool refuse = false;
     try { consigne_cs(code, "Consigne", { { "nom", "x" } }); } catch (const std::exception&) { refuse = true; }
     verifier(refuse, "an unknown variable is refused");
+    verifier(consigne_cs(code, "ConsigneMaire", valeurs_maire("FICHE"))
+             == "300 sous, 120 %, 120 l'îlot. Une école se vote à part. FICHE", "the limits of the city and a constant");
+    refuse = false;
+    try { consigne_cs(code, "Folle", {}); } catch (const std::exception&) { refuse = true; }
+    verifier(refuse, "a constant made of itself is refused");
     const auto roles = roles_cs(code);
     verifier(roles.size() == 2 && roles[1].first == "Finances" && roles[1].second == "00-direction/finances.md",
              "the table of the roles");

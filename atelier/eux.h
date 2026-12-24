@@ -35,21 +35,34 @@ namespace eux
 
     /*
         Une consigne de Conseil.cs : le texte de « string <nom>(…) => "…" + "…" + variable; », où les parties
-        {variable} des chaînes $"…" et les variables seules sont remplacées par valeurs.
+        {variable} des chaînes $"…" et les variables seules sont remplacées par valeurs.  Une variable absente de valeurs
+        se cherche parmi les constantes du même fichier (« const string NOM = "…" + "…"; »).
     */
+    inline std::string texte_cs(const std::string& source, size_t i, const std::string& nom,
+                                const std::map<std::string, std::string>& valeurs);
+
     inline std::string consigne_cs(const std::string& source, const std::string& nom,
                                    const std::map<std::string, std::string>& valeurs)
     {
-        const auto valeur = [&](const std::string& v) -> const std::string& {
-            const auto it = valeurs.find(v);
-            if (it == valeurs.end()) throw std::runtime_error("eux: unknown variable " + v + " in " + nom);
-            return it->second;
-        };
         size_t i = source.find("string " + nom + "(");
         if (i == std::string::npos) throw std::runtime_error("eux: " + nom + " not found");
         i = source.find("=>", i);
         if (i == std::string::npos) throw std::runtime_error("eux: " + nom + " has no text");
-        i += 2;
+        return texte_cs(source, i + 2, nom, valeurs);
+    }
+
+    // Les chaînes et les variables ajoutées bout à bout à partir de i, jusqu'au point-virgule.
+    inline std::string texte_cs(const std::string& source, size_t i, const std::string& nom,
+                                const std::map<std::string, std::string>& valeurs)
+    {
+        const auto valeur = [&](const std::string& v) -> std::string {
+            const auto it = valeurs.find(v);
+            if (it != valeurs.end()) return it->second;
+            const std::string constante = "const string " + v + " =";
+            const size_t p = source.find(constante);
+            if (p == std::string::npos || v == nom) throw std::runtime_error("eux: unknown variable " + v + " in " + nom);
+            return texte_cs(source, p + constante.size(), v, valeurs);
+        };
         std::string out;
         bool interpolee = false;
         while (i < source.size() && source[i] != ';')
@@ -85,13 +98,20 @@ namespace eux
             if (std::isalpha(static_cast<unsigned char>(c)))
             {
                 const size_t debut = i;
-                while (i < source.size() && (std::isalnum(static_cast<unsigned char>(source[i])) || source[i] == '_')) ++i;
+                while (i < source.size() && (std::isalnum(static_cast<unsigned char>(source[i])) || source[i] == '_' || source[i] == '.')) ++i;
                 out += valeur(source.substr(debut, i - debut));
                 continue;
             }
             ++i;
         }
         return out;
+    }
+
+    // Ce que la consigne du maire tire de la ville : une grande ville, sans loi votée qui change l'impôt ou l'îlot.
+    inline std::map<std::string, std::string> valeurs_maire(const std::string& fiche)
+    {
+        return { { "fiche", fiche }, { "Economie.CoutMax(ville.jeunesse)", std::to_string(cout_max) },
+                 { "ville.TauxMax", std::to_string(impot_max) }, { "ville.CoutIlot", std::to_string(cout_ilot) } };
     }
 
     // La table « nom du rôle, chemin de sa fiche » de ChargeurFiches.cs, dans son ordre.

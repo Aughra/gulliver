@@ -1,3 +1,10 @@
+## 2026-12-24 — Relire la consigne actuelle du maire d'Eux (9.34.2)
+
+- **Quoi** : `atelier_eux` lit les bornes que le jeu tire maintenant de la ville, et la phrase sur ce qui se vote à part.
+- **Fichiers** : `atelier/eux.h`, `atelier/eux_main.cpp`, `tests/test_atelier_eux.cpp`, version, notes de version, manuel, différences, `logs/plan-themes.md`, reprise.
+- **Pourquoi** : Eux a changé dans la nuit, et les demandes au maire ne s'écrivaient plus ; autant apprendre la consigne que le jeu enverra.
+- **Étapes** : `test_atelier_eux` et `test_openapi` passent ; 200 demandes écrites. Test complet non relancé : seul cet outil change, et le maître écrit ses leçons.
+
 ## 2026-12-24 — Écrire le carnet de la nuit du 23 au 24 décembre
 
 - **Quoi** : les décisions prises seul, ce qui n'a pas marché, et le choix à faire avant la mesure du lundi.

@@ -36,6 +36,18 @@ pour les avis restants, 5 à 6 h pour les 200 maires, 12 à 16 h pour les 916 r�
 environ 9 h de fine-tuning. Cela tient avant le lundi 28 à 1 h. Si un retard dépasse une demi-journée, réduire les trois
 parts ensemble pour qu'elles restent égales.
 
+## La consigne du maire a changé (2026-12-24)
+
+Eux a changé dans la nuit : la dépense permise, l'impôt le plus haut et le prix de l'îlot sont lus dans la ville, et une
+phrase rappelle ce qui se vote à part. **Décidé** : apprendre la consigne d'aujourd'hui, celle que le jeu enverra, et non
+celle de la veille. Pour une grande ville sans loi votée, les bornes sont les mêmes (300 sous, 120 %, 120 sous l'îlot) : la
+façon de juger les réponses ne change pas, et les avis déjà écrits servent tels quels.
+
+- `atelier/eux.h` lit une constante du même fichier et une variable écrite avec un point ; `test_atelier_eux` le vérifie.
+- Première relecture, ajouté : une constante faite d'elle-même est refusée. Deuxième, retiré : lois, bourg et mandat du
+  maire, qui demanderaient d'autres villes et d'autres avis. Troisième, changé : les valeurs sont dans `eux.h`, pour le test.
+- Limite : ces leçons ne montrent ni un bourg, ni une ville sous une loi votée.
+
 ## Ce qui peut mal tourner
 
 - L'élève imite le maître, erreurs comprises : il gagne du style et des réflexes, pas des faits que le maître ignore. Les faits
