@@ -201,3 +201,18 @@ Test vert ; nombre de réponses gardées avant (471) et après ; dix réponses �
 1. **Retiré** : la demande au maître de réécrire ces réponses (des heures de calcul pour 12 % des leçons).
 2. **Ajouté** : garder « Il manque… » quand c'est vrai ; le pluriel des sigles.
 3. **Changé** : une excuse vague à la fin ne suffit pas, il faut que la phrase nomme le terme absent.
+
+# Plan de codage : dire au maire ce qu'il peut commander (2026-12-26)
+
+Depuis la 0.68.1, `Decrire()` ajoute au jeu ce que la caisse peut payer et ce que chaque quartier accepte (îlots, squares).
+Les 200 demandes au maire, pas encore envoyées au maître, ne l'ont pas. Même décision que le 2026-12-24 : apprendre la
+consigne d'aujourd'hui.
+
+1. `atelier/eux.h` : `quartier::squares` (−1 : pas compté), lu et écrit dans le JSON ; `avec_limites(texte, ville)` ajoute les deux
+   lignes à une description ; `juger` refuse plus de squares que le quartier n'en permet.
+2. `atelier/eux_main.cpp` : `maire` tire les squares au sort (graine : le numéro du conseil) et complète la description.
+3. `tests/test_atelier_eux.cpp`, puis `maire.jsonl` réécrit, une demande relue contre `EtatVille.cs`.
+
+Relectures. 1. **Retiré** : refaire les 600 avis des conseillers (3 h 30 de calcul ; deux lignes de plus ne les rendent pas faux), les
+urgences, les rues et le bourg. 2. **Ajouté** : le refus par le juge. 3. **Changé** : une seule fonction ajoute les lignes, pour les avis
+déjà écrits comme pour une ville neuve. Le tri des anciens avis ne doit pas bouger (546 gardés).

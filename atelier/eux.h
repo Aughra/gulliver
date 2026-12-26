@@ -143,6 +143,7 @@ namespace eux
     {
         std::string nom;
         int bonheur = 50, pollution = 30, population = 0, places = 0, friches = 0;
+        int squares = -1;           // les îlots qui peuvent recevoir un square ; négatif : pas compté
         bool a_l_etroit() const { return places <= 0 ? population > 0 : population > places; }
     };
 
@@ -216,6 +217,7 @@ namespace eux
                 json o = json::object();
                 o["nom"] = q.nom;
                 o["friches"] = q.friches;
+                if (q.squares >= 0) o["squares"] = q.squares;
                 l.push_back(o);
             }
             j["quartiers"] = l;
@@ -232,11 +234,43 @@ namespace eux
                 quartier q;
                 q.nom = o["nom"].str();
                 q.friches = static_cast<int>(o["friches"].as_int());
+                q.squares = o["squares"].is_integer() ? static_cast<int>(o["squares"].as_int()) : -1;
                 v.quartiers.push_back(q);
             }
             return v;
         }
     };
+
+    /*
+        Ce que la ville peut commander (EtatVille.Decrire(), mot pour mot, état du 2026-12-26) : ce que la caisse paie, avant le
+        premier quartier, et ce que chaque quartier accepte, sous sa ligne.  Sans compte de squares, le texte reste tel quel.
+    */
+    inline std::string avec_limites(std::string texte, const ville& v)
+    {
+        const auto n = [](int x) { return std::to_string(x); };
+        bool premier = true;
+        for (const quartier& q : v.quartiers)
+        {
+            if (q.squares < 0) continue;
+            size_t p = texte.find("\nQuartier " + q.nom + " : ");
+            if (p == std::string::npos) throw std::runtime_error("eux: the description lacks the district " + q.nom);
+            if (premier)
+            {
+                const size_t tete = texte.find("\nQuartier ");
+                const int caisse = std::max(0, v.caisse);
+                const std::string budget = "\nAvec la caisse d'aujourd'hui : de quoi payer " + n(caisse / cout_ilot) + " îlot(s) ou "
+                    + n(caisse / cout_square) + " square(s) ; les recettes du tour et un emprunt s'y ajoutent. "
+                      "Ne demande pas plus que ce que chaque quartier permet.";
+                texte.insert(tete, budget);
+                p += budget.size();
+                premier = false;
+            }
+            const size_t fin = std::min(texte.find('\n', p + 1), texte.size());
+            texte.insert(fin, "\nCe conseil peut au plus, au " + q.nom + " : " + n(std::min(2, q.friches)) + " îlot(s) à bâtir, "
+                              + n(std::min(4, q.squares)) + " square(s).");
+        }
+        return texte;
+    }
 
     // Une ville au hasard, dans l'ordre de grandeur d'une partie : 5 000 habitants au départ, trois quartiers.
     inline ville au_hasard(std::mt19937& r)
@@ -337,6 +371,7 @@ namespace eux
         if (ilots > 0 && (ext.empty() || quartier_de(ext)->friches < ilots)) return refus("friches");
         if (!sq.empty() && !quartier_de(sq)) return refus("square_quartier");
         if (squares > 0 && sq.empty()) return refus("square_quartier");
+        if (squares > 0 && quartier_de(sq)->squares >= 0 && quartier_de(sq)->squares < squares) return refus("squares");
         if (!type.empty() && type != "pavillons" && type != "immeubles") return refus("extension_type");
         if (!suivi.empty() && std::find(conseillers.begin(), conseillers.end(), suivi) == conseillers.end())
             return refus("role_suivi");

@@ -172,9 +172,14 @@ namespace
             j["genre"] = "maire";
             j["conseil"] = numero;
             j["conseillers"] = avis[0]["conseillers"];
-            j["ville"] = avis[0]["ville"];
+            // Les avis déjà écrits ne comptaient pas les squares : tirés au sort, toujours les mêmes pour un même conseil.
+            eux::ville v = eux::ville::de_json(avis[0]["ville"]);
+            std::mt19937 r(static_cast<unsigned>(numero));
+            for (eux::quartier& q : v.quartiers)
+                if (q.squares < 0) q.squares = static_cast<int>(r() % 7);
+            j["ville"] = v.en_json();
             j["system"] = consigne;
-            j["user"] = avis[0]["contexte"].str() + "Avis de tes conseillers :\n" + resumes
+            j["user"] = eux::avec_limites(avis[0]["contexte"].str(), v) + "Avis de tes conseillers :\n" + resumes
                 + "\n\nTranche maintenant, au format JSON demandé.";
             out << j.dump() << '\n';
             ++faits;

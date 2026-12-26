@@ -107,6 +107,25 @@ int main()
     const ville relue = ville::de_json(exemple().en_json());
     verifier(relue.dette == 500 && relue.quartiers.size() == 2 && relue.quartiers[0].friches == 2, "the city read back");
 
+    ville comptee = exemple();
+    comptee.quartiers[0].squares = 6;
+    comptee.quartiers[1].squares = 1;
+    const std::string limites = avec_limites(exemple().decrire() + "\n\nSituation : rien", comptee);
+    verifier(limites.find("emprunter 400 sous.\nAvec la caisse d'aujourd'hui : de quoi payer 1 îlot(s) ou 5 square(s) ; les recettes du "
+                          "tour et un emprunt s'y ajoutent. Ne demande pas plus que ce que chaque quartier permet.\nQuartier Nord : ")
+             != std::string::npos, "what the treasury can pay");
+    verifier(limites.find("sur sa lisière.\nCe conseil peut au plus, au Nord : 2 îlot(s) à bâtir, 4 square(s).\nQuartier Port : ")
+             != std::string::npos && limites.find("s'étendre.\nCe conseil peut au plus, au Port : 0 îlot(s) à bâtir, 1 square(s)."
+             "\n\nSituation : rien") != std::string::npos, "what each district allows");
+    verifier(avec_limites(exemple().decrire(), exemple()) == exemple().decrire(), "nothing counted, nothing added");
+    verifier(ville::de_json(comptee.en_json()).quartiers[1].squares == 1 && relue.quartiers[1].squares == -1, "the squares read back");
+    const auto un_square = [&](int combien) {
+        std::string s = decision("\"square_quartier\":\"\",\"square_nombre\":0", "\"square_quartier\":\"Port\",\"square_nombre\":" + std::to_string(combien));
+        s.replace(s.find("\"cout_sous\":100"), 15, "\"cout_sous\":10");
+        return juger(s, comptee, { "Finances" });
+    };
+    verifier(un_square(1).v == verdict::juste && un_square(2).raison == "squares", "no more squares than the district allows");
+
     attendu(decision(), verdict::juste, "");
     attendu("  " + decision() + "\n", verdict::juste, "");
     attendu("```json\n" + decision() + "\n```", verdict::hors_bornes, "texte autour du JSON");

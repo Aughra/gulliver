@@ -1,3 +1,10 @@
+## 2026-12-26 — Dire au maire ce qu'il peut commander (9.36.2)
+
+- **Quoi** : `atelier_eux maire` ajoute à la description de la ville ce que la caisse paie et ce que chaque quartier accepte ; `juger` refuse plus de squares que permis. `maire.jsonl` réécrit (200 demandes).
+- **Fichiers** : `atelier/eux.h`, `atelier/eux_main.cpp`, `tests/test_atelier_eux.cpp`, `logs/plan-themes.md`, version et notes de version.
+- **Pourquoi** : le jeu a ajouté ces lignes en 0.68.1 ; l'élève doit apprendre la demande qu'il recevra.
+- **Étapes** : test vert, une demande relue contre `EtatVille.cs`, tri des 600 avis identique à l'octet près (546 gardés). Les avis des conseillers, écrits avant, n'ont pas ces lignes.
+
 ## 2026-12-26 — Écarter les leçons brodées sur un sujet absent (9.36.1)
 
 - **Quoi** : `trier` écarte une réponse qui parle d'un terme précis (KV, Sigma, SSH…) absent des extraits sans le dire, et garde « Il manque… » quand c'est vrai. 385 réponses gardées sur 536, contre 471.

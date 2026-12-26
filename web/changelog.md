@@ -2,6 +2,16 @@
 
 Gulliver, le service de chat local pour macOS sur puce Apple, dérivé d'Albireo Community Edition (Cydral Technology) et maintenu par papy cyber. Les numéros suivent la gestion sémantique des versions : majeur pour une rupture, mineur pour une fonction nouvelle, correctif pour une correction. Les versions sont présentées de la plus récente à la plus ancienne. (Les sections antérieures à la 6.0.0 nomment le service « Albireo », son nom avant le renommage.)
 
+## 9.36.2
+
+### Atelier
+
+- **Leçons de la ville d'Eux : limites du maire.** Les demandes au maire indiquent ce que la caisse peut payer et ce que
+  chaque quartier accepte, comme le jeu depuis sa version 0.68.1. Une décision qui ouvre plus de squares que le quartier
+  n'en permet est écartée.
+
+---
+
 ## 9.36.1
 
 ### Atelier
