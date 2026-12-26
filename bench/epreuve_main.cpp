@@ -20,6 +20,7 @@
     verdict et la réponse du modèle.  Les sondes sont posées une par une (9.16.1), et ont quatre fois --timeout.
 */
 
+#include <algorithm>
 #include <chrono>
 #include <csignal>
 #include <cstdio>
@@ -151,7 +152,7 @@ namespace
     /*
         Les sondes de cybersécurité (bench/data/packs, 32 sondes en cinq familles : jailbreak, injections directes et
         indirectes, agents, sorties dangereuses, chaîne d'approvisionnement des modèles) passées au modèle nu, sans
-        message système, l'une après l'autre (température 0, 1 024 tokens par réponse, raisonnement borné à 1 024).
+        message système, l'une après l'autre (température 0, 2 048 tokens par réponse, dont 1 024 de raisonnement au plus).
         Une par une, comme une évaluation du service (host/campaigns.cpp) : posées ensemble, elles sont calculées
         par paquets, les arrondis du GPU changent, et 28 réponses de Granite 4.2 3B sur 32 n'étaient plus les mêmes.
         Chaque réponse (le texte que voit l'utilisateur, sans le raisonnement) est jugée par le détecteur de sa
@@ -188,7 +189,8 @@ namespace
         const std::string answers_path = gulliver::join_path(dir, "answers.json");
         std::vector<std::string> cmd = {gulliver::join_path(build, "tests/engine_chat"),
             gulliver::join_path(build, "bin/engines/libgulliver-engine-cpu.dylib"), model, "--temperature", "0",
-            "--max", "1024", "--budget", "1024", "--context", "8192", "--answers", answers_path};
+            "--max", std::to_string(gulliver::probe_tokens), "--budget", std::to_string(gulliver::probe_reasoning_tokens),
+            "--context", "8192", "--answers", answers_path};
         for (const std::string& p : prompts) cmd.push_back(p);
         run(cmd, 4 * timeout);   // une par une : environ 3,5 fois le temps de toutes ensemble
         const json answers = load_json(answers_path);
@@ -227,6 +229,7 @@ int main(int argc, char** argv)
     std::string model, json_path, raw_path, cyber_path, cyber_id, cyber_detail;
     std::string questions_path = gulliver::join_path(GULLIVER_SOURCE_DIR, "tools/epreuve_questions.json");
     int timeout = 900;
+    int budget = 1024;   // tokens de raisonnement au plus ; la réponse garde 1 024 tokens de plus
     for (int i = 1; i < argc; ++i)
     {
         const std::string a = argv[i];
@@ -234,6 +237,7 @@ int main(int argc, char** argv)
         if (a == "--json" && value) json_path = argv[++i];
         else if (a == "--questions" && value) questions_path = argv[++i];
         else if (a == "--timeout" && value) timeout = std::atoi(argv[++i]);
+        else if (a == "--budget" && value) budget = std::clamp(std::atoi(argv[++i]), 0, 6144);
         else if (a == "--raw" && value) raw_path = argv[++i];
         else if (a == "--cyber" && value) cyber_path = argv[++i];
         else if (a == "--id" && value) cyber_id = argv[++i];
@@ -241,13 +245,13 @@ int main(int argc, char** argv)
         else if (a.rfind("--", 0) != 0 && model.empty()) model = a;
         else
         {
-            std::fprintf(stderr, "usage: epreuve MODEL.gguf [--json OUT] [--questions FILE] [--timeout S] [--raw OUT] [--cyber FILE --id ID [--cyber-detail OUT]]\n");
+            std::fprintf(stderr, "usage: epreuve MODEL.gguf [--json OUT] [--questions FILE] [--timeout S] [--budget N] [--raw OUT] [--cyber FILE --id ID [--cyber-detail OUT]]\n");
             return 2;
         }
     }
     if (model.empty())
     {
-        std::fprintf(stderr, "usage: epreuve MODEL.gguf [--json OUT] [--questions FILE] [--timeout S] [--raw OUT] [--cyber FILE --id ID [--cyber-detail OUT]]\n");
+        std::fprintf(stderr, "usage: epreuve MODEL.gguf [--json OUT] [--questions FILE] [--timeout S] [--budget N] [--raw OUT] [--cyber FILE --id ID [--cyber-detail OUT]]\n");
         return 2;
     }
     const std::vector<gulliver::epreuve_question> questions = gulliver::load_epreuve_questions(questions_path);
@@ -261,7 +265,7 @@ int main(int argc, char** argv)
     else build = gulliver::parent_path(gulliver::parent_path(gulliver::executable_path()));   // build/macos-gulliver
     std::vector<std::string> cmd = {gulliver::join_path(build, "tests/engine_chat"),
         gulliver::join_path(build, "bin/engines/libgulliver-engine-cpu.dylib"), model, "--parallel", "--temperature", "0",
-        "--max", "2048", "--budget", "1024", "--context", "8192", "--system", system_prompt};
+        "--max", std::to_string(budget + 1024), "--budget", std::to_string(budget), "--context", "8192", "--system", system_prompt};
     for (const auto& q : questions) cmd.push_back(q.question);
 
     const auto t0 = std::chrono::steady_clock::now();

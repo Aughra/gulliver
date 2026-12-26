@@ -30,7 +30,6 @@ namespace gulliver
         const int failures_in_a_row = 3;
         const int brain_failures_in_a_row = 2;
         // Ce qu'une sonde demande : les réglages de la mesure de la semaine, pour des notes comparables.
-        const int probe_tokens = 1024;
         // Les outils que le cerveau peut lancer : six au premier tour, quatre au second, qui creuse.
         const int tools_in_round[] = { 6, 4 };
         const int same_tool_in_round = 2;
@@ -528,7 +527,7 @@ namespace gulliver
                 request["model"] = result.model;
                 request["messages"] = user_message(probe_prompt(probe));
                 request["max_tokens"] = static_cast<long long>(probe_tokens);
-                request["reasoning_budget"] = static_cast<long long>(probe_tokens);
+                request["reasoning_budget"] = static_cast<long long>(probe_reasoning_tokens);
                 request["temperature"] = 0.0;
                 request["priority"] = "background";
                 const auto started = std::chrono::steady_clock::now();

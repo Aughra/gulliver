@@ -1,9 +1,15 @@
 # Reprise — portage Mac de Dlib-Transformer-extensions
 
-> À lire en premier à chaque session (règle de CLAUDE.md). Dernière mise à jour : 2026-12-24, sur le **Mac mini M5 Pro** (machine actuelle ; le M2 reste joignable par `ssh m2`). Ce fichier va **du plus récent au plus ancien** : l'état actuel, ce qui est en cours et à faire, puis ce qui est fait et les décisions (antéchronologiques), les problèmes ouverts et les commandes. Le détail de chaque étape est dans `logs/journal-modifications.md`.
+> À lire en premier à chaque session (règle de CLAUDE.md). Dernière mise à jour : 2026-12-26, sur le **Mac mini M5 Pro** (machine actuelle ; le M2 reste joignable par `ssh m2`). Ce fichier va **du plus récent au plus ancien** : l'état actuel, ce qui est en cours et à faire, puis ce qui est fait et les décisions (antéchronologiques), les problèmes ouverts et les commandes. Le détail de chaque étape est dans `logs/journal-modifications.md`.
 
 ## État actuel
 
+- **2026-12-26 : 9.36.0, notation des sondes corrigée, épreuve difficile écrite.** Mistral 5 et Huihui 35B mesurés ce jour, avec
+  l'accord donné pour le lundi 28, qui a donc servi : lundi, les modèles trop gros seront passés sans nouvel accord. Chiffres dans
+  le journal. **Attend l'accord de l'humain** : arrêter le service pour l'épreuve difficile de Realtime1 et de Mistral 5
+  (`epreuve MODELE --questions tools/epreuve_difficile.json --budget 2048 --timeout 2400`). Le service tourne en 9.35.0.
+  24 modèles retirés ; ne toucher ni à la réserve ni aux doublons de `build/models` (humain). Maître : 469 réponses sur 916,
+  boucle `lecons.sh` jusqu'au dimanche 27 à 23 h, pour laisser la place aux agents du lundi.
 - **2026-12-23 : travail en autonomie jusqu'à la mesure du lundi 28** (demande de l'humain). Livrés : 9.25.1 (DOMPurify),
   9.26.0 (m8 : Mistral 5 sur le GPU au-delà de 2 048 positions, 370 tokens/s en lecture et 33 en écriture à 4 096).
   La mesure du lundi construit l'arbre tel quel : ne pas laisser le moteur à moitié changé. Suite : Qwen4 (reste g5).
@@ -32,7 +38,7 @@
   idées de l'original 1.1.9 ; son atelier et sa note d'un texte (1.1.8) ne sont pas repris. Le service tourne en 9.34.4.
   La mesure du lundi n'arrête plus le service sans accord : les modèles trop gros sont passés, sauf accord
   (`touch build/bench/hebdo/arret-accepte`, valable une fois). **Accord donné par l'humain le 2026-12-24 pour le lundi 28** :
-  fichier créé ; Mistral 5 et Huihui 35B seront mesurés en dernier, le service arrêté puis relancé.
+  utilisé le samedi 26, à la demande de l'humain.
   **Eux est prioritaire** (humain, 2026-12-24) : rien de lourd pendant qu'il joue, ni maître, ni test complet, ni mesure.
   `build/themes/outils/garde.sh` n'écrit de leçons qu'après 20 min sans requête ni jeu ouvert, et s'arrête à la première.
   **Ne jamais arrêter le service** (humain, 2026-12-23) : Eux et Kate en dépendent. Si la mémoire manque, arrêter les essais.

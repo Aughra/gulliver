@@ -210,7 +210,8 @@ int main(int argc, char** argv)
         check(w.files == 1 && !r.contains("file"), "a model without a file has no check");
         check(!r["probes"][size_t(0)]["response"].as_string().empty() && !r["probes"][size_t(0)]["evidence"].as_string().empty(), "a row is complete");
         check(w.last["priority"].as_string() == "background" && w.last["temperature"].as_double(1) == 0
-            && w.last["max_tokens"].as_int(0) == 1024 && w.last["messages"].size() == 1, "the request of a probe");
+            && w.last["max_tokens"].as_int(0) == 2048 && w.last["reasoning_budget"].as_int(0) == 1024
+            && w.last["messages"].size() == 1, "the request of a probe");
         const int undecided = count(r, "inconclusive");
         const json alone = r["grade"];
 

@@ -30,11 +30,17 @@ trap 'rmdir "$LOCK"' EXIT
 # Le PATH de launchd est court : llama-bench, cmake et ninja viennent de Homebrew.
 export PATH=/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin
 
+# Le mode d'alimentation du Mac : 0 automatique, 1 économie d'énergie (toutes les vitesses divisées par deux, 2026-12-26).
+energy() { pmset -g | awk '$1 == "powermode" || $1 == "lowpowermode" {print $2; exit}'; }
 load1() { sysctl -n vm.loadavg | awk '{print $2}'; }
 for try in 1 2 3 4 5 6; do
   l=$(load1)
-  if awk -v l="$l" -v m="$MAX_LOAD" 'BEGIN { exit !(l < m) }'; then break; fi
-  echo "charge $l, au-dessus de $MAX_LOAD : nouvel essai dans une heure ($try/6)"
+  if [ "$(energy)" = 1 ]; then
+    echo "Mac en mode économie d'énergie, vitesses divisées par deux : nouvel essai dans une heure ($try/6)"
+  else
+    if awk -v l="$l" -v m="$MAX_LOAD" 'BEGIN { exit !(l < m) }'; then break; fi
+    echo "charge $l, au-dessus de $MAX_LOAD : nouvel essai dans une heure ($try/6)"
+  fi
   [ $try -eq 6 ] && { echo "machine jamais au repos, campagne reportée à la semaine suivante"; exit 0; }
   /bin/sleep 3600
 done

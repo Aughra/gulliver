@@ -86,6 +86,13 @@ int main()
     const auto blocks = gulliver::epreuve_blocks(output, qs);
     check(blocks.size() == 3 && blocks[0] == "Le calcul.\nRéponse : 2" && blocks[1] == "Réponse : Oui." && blocks[2].empty(),
         "les blocs de la sortie d'engine_chat");
+    // Une question sur plusieurs lignes (un programme à lire) retrouve sa réponse (9.36.0).
+    std::vector<gulliver::epreuve_question> lines = {q("nombre", "3"), q("nombre", "4")};
+    lines[0].question = "Qu'affiche ce programme ?\nx = 3\nprint(x)";
+    lines[1].question = "Qu'affiche ce programme ?\nx = 4\nprint(x)";
+    const auto programs = gulliver::epreuve_score("journal\n=== " + lines[0].question + "\nx vaut 3.\nRéponse : 3\n--- {}\n=== "
+        + lines[1].question + "\nRéponse : 4\n--- {}\n", lines);
+    check(programs.right == 2, "deux programmes qui commencent par la même ligne");
     const auto r = gulliver::epreuve_score(output, qs);
     check(r.right == 2 && r.total == 3 && r.score == 67 && r.any_answer, "la note : 2 justes sur 3, 67");
     check(r.details[2]["answer"].str().empty() && !r.details[2]["ok"].as_bool(), "une question sans bloc est fausse");

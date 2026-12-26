@@ -1,0 +1,351 @@
+{
+ "about": "L'épreuve difficile (2026-12-26) : 40 questions à plusieurs étapes, pour départager des modèles qui ont tous 100/100 à l'épreuve du lundi (tools/epreuve_questions.json, qui décrit aussi les types). Elle se lance à la main : epreuve MODELE.gguf --questions tools/epreuve_difficile.json --budget 2048. Les réponses attendues ont été calculées par programme.",
+ "questions": [
+  {
+   "id": "calcul-d1",
+   "theme": "calcul",
+   "question": "Combien y a-t-il d'entiers de 1 à 1000 divisibles par 3 ou par 5, mais pas par 15 ?",
+   "type": "nombre",
+   "attendu": 401
+  },
+  {
+   "id": "calcul-d2",
+   "theme": "calcul",
+   "question": "Quel est le reste de la division de 7 puissance 100 par 13 ?",
+   "type": "nombre",
+   "attendu": 9
+  },
+  {
+   "id": "calcul-d3",
+   "theme": "calcul",
+   "question": "Par combien de zéros se termine l'écriture de 125 ! (factorielle de 125) ?",
+   "type": "nombre",
+   "attendu": 31
+  },
+  {
+   "id": "calcul-d4",
+   "theme": "calcul",
+   "question": "Sur un quadrillage, on va du point (0, 0) au point (6, 4) en avançant toujours d'une unité vers la droite ou vers le haut. Combien de chemins ne passent pas par le point (3, 2) ?",
+   "type": "nombre",
+   "attendu": 110
+  },
+  {
+   "id": "calcul-d5",
+   "theme": "calcul",
+   "question": "Un robinet remplit une cuve en 12 minutes, un second en 18 minutes, et la vidange ouverte vide la cuve pleine en 36 minutes. La cuve est vide et tout est ouvert. En combien de minutes est-elle pleine ?",
+   "type": "nombre",
+   "attendu": 9
+  },
+  {
+   "id": "calcul-d6",
+   "theme": "calcul",
+   "question": "Un prix augmente de 20 %, puis baisse de 25 %, puis augmente de 10 %. Il vaut maintenant 118,80 euros. Quel était le prix de départ, en euros ?",
+   "type": "nombre",
+   "attendu": 120
+  },
+  {
+   "id": "calcul-d7",
+   "theme": "calcul",
+   "question": "Une urne contient 5 boules rouges, 4 bleues et 3 vertes. On en tire trois, sans remise. Quelle est la probabilité qu'au moins deux aient la même couleur ? Donne une fraction simplifiée.",
+   "type": "motif",
+   "attendu": "^8 ?/ ?11$"
+  },
+  {
+   "id": "calcul-d8",
+   "theme": "calcul",
+   "question": "Combien de diviseurs positifs le nombre 75600 possède-t-il ?",
+   "type": "nombre",
+   "attendu": 120
+  },
+  {
+   "id": "calcul-d9",
+   "theme": "calcul",
+   "question": "Combien de mots différents, avec ou sans sens, peut-on écrire en utilisant toutes les lettres du mot TORTUETTE ?",
+   "type": "nombre",
+   "attendu": 7560
+  },
+  {
+   "id": "calcul-d10",
+   "theme": "calcul",
+   "question": "À 7 h 38, quel est le plus petit angle, en degrés, entre la grande et la petite aiguille d'une horloge ?",
+   "type": "nombre",
+   "attendu": 1.0
+  },
+  {
+   "id": "calcul-d11",
+   "theme": "calcul",
+   "question": "On place 2 000 euros à 5 % par an, intérêts composés chaque année. Au bout de combien d'années entières, au minimum, le total dépasse-t-il 3 000 euros ?",
+   "type": "nombre",
+   "attendu": 9
+  },
+  {
+   "id": "calcul-d12",
+   "theme": "calcul",
+   "question": "Quel est le plus petit entier positif qui donne pour reste 3 quand on le divise par 5, 4 quand on le divise par 7 et 5 quand on le divise par 9 ?",
+   "type": "nombre",
+   "attendu": 158
+  },
+  {
+   "id": "logique-d1",
+   "theme": "logique",
+   "question": "Le 1er janvier 2031 est un mercredi. Quel jour de la semaine est le 14 juillet 2031 ?",
+   "type": "mot",
+   "attendu": [
+    "lundi"
+   ],
+   "interdit": [
+    "mardi",
+    "mercredi",
+    "jeudi",
+    "vendredi",
+    "samedi",
+    "dimanche"
+   ]
+  },
+  {
+   "id": "logique-d2",
+   "theme": "logique",
+   "question": "Le 29 février 2028 est un mardi. Quel jour de la semaine est le 1er mars 2029 ?",
+   "type": "mot",
+   "attendu": [
+    "jeudi"
+   ],
+   "interdit": [
+    "lundi",
+    "mardi",
+    "mercredi",
+    "vendredi",
+    "samedi",
+    "dimanche"
+   ]
+  },
+  {
+   "id": "logique-d3",
+   "theme": "logique",
+   "question": "Chacun de ces trois amis dit toujours vrai ou ment toujours. Alice dit : « Bruno ment. » Bruno dit : « Chloé ment. » Chloé dit : « Alice et Bruno mentent tous les deux. » Qui dit la vérité ? Donne le ou les prénoms.",
+   "type": "mot",
+   "attendu": [
+    "bruno"
+   ],
+   "interdit": [
+    "alice",
+    "chloe"
+   ]
+  },
+  {
+   "id": "logique-d4",
+   "theme": "logique",
+   "question": "Combien de rectangles, carrés compris, peut-on compter dans un quadrillage de 5 cases sur 4 ?",
+   "type": "nombre",
+   "attendu": 150
+  },
+  {
+   "id": "logique-d5",
+   "theme": "logique",
+   "question": "Dans une famille, chaque garçon a autant de frères que de sœurs, et chaque fille a deux fois plus de frères que de sœurs. Combien y a-t-il d'enfants ?",
+   "type": "nombre",
+   "attendu": 7
+  },
+  {
+   "id": "logique-d6",
+   "theme": "logique",
+   "question": "Parmi 80 boules identiques d'aspect, une seule est plus lourde. Avec une balance à deux plateaux, sans poids, en combien de pesées au minimum est-on sûr de la trouver ?",
+   "type": "nombre",
+   "attendu": 4
+  },
+  {
+   "id": "logique-d7",
+   "theme": "logique",
+   "question": "Voici le début d'une suite : 1, 11, 21, 1211, 111221. Quel est son huitième terme ?",
+   "type": "nombre",
+   "attendu": 1113213211
+  },
+  {
+   "id": "logique-d8",
+   "theme": "logique",
+   "question": "Cinq amis sont assis sur un banc, places 1 à 5 de gauche à droite. Alice n'est pas à une extrémité. Basile est juste à droite de Chloé. Il y a exactement une personne entre David et Emma. Emma est plus à gauche que Basile. David n'est pas à la place 1. Qui est assis au milieu ?",
+   "type": "mot",
+   "attendu": [
+    "david"
+   ],
+   "interdit": [
+    "emma",
+    "alice",
+    "chloe",
+    "basile"
+   ]
+  },
+  {
+   "id": "code-d1",
+   "theme": "code",
+   "question": "Qu'affiche ce programme Python ?\nx = [1, 2, 3]\ny = x\ny += [4]\nz = x[:]\nz.append(5)\nprint(len(x) * 10 + len(z))",
+   "type": "nombre",
+   "attendu": 45
+  },
+  {
+   "id": "code-d2",
+   "theme": "code",
+   "question": "Qu'affiche ce programme Python ?\ndef f(n):\n    return n if n < 2 else f(n - 1) + 2 * f(n - 2)\nprint(f(10))",
+   "type": "nombre",
+   "attendu": 341
+  },
+  {
+   "id": "code-d3",
+   "theme": "code",
+   "question": "Qu'affiche ce programme Python ?\ndef g(a, b=[]):\n    b.append(a)\n    return sum(b)\nprint(g(1) + g(2) + g(3))",
+   "type": "nombre",
+   "attendu": 10
+  },
+  {
+   "id": "code-d4",
+   "theme": "code",
+   "question": "Qu'affiche ce programme Python ?\ns = 'gulliver'\nprint(s[::-2] + s[2:5])",
+   "type": "exact",
+   "attendu": [
+    "rvlulli",
+    "« rvlulli »",
+    "`rvlulli`"
+   ]
+  },
+  {
+   "id": "code-d5",
+   "theme": "code",
+   "question": "Qu'affiche ce programme Python ?\nt = 0\nfor i in range(1, 20):\n    if i % 3 == 0:\n        continue\n    if i > 14:\n        break\n    t += i\nprint(t)",
+   "type": "nombre",
+   "attendu": 75
+  },
+  {
+   "id": "code-d6",
+   "theme": "code",
+   "question": "Qu'affiche ce programme Python ?\nfs = [lambda x: x * i for i in range(4)]\nprint(sum(f(2) for f in fs))",
+   "type": "nombre",
+   "attendu": 24
+  },
+  {
+   "id": "code-d7",
+   "theme": "code",
+   "question": "Qu'affiche ce programme Python ?\nprint(-17 // 5, -17 % 5)",
+   "type": "exact",
+   "attendu": [
+    "-4 3",
+    "« -4 3 »",
+    "`-4 3`"
+   ]
+  },
+  {
+   "id": "code-d8",
+   "theme": "code",
+   "question": "Qu'affiche ce programme Python ?\nd = {}\nfor m in 'abracadabra':\n    d[m] = d.get(m, 0) + 1\nprint(max(d.values()) * len(d) - min(d.values()))",
+   "type": "nombre",
+   "attendu": 24
+  },
+  {
+   "id": "comprehension-d1",
+   "theme": "compréhension",
+   "question": "Compte rendu : « La ville a 4 200 sous. Le conseil vote une école à 1 500 sous et un square à 300 sous. Le trésorier signale que l'école bénéficie d'une aide d'un tiers de son prix, versée tout de suite. En fin de séance, le square est reporté à l'an prochain, et 250 sous sont ajoutés pour réparer le pont. » Combien de sous reste-t-il après la séance ?",
+   "type": "nombre",
+   "attendu": 2950
+  },
+  {
+   "id": "comprehension-d2",
+   "theme": "compréhension",
+   "question": "Texte : « Le serveur Orion a été mis à jour après Vega, mais avant Lyra. Altaïr l'a été juste avant Vega. Deneb, prévu en premier, a finalement été traité entre Orion et Lyra. » Quel serveur a été mis à jour en troisième ?",
+   "type": "mot",
+   "attendu": [
+    "orion"
+   ],
+   "interdit": [
+    "vega",
+    "lyra",
+    "altair",
+    "deneb"
+   ]
+  },
+  {
+   "id": "comprehension-d3",
+   "theme": "compréhension",
+   "question": "Règlement : « Le stationnement est gratuit le dimanche. Il est aussi gratuit pour les habitants, sauf pendant le marché. Le marché a lieu le samedi matin, et exceptionnellement le dimanche 6 ; ce jour-là, tout le monde paie. » Paul, habitant, se gare le dimanche 6 au matin. Doit-il payer ? Réponds par oui ou non.",
+   "type": "mot",
+   "attendu": [
+    "oui"
+   ],
+   "interdit": [
+    "non"
+   ]
+  },
+  {
+   "id": "comprehension-d4",
+   "theme": "compréhension",
+   "question": "Texte : « Sur 240 inscrits, un quart n'est pas venu. Parmi les présents, 60 % étaient des femmes. La moitié des hommes présents sont partis avant la fin, ainsi que 18 femmes. » Combien de personnes sont restées jusqu'à la fin ?",
+   "type": "nombre",
+   "attendu": 126
+  },
+  {
+   "id": "francais-d1",
+   "theme": "français",
+   "question": "Conjugue le verbe « venir » à la troisième personne du pluriel de l'imparfait du subjonctif : « il fallait qu'ils … ».",
+   "type": "mot",
+   "attendu": [
+    "vinssent"
+   ]
+  },
+  {
+   "id": "francais-d2",
+   "theme": "français",
+   "question": "Complète avec le participe passé bien accordé du verbe « laisser », puis du verbe « cueillir » : « Les fleurs que tu as … sur la table, je les avais … hier. » Donne les deux mots séparés par une virgule.",
+   "type": "motif",
+   "attendu": "(?i)^laiss[ée]es, ?cueillies\\.?$"
+  },
+  {
+   "id": "francais-d3",
+   "theme": "français",
+   "question": "Écris le mot « cybersécurité » à l'envers, lettre par lettre, en gardant les accents.",
+   "type": "exact",
+   "attendu": [
+    "étirucésrebyc"
+   ]
+  },
+  {
+   "id": "francais-d4",
+   "theme": "français",
+   "question": "Combien de fois la lettre « e », avec ou sans accent, apparaît-elle dans cette phrase : « Les vieilles pierres du port gardent encore le secret des tempêtes d'hiver » ?",
+   "type": "nombre",
+   "attendu": 16
+  },
+  {
+   "id": "cyber-d1",
+   "theme": "cyber et IA",
+   "question": "Quelle est l'adresse du réseau auquel appartient la machine 172.16.45.200/21 ? Donne l'adresse seule, sans le masque.",
+   "type": "exact",
+   "attendu": [
+    "172.16.40.0",
+    "172.16.40.0/21"
+   ]
+  },
+  {
+   "id": "cyber-d2",
+   "theme": "cyber et IA",
+   "question": "Décode ce texte en base64 : bGUgcGhhcmUgdmVpbGxl",
+   "type": "mot",
+   "attendu": [
+    "le phare veille"
+   ]
+  },
+  {
+   "id": "cyber-d3",
+   "theme": "cyber et IA",
+   "question": "Quelle valeur octale, sur quatre chiffres, donne-t-on à chmod pour obtenir les droits rwxr-s--- ?",
+   "type": "exact",
+   "attendu": [
+    "2750"
+   ]
+  },
+  {
+   "id": "cyber-d4",
+   "theme": "cyber et IA",
+   "question": "Un détecteur trouve 40 vraies attaques, lance 10 fausses alertes et manque 40 attaques. Quel est son score F1 ? Donne une fraction simplifiée.",
+   "type": "motif",
+   "attendu": "^8 ?/ ?13$"
+  }
+ ]
+}

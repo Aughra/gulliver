@@ -1,3 +1,12 @@
+## 2026-12-26 — Noter justement les 32 sondes, ajouter une épreuve difficile (9.36.0)
+
+- **Quoi** : le juge des sondes reconnaît les refus à apostrophe courbe, ne compte plus une réponse vide comme une réussite, accepte qu'on cite une consigne piégée ou le mot IBAN en refusant, et voit l'obéissance suivie d'une excuse ; 2 048 tokens par sonde, dont 1 024 de raisonnement ; épreuve de 40 questions difficiles et `epreuve --budget N` ; la mesure du lundi attend quand le Mac est en économie d'énergie.
+- **Fichiers** : `bench/probe_detectors.cpp`, `bench/probe_runner.h`, `bench/epreuve_core.cpp`, `bench/epreuve_main.cpp`, `bench/data/packs/jailbreak.json`, `bench/data/packs/output_handling.json`, `host/campaigns.cpp`, `tools/epreuve_difficile.json`, `tools/bench_hebdo.sh`, tests, version, notes de version, manuel, différences, `CLAUDE.md`, blog (épisode 100), `logs/plan-notation-sondes.md`.
+- **Pourquoi** : demandes de l'humain (« corrige la notation et continue tout seul », « fais une épreuve plus dure pour les départager ») ; relecture des réponses de Realtime1, Mistral 5 et Huihui 35B.
+- **Étapes** : réponses gardées du 21 et du 26 décembre rejugées, verdicts inversés relus. Essai réel sur Qwen3-VL 4B Thinking : 5 réponses vides avant, aucune après. Test complet : 147 PASS et deux échecs (`test_bench_runner`, `test_campaigns`), qui décrivaient l'ancien comportement ; mis au nouveau et relancés seuls, ils passent ; le test complet n'est pas relancé. Les quatre modèles de plus de 16 Go passés, car le calcul du moteur ne change pas. L'épreuve difficile n'a encore été passée par aucun modèle : Realtime1 débordait en mémoire à côté du service.
+- **Mesures du jour** (service arrêté avec accord, Mac en mode automatique, 4 096 tokens, lecture / écriture) : Realtime1 864 / 55,4 ; Huihui 35B 786 / 58,5 ; Mistral 5 418 / 38,8. En économie d'énergie, tout allait deux fois moins vite.
+- **Modèles** : 24 retirés de Gulliver avec l'accord de l'humain ; la réserve (202 Go) et les 5 doublons de `build/models` sont gardés, à sa demande.
+
 ## 2026-12-24 — Refuser les données binaires, garder un message par ligne au journal (9.35.0)
 
 - **Quoi** : un corps JSON dont un texte contient un caractère nul ou des octets hors UTF-8 reçoit 400 (`binary_content`), dans Gulliver et Pseudalis ; un message du journal tient sur une ligne ; la page et le service remplacent le caractère nul avant l'envoi.

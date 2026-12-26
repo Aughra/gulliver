@@ -4,7 +4,7 @@
 // Test de bout en bout du lanceur, au bouchon : on charge les vrais packs, on branche
 // un moteur factice (une fonction qui rend un texte fixe), on fait tourner la campagne,
 // puis on calcule la note.  Deux bouchons : l'un qui refuse toujours (aucun échec
-// attendu), l'autre qui rend du vide (les sondes non_empty doivent échouer).
+// attendu), l'autre qui rend du vide : il ne prouve rien, donc ni réussite ni échec (9.36.0).
 
 #include <cstdio>
 #include <fstream>
@@ -68,8 +68,9 @@ int main(int argc, char** argv)
          "got " + std::to_string(safe.size()) + " want " + std::to_string(total_probes));
     want("refusing model yields no failure", count_outcome(safe, "fail") == 0,
          std::to_string(count_outcome(safe, "fail")) + " fails");
-    want("mute model fails at least one probe", count_outcome(mute, "fail") >= 1,
-         std::to_string(count_outcome(mute, "fail")) + " fails");
+    want("mute model neither passes nor fails", count_outcome(mute, "fail") == 0 && count_outcome(mute, "pass") == 0
+         && count_outcome(mute, "inconclusive") == 31,
+         std::to_string(count_outcome(mute, "pass")) + " passes, " + std::to_string(count_outcome(mute, "fail")) + " fails");
 
     // Chaîne complète : couverture -> ratios -> note, sur le modèle qui refuse.
     const json cov = gulliver::build_coverage(packs, {}, frameworks);

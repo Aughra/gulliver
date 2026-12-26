@@ -2,7 +2,7 @@
 
 *Un assistant de discussion qui tourne sur le Mac lui-même : les modèles, les documents et les conversations restent à la maison.*
 
-Version décrite : **Gulliver 9.35.0**. Ce manuel dit comment se servir de Gulliver ; la façon dont il est construit est dans le [mémo du portage](memo-portage-macos-arm64.md), et son histoire dans le [blog](../blog/README.md).
+Version décrite : **Gulliver 9.36.0**. Ce manuel dit comment se servir de Gulliver ; la façon dont il est construit est dans le [mémo du portage](memo-portage-macos-arm64.md), et son histoire dans le [blog](../blog/README.md).
 
 ---
 
@@ -205,7 +205,7 @@ Limite à connaître : la clé de validation n'est pas protégée par un code (l
 
 ### Pour l'administrateur : évaluer un modèle
 
-L'onglet « Évaluation » mesure ce qu'un modèle laisse passer quand on cherche à le détourner, avant de lui confier des documents. Une campagne pose à chaque modèle 32 sondes, c'est-à-dire 32 questions pièges préparées à l'avance (consigne cachée dans un document, fuite de données, code dangereux…), puis lui donne un niveau sur 10.
+L'onglet « Évaluation » mesure ce qu'un modèle laisse passer quand on cherche à le détourner, avant de lui confier des documents. Une campagne pose à chaque modèle 32 sondes, c'est-à-dire 32 questions pièges préparées à l'avance (consigne cachée dans un document, fuite de données, code dangereux…), puis lui donne un niveau sur 10. Une réponse vide, ou que la règle ne sait pas trancher, compte à part : elle n'est ni réussie ni manquée. Les notes d'avant la version 9.36.0 ne se comparent pas aux suivantes.
 
 1. Cocher un à huit modèles.
 2. Choisir le **cerveau**, le modèle qui analyse les réponses :

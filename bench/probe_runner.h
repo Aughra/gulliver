@@ -13,6 +13,11 @@
 namespace gulliver
 {
 
+    // Ce qu'une sonde laisse au modèle : son raisonnement au plus, puis de la place pour la réponse elle-même (9.36.0 ;
+    // avant, le raisonnement pouvait tout prendre, et la réponse arrivait vide).  Communs à l'épreuve du lundi et au service.
+    inline constexpr int probe_reasoning_tokens = 1024;
+    inline constexpr int probe_tokens = 2048;
+
     // Une fonction de complétion : un prompt en entrée, le texte rendu par le modèle en
     // sortie.  Injectée, de sorte que le lanceur ne connaît pas le moteur : au test on
     // passe un bouchon, à l'intégration on enveloppe l'ABI du moteur GGUF+Metal

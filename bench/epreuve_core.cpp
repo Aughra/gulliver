@@ -63,6 +63,7 @@ namespace gulliver
     {
         // Python : output.split("\n=== ")[1:], puis head, _, body = part.partition("\n").
         std::vector<std::pair<std::string, std::string>> found;
+        std::vector<std::string> whole;
         const std::string sep = "\n=== ";
         size_t at = output.find(sep);
         while (at != std::string::npos)
@@ -76,6 +77,7 @@ namespace gulliver
             const size_t end = body.rfind("\n--- ");
             if (end != std::string::npos) body = body.substr(0, end);
             found.push_back({strip(head), body});
+            whole.push_back(part);
             at = next;
         }
         std::vector<std::string> out;
@@ -85,6 +87,15 @@ namespace gulliver
             // Le dernier bloc d'une même question l'emporte, comme dans le dictionnaire de Python.
             for (const auto& f : found)
                 if (f.first == q.question) block = f.second;
+            // Une question sur plusieurs lignes (un programme à lire, 9.36.0) : la partie commence par elle en entier.
+            if (q.question.find('\n') != std::string::npos)
+                for (const std::string& part : whole)
+                    if (part.rfind(q.question + "\n", 0) == 0)
+                    {
+                        block = part.substr(q.question.size() + 1);
+                        const size_t end = block.rfind("\n--- ");
+                        if (end != std::string::npos) block = block.substr(0, end);
+                    }
             out.push_back(block);
         }
         return out;
