@@ -4,6 +4,9 @@
 
 ## État actuel
 
+- **2026-12-26 : 9.36.1, tri plus sévère des réponses tirées de documents** (terme de la question absent des extraits : écartée).
+  536 réponses écrites sur 916, 385 gardées ; la boucle du maître reprend seule après 20 min de calme. **Realtime1 reste le
+  modèle du service** (décision de l'humain). Ensuite : les 200 décisions du maire, puis le fine-tuning du 4B.
 - **2026-12-26 : 9.36.0, notation des sondes corrigée, épreuve difficile écrite.** Mistral 5 et Huihui 35B mesurés ce jour, avec
   l'accord donné pour le lundi 28, qui a donc servi : lundi, les modèles trop gros seront passés sans nouvel accord. Chiffres dans
   le journal. Épreuve difficile passée, service arrêté avec accord : Realtime1 40 sur 40, Mistral 5 39 sur 40 ; elle ne les départage pas

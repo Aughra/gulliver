@@ -153,6 +153,97 @@ namespace atelier
         }
     }
 
+    /*
+        Les termes précis de la question que les extraits n'ont pas : sigle (« KV »), nom propre (« Sigma »), mot avec un
+        chiffre (« Argon2 »).  Une réponse qui en parle sans le dire vient de la mémoire du maître : souvent, il brode.
+        Les mots sont comparés entiers (« RAG » est dans « fragment »), sans la casse, pluriel admis.
+    */
+    inline std::vector<std::string> mots(const std::string& s, std::vector<bool>* debuts = nullptr)
+    {
+        std::vector<std::string> out;
+        bool debut = true;
+        for (size_t i = 0; i < s.size();)
+        {
+            const auto lettre = [&s](size_t k) {
+                const unsigned char c = static_cast<unsigned char>(s[k]);
+                return std::isalnum(c) || (c >= 0xC3 && c <= 0xC5) || (c >= 0x80 && c < 0xC0 && k > 0
+                       && static_cast<unsigned char>(s[k - 1]) >= 0xC3 && static_cast<unsigned char>(s[k - 1]) <= 0xC5);
+            };
+            size_t f = i;
+            while (f < s.size() && lettre(f)) ++f;
+            if (f == i)
+            {
+                debut = debut || s[i] == '.' || s[i] == '!' || s[i] == '?' || s[i] == '\n' || s[i] == ':';
+                ++i;
+                continue;
+            }
+            out.push_back(s.substr(i, f - i));
+            if (debuts) debuts->push_back(debut);
+            debut = false;
+            i = f;
+        }
+        return out;
+    }
+
+    inline std::string sans_casse(std::string s)
+    {
+        for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        if (s.size() > 2 && s.back() == 's') s.pop_back();
+        return s;
+    }
+
+    inline std::vector<std::string> termes_absents(const std::string& demande)
+    {
+        const std::string borne = "</excerpts>";
+        const size_t fin = demande.rfind(borne);
+        if (fin == std::string::npos) return {};
+        std::set<std::string> connus;
+        for (const std::string& m : mots(demande.substr(0, fin))) connus.insert(sans_casse(m));
+        std::vector<bool> debuts;
+        const std::vector<std::string> question = mots(demande.substr(fin + borne.size()), &debuts);
+        std::vector<std::string> out;
+        for (size_t i = 0; i < question.size(); ++i)
+        {
+            const std::string& m = question[i];
+            long hautes = 0, basses = 0, chiffres = 0;
+            for (const char c : m)
+            {
+                hautes += c >= 'A' && c <= 'Z';
+                basses += c >= 'a' && c <= 'z';
+                chiffres += c >= '0' && c <= '9';
+            }
+            const bool nom = m.size() > 1 && m[0] >= 'A' && m[0] <= 'Z' && !debuts[i];
+            if ((hautes >= 2 || (chiffres > 0 && hautes + basses > 0) || nom) && connus.count(sans_casse(m)) == 0) out.push_back(m);
+        }
+        return out;
+    }
+
+    // La réponse reconnaît-elle que ces termes manquent ?  Dans sa première phrase, ou dans une phrase qui en nomme un.
+    inline bool avoue(const std::string& reponse, const std::vector<std::string>& termes)
+    {
+        bool premiere = true;
+        for (size_t debut = 0; debut < reponse.size(); premiere = false)
+        {
+            size_t fin = debut;
+            while (fin < reponse.size() && reponse[fin] != '\n'
+                   && !((reponse[fin] == '.' || reponse[fin] == '!' || reponse[fin] == '?') && (fin + 1 == reponse.size() || std::isspace(static_cast<unsigned char>(reponse[fin + 1])))))
+                ++fin;
+            const std::string phrase = reponse.substr(debut, fin - debut);
+            debut = fin + 1;
+            bool dit = phrase.find("Il manque ") != std::string::npos;
+            for (const char* mot : { "ne contien", "ne mention", "ne précis", "ne parl", "ne trait", "n'abord", "n’abord", "ne fourni",
+                                     "ne répond", "ne donn", "n'expli", "n’expli", "ne décri", "ne permet", "ne compar", "ne propos",
+                                     "ne figur", "n'y figur", "n’y figur", "pas mentionn", "pas précis", "pas abord", "pas décri" })
+                dit = dit || phrase.find(mot) != std::string::npos;
+            if (!dit) continue;
+            if (premiere) return true;
+            for (const std::string& m : mots(phrase))
+                for (const std::string& t : termes)
+                    if (sans_casse(m) == sans_casse(t)) return true;
+        }
+        return false;
+    }
+
     inline std::string defaut(const std::string& reponse, const std::string& demande, bool finie, bool absente)
     {
         if (!finie) return "cut at the length limit";
@@ -173,6 +264,8 @@ namespace atelier
                 dit = dit || reponse.find(mot) != std::string::npos;
             if (!dit) return "does not say that the answer is missing";
         }
+        else if (const std::vector<std::string> termes = termes_absents(demande); !termes.empty() && !avoue(reponse, termes))
+            return "speaks of a term the excerpts do not hold";
         return std::string();
     }
 

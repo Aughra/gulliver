@@ -10,7 +10,7 @@
     question ses extraits, et écrit la demande au maître.  Une question sur vingt va au contrôle, que l'élève ne voit
     jamais ; une sur dix reçoit les extraits d'une autre, prise loin d'elle dans le fichier, pour apprendre à dire que
     les extraits ne contiennent pas la réponse.  Entre deux, atelier_maitre écrit les réponses.  « trier » écarte les
-    réponses coupées, décorées, ou qui avancent un nombre absent des extraits, et retire la phrase finale sur ce qui « manque » ; le modèle du maître ne sert
+    réponses coupées, décorées, ou qui avancent un nombre ou un sujet absent des extraits, et retire la phrase finale sur ce qui « manque » ; le modèle du maître ne sert
     qu'à son vocabulaire.
 */
 #include <cstdio>
@@ -112,7 +112,9 @@ namespace
             if (i >= reponses.size() || !json::parse(reponses[i++], j))
                 throw std::runtime_error("sources: the answers do not match the lessons");
             const bool absente = j["genre"].str() == "absente", finie = j["finie"].as_bool();
-            const std::string ecrite = j["reponse"].str(), reponse = absente || !finie ? ecrite : atelier::sans_manque(ecrite);
+            // La phrase sur ce qui « manque » reste quand elle est vraie : un terme de la question n'est pas dans les extraits.
+            const bool telle = absente || !finie || !atelier::termes_absents(j["user"].str()).empty();
+            const std::string ecrite = j["reponse"].str(), reponse = telle ? ecrite : atelier::sans_manque(ecrite);
             const std::string raison = atelier::defaut(reponse, j["user"].str(), finie, absente);
             if (!raison.empty()) { ++raisons[raison]; continue; }
             if (reponse != ecrite)

@@ -168,3 +168,36 @@ Relecture des 16 premières réponses après correction : plus aucun refus suivi
 par « Il manque une partie importante… », le plus souvent sans raison. `trier` retire cette phrase (9.34.4), sans refaire le
 calcul. Essai sur 19 réponses : 17 gardées, dont 8 raccourcies. Limite connue : une réponse sur le sel prend SHA-1 en exemple,
 comme sa source ; à surveiller dans les leçons sur les mots de passe.
+
+# Plan de codage : écarter les réponses brodées sur un sujet absent (2026-12-26)
+
+## Pourquoi
+
+Cinq réponses tirées au hasard parmi les 536 écrites : trois ne tiennent pas (QLoRA jamais expliqué, cache KV et IDOR brodés),
+car les extraits ne parlent pas du sujet. Compté sur l'ensemble : 67 réponses (12,5 %) portent sur un terme précis de la
+question absent des extraits, sans le dire. L'élève apprendrait à inventer. `trier` retire en plus la phrase « Il manque… » de
+ces réponses, alors qu'elle y est justifiée.
+
+## Ce que le changement touche, dans l'ordre
+
+1. `atelier/sources.h` : `termes_absents(demande)` rend les termes précis de la question (sigle, nom propre, mot avec chiffre)
+   que les extraits n'ont pas ; `avoue(reponse, termes)` dit si la réponse le reconnaît, dans sa première phrase ou dans une
+   phrase qui nomme le terme ; `defaut` écarte la réponse qui ne le reconnaît pas.
+2. `atelier/sources_main.cpp` : la phrase finale sur ce qui manque reste quand un terme est absent.
+3. `tests/test_atelier_sources.cpp` : un cas par règle.
+4. Version, notes de version, journal, reprise.
+
+## Vérifications
+
+Test vert ; nombre de réponses gardées avant (471) et après ; dix réponses écartées et dix gardées relues à l'œil.
+
+## Ce qui pourrait casser
+
+- « RAG » se trouve dans « fragment » : comparer des mots entiers, sans la casse, pluriel admis.
+- Moins de leçons : de 67 au plus ; les trois parts devront rester égales.
+
+## Relectures
+
+1. **Retiré** : la demande au maître de réécrire ces réponses (des heures de calcul pour 12 % des leçons).
+2. **Ajouté** : garder « Il manque… » quand c'est vrai ; le pluriel des sigles.
+3. **Changé** : une excuse vague à la fin ne suffit pas, il faut que la phrase nomme le terme absent.

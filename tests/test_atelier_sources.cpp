@@ -70,6 +70,13 @@ int main()
     verifier(sans_manque(bonne + " Une partie manquante est son auteur. Il manque aussi sa date.") == bonne, "two gaps are cut");
     verifier(sans_manque(bonne + " Il sert encore.") == bonne + " Il sert encore.", "an ordinary last sentence stays");
     verifier(sans_manque("Il manque son auteur.") == "Il manque son auteur.", "the only sentence stays");
+    const std::string rag = "<excerpts>Un fragment du modèle LLM.</excerpts>\n\nComment le RAG aide-t-il les LLMs ?";
+    verifier(termes_absents(rag) == std::vector<std::string>{ "RAG" }, "whole words are compared, plurals allowed");
+    verifier(termes_absents("<excerpts>rien</excerpts>\n\nComment faire ? Quand agir ?").empty(), "a capital that opens a sentence is no name");
+    verifier(!defaut("Le RAG cherche des passages dans les documents avant de répondre.", rag, true, false).empty(), "an answer from memory is dropped");
+    verifier(!defaut("Le modèle cherche des passages avant de répondre. Il manque des exemples.", rag, true, false).empty(), "a vague gap is not enough");
+    verifier(defaut("Le modèle LLM est cité par un fragment. Il manque une définition du RAG.", rag, true, false).empty(), "a gap that names the term is kept");
+    verifier(defaut("Les extraits ne parlent pas de cette technique, mais d'un modèle.", rag, true, false).empty(), "a gap told first is kept");
     if (echecs == 0) std::printf("all checks passed\n");
     return echecs == 0 ? 0 : 1;
 }

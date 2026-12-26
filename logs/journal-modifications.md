@@ -1,3 +1,10 @@
+## 2026-12-26 — Écarter les leçons brodées sur un sujet absent (9.36.1)
+
+- **Quoi** : `trier` écarte une réponse qui parle d'un terme précis (KV, Sigma, SSH…) absent des extraits sans le dire, et garde « Il manque… » quand c'est vrai. 385 réponses gardées sur 536, contre 471.
+- **Fichiers** : `atelier/sources.h`, `atelier/sources_main.cpp`, `tests/test_atelier_sources.cpp`, `logs/plan-themes.md`, version et notes de version.
+- **Pourquoi** : sur cinq réponses relues au hasard, trois brodaient ; l'élève aurait appris à inventer.
+- **Étapes** : construction sans avertissement, test vert, onze réponses écartées et dix gardées relues. Limite : une réponse hors sujet passe encore quand le terme est cité dans ses extraits (un cas sur dix, QLoRA). Test complet non relancé : seul l'outil de tri change.
+
 ## 2026-12-26 — Passer l'épreuve difficile à Realtime1 et à Mistral 5
 
 - **Quoi** : Realtime1 40 sur 40 en 86 s, Mistral 5 Nano 39 sur 40 en 170 s (2 048 tokens de raisonnement au plus). L'épreuve ne les départage pas : trop facile encore.
