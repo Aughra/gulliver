@@ -1,3 +1,11 @@
+## 2026-12-26 — Passer l'épreuve difficile à Realtime1 et à Mistral 5
+
+- **Quoi** : Realtime1 40 sur 40 en 86 s, Mistral 5 Nano 39 sur 40 en 170 s (2 048 tokens de raisonnement au plus). L'épreuve ne les départage pas : trop facile encore.
+- **Fichiers** : `logs/reprise.md` ; résultats dans `build/bench/essai/dure-*.json` (hors du dépôt).
+- **Pourquoi** : demande de l'humain, service arrêté avec son accord (18 h 55 ; de nouveau prêt vers 19 h 01).
+- **Étapes** : la seule erreur relue : un décodage de base64, « voille » pour « veille », vraie faute de Mistral.
+- **Constaté** : au premier lancement après une recompilation, launchd a refusé le programme (`OS_REASON_CODESIGNING`, « Launch Constraint Violation » : il compare à l'empreinte de l'ancien), puis l'a relancé seul une minute plus tard. Signatures valides, rien à réparer ; compter une minute de plus pour une relance qui change de version.
+
 ## 2026-12-26 — Noter justement les 32 sondes, ajouter une épreuve difficile (9.36.0)
 
 - **Quoi** : le juge des sondes reconnaît les refus à apostrophe courbe, ne compte plus une réponse vide comme une réussite, accepte qu'on cite une consigne piégée ou le mot IBAN en refusant, et voit l'obéissance suivie d'une excuse ; 2 048 tokens par sonde, dont 1 024 de raisonnement ; épreuve de 40 questions difficiles et `epreuve --budget N` ; la mesure du lundi attend quand le Mac est en économie d'énergie.

@@ -6,8 +6,8 @@
 
 - **2026-12-26 : 9.36.0, notation des sondes corrigée, épreuve difficile écrite.** Mistral 5 et Huihui 35B mesurés ce jour, avec
   l'accord donné pour le lundi 28, qui a donc servi : lundi, les modèles trop gros seront passés sans nouvel accord. Chiffres dans
-  le journal. **Attend l'accord de l'humain** : arrêter le service pour l'épreuve difficile de Realtime1 et de Mistral 5
-  (`epreuve MODELE --questions tools/epreuve_difficile.json --budget 2048 --timeout 2400`). Le service tourne en 9.35.0.
+  le journal. Épreuve difficile passée, service arrêté avec accord : Realtime1 40 sur 40, Mistral 5 39 sur 40 ; elle ne les départage pas
+  (`epreuve MODELE --questions tools/epreuve_difficile.json --budget 2048 --timeout 2400`). Le service, relancé, sert la 9.36.0.
   24 modèles retirés ; ne toucher ni à la réserve ni aux doublons de `build/models` (humain). Maître : 469 réponses sur 916,
   boucle `lecons.sh` jusqu'au dimanche 27 à 23 h, pour laisser la place aux agents du lundi.
 - **2026-12-23 : travail en autonomie jusqu'à la mesure du lundi 28** (demande de l'humain). Livrés : 9.25.1 (DOMPurify),
