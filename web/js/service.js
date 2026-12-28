@@ -60,7 +60,8 @@ const recommended = {
   // réciproque : sur les référentiels, sens + tri fin donne 0,76 de rappel à 6 extraits contre 0,55 pour mots et sens.
   rag_engine: 'dense',
   rag_top_k: 12,
-  rag_rerank: true
+  rag_rerank: true,
+  external_library: 'all'
 };
 
 const groups = [
@@ -72,7 +73,7 @@ const groups = [
   },
   {
     title: 'Documents',
-    items: ['rag_engine', 'rag_top_k', 'rag_rerank']
+    items: ['rag_engine', 'rag_top_k', 'rag_rerank', 'external_library']
   },
   {
     title: 'Modèles',

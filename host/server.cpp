@@ -1562,7 +1562,7 @@ namespace gulliver
                 "device_mb", "threads", "context", "max_sequences", "kv_mb", "kv_type", "offline",
                 "proxy", "web_access", "web_search", "lan", "lan_port", "warm_history", "spin_us",
                 "gpu_prompt_tokens", "gpu_prompt_context", "draft_tokens", "apprentice", "models_dir", "reserve_gb", "library_dir", "relay",
-                "rag_engine", "rag_top_k", "rag_rerank", "mail_from", "mail_port", "mail_link", "mail_secret" };
+                "rag_engine", "rag_top_k", "rag_rerank", "external_library", "mail_from", "mail_port", "mail_link", "mail_secret" };
             for (const auto& kv : body.items())
             {
                 if (std::find_if(std::begin(keys), std::end(keys), [&](const char* k) { return kv.first == k; })
@@ -1644,6 +1644,7 @@ namespace gulliver
                 && in_range("gpu_prompt_tokens", 9, 1 << 20) && in_range("gpu_prompt_context", 0, 1 << 20)
                 && in_range("draft_tokens", 0, 7) && boolean("apprentice")
                 && one_of("language", { "auto", "fr" })
+                && one_of("external_library", { "off", "docs", "all" })
                 && one_of("kv_type", { "auto", "q8", "f16" })
                 && one_of("engine", { "auto" })
                 && one_of("accelerator", { "auto", "none" })
@@ -1683,6 +1684,20 @@ namespace gulliver
             if (low.find("qwen3-embedding") != std::string::npos)
                 return "Instruct: Given a question, retrieve the passages of the documents that answer it\nQuery:" + question;
             return question;
+        }
+
+        /*
+            Les sources de la bibliothèque externe (external_library.h) que cette session peut chercher.  Les mails sont
+            ceux de l'humain : à l'administrateur principal seulement, et jamais par la passerelle d'Internet.
+        */
+        std::vector<std::string> external_sources(service& svc, const httplib::Request& req, const profile& prof)
+        {
+            const std::string choice = svc.settings().get().external_library;
+            std::vector<std::string> out;
+            if (choice == "off") return out;
+            out = { "tortuetech", "articles" };
+            if (choice == "all" && !is_remote(req) && prof.id == svc.db().principal_admin()) out.push_back("mails");
+            return out;
         }
 
         bool embed_texts(service& svc, const std::string& model, const std::vector<std::string>& texts,
@@ -3734,6 +3749,24 @@ namespace gulliver
             json o = json::object();
             o["folder"] = s->profile_documents_dir(prof.id);
             o["shared_folder"] = s->documents_dir();
+            // Ce que cette session peut chercher dans les textes d'autres projets (9.37.0).
+            json external = json::array();
+            try
+            {
+                const std::vector<std::string> allowed = external_sources(*s, req, prof);
+                for (const external_source& x : s->external_texts().sources())
+                {
+                    if (std::find(allowed.begin(), allowed.end(), x.source) == allowed.end()) continue;
+                    json e = json::object();
+                    e["source"] = x.source;
+                    e["documents"] = static_cast<long long>(x.documents);
+                    e["passages"] = static_cast<long long>(x.passages);
+                    e["updated"] = static_cast<long long>(x.updated);
+                    external.push_back(e);
+                }
+            }
+            catch (const std::exception& e) { log_warning(std::string("external library: ") + e.what()); }
+            o["external"] = external;
             o["documents"] = list;
             send_json(res, 200, o);
         });
@@ -5300,6 +5333,14 @@ namespace gulliver
                         if (close_enough(c)) kept.push_back(std::move(c));
                     groups.push_back(std::move(kept));
                 }
+                // Les textes de Tortue Tech et de Robby (9.37.0), au même seuil.  Une base en panne ne prive pas la
+                // question de sa réponse.
+                try
+                {
+                    groups.push_back(s->external_texts().search(question_vec, question_model,
+                        external_sources(*s, req, prof), 60, 0.5));
+                }
+                catch (const std::exception& e) { log_warning(std::string("external library: ") + e.what()); }
             }
             {
                 for (const auto& group : groups)

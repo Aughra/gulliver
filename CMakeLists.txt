@@ -10,7 +10,7 @@
 
 cmake_minimum_required(VERSION 3.26)
 # Swift (7.39.0) remplace l'Objective-C++ fichier par fichier ; CMake le compile avec Ninja.
-project(gulliver VERSION 9.36.2 LANGUAGES C CXX OBJCXX Swift)
+project(gulliver VERSION 9.37.0 LANGUAGES C CXX OBJCXX Swift)
 set(CMAKE_Swift_LANGUAGE_VERSION 6)
 
 # La version est écrite à quatre endroits qui doivent concorder : project() ci-dessus, les numéros et
@@ -218,7 +218,7 @@ if (GULLIVER_PROGRAMS)
    add_executable(gulliver-service host/pseudalis.cpp host/main.cpp host/service.cpp host/server.cpp host/settings.cpp host/store.cpp
       host/models.cpp host/approval_key.cpp host/engine_host.cpp host/http_fetch.cpp host/crypto.cpp host/accounts.cpp host/mailer.cpp
       host/certificates.cpp host/web_access.cpp host/hub.cpp host/carnet.cpp host/relay.cpp host/pseudonyms.cpp
-      host/rag_engine.cpp host/doc_extract.cpp host/doc_extract_pdf.cpp host/pdf_render.cpp host/highlight.cpp host/markdown.cpp host/content_guard.cpp host/text_search.cpp host/agent_tools.cpp host/spotlight.cpp host/titles.cpp host/summary.cpp host/prompt.cpp host/model_assess.cpp host/memory.cpp host/tls_gate.cpp
+      host/rag_engine.cpp host/external_library.cpp host/doc_extract.cpp host/doc_extract_pdf.cpp host/pdf_render.cpp host/highlight.cpp host/markdown.cpp host/content_guard.cpp host/text_search.cpp host/agent_tools.cpp host/spotlight.cpp host/titles.cpp host/summary.cpp host/prompt.cpp host/model_assess.cpp host/memory.cpp host/tls_gate.cpp
       host/tls_client.cpp host/thermal.cpp host/claude_brain.cpp host/campaigns.cpp host/campaign_report.cpp host/office_file.cpp host/benchmarks.cpp
       host/model_check.cpp $<TARGET_OBJECTS:gulliver-bench>)
    target_include_directories(gulliver-service PRIVATE ${CMAKE_BINARY_DIR}/generated)
@@ -385,6 +385,13 @@ if (GULLIVER_PROGRAMS)
    add_executable(surveillant tools/surveillant_main.cpp host/mailer.cpp host/certificates.cpp host/crypto.cpp)
    target_link_libraries(surveillant PRIVATE gulliver_common gulliver_sqlite)
    target_compile_options(surveillant PRIVATE ${GULLIVER_WARNINGS})
+   # Les textes de Tortue Tech et de Robby copiés dans la bibliothèque (9.37.0) ; dans bin/, il est parmi les
+   # programmes protégés du surveillant.
+   add_executable(bibliotheque_externe tools/bibliotheque_externe.cpp host/external_library.cpp host/content_guard.cpp
+      host/crypto.cpp host/tls_client.cpp host/tls_gate.cpp)
+   gulliver_uses_swift(bibliotheque_externe)
+   target_link_libraries(bibliotheque_externe PRIVATE gulliver_common gulliver_sqlite gulliver_httplib)
+   target_compile_options(bibliotheque_externe PRIVATE ${GULLIVER_WARNINGS})
    # Une valeur d'un document JSON pour les scripts shell (7.24.0, à la place de leurs « python3 -c »).
    add_executable(json_get tools/json_get.cpp)
    target_link_libraries(json_get PRIVATE gulliver_common)
@@ -426,6 +433,11 @@ if (GULLIVER_TESTS AND GULLIVER_PROGRAMS)
    target_link_libraries(test_host PRIVATE gulliver_common gulliver_sqlite ZLIB::ZLIB gulliver_httplib)
    target_compile_options(test_host PRIVATE ${GULLIVER_WARNINGS})
    gulliver_output_dir(test_host ${CMAKE_BINARY_DIR}/tests)
+   # La bibliothèque externe (9.37.0) : son index et ce que son programme fait des textes.
+   add_executable(test_external_library tests/test_external_library.cpp host/external_library.cpp host/content_guard.cpp)
+   target_link_libraries(test_external_library PRIVATE gulliver_common gulliver_sqlite)
+   target_compile_options(test_external_library PRIVATE ${GULLIVER_WARNINGS})
+   gulliver_output_dir(test_external_library ${CMAKE_BINARY_DIR}/tests)
    # La recherche par les mots dans des documents donnés (7.30.0), et sa comparaison à celle de la page.
    add_executable(test_text_search tests/test_text_search.cpp host/text_search.cpp)
    target_link_libraries(test_text_search PRIVATE gulliver_common icucore "-framework CoreFoundation")
@@ -562,7 +574,7 @@ if (GULLIVER_TESTS AND GULLIVER_PROGRAMS)
    add_executable(test_chat_format tests/test_chat_format.cpp engine/chat_format.cpp)
    gulliver_output_dir(test_chat_format ${CMAKE_BINARY_DIR}/tests)
    # Les comptes sur un service d'essai, avec un faux facteur (7.18.0, à la place de tools/test_comptes.py).
-   add_executable(test_comptes tests/test_comptes.cpp host/crypto.cpp host/tls_client.cpp host/tls_gate.cpp)
+   add_executable(test_comptes tests/test_comptes.cpp host/external_library.cpp host/crypto.cpp host/tls_client.cpp host/tls_gate.cpp)
    gulliver_uses_swift(test_comptes)
    target_link_libraries(test_comptes PRIVATE gulliver_common gulliver_sqlite gulliver_httplib)
    target_compile_options(test_comptes PRIVATE ${GULLIVER_WARNINGS})

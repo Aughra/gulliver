@@ -60,6 +60,11 @@ Gulliver est un service local qui tourne sur un seul Mac (Apple Silicon) : un se
 
 ### Risques résiduels acceptés
 
+- **Les mails de Robby dans la bibliothèque (9.37.0)**, choisis par l'humain le 2026-12-28 en connaissance du risque : tant que la
+  connexion est suspendue (9.4.0), toute personne du réseau de la maison ouvre la page comme administrateur principal et peut
+  les interroger. Le réglage « Sans les mails » ou le retour de la connexion lève ce risque. Un mail est aussi écrit par
+  n'importe qui : malgré le contrôle d'entrée, il peut influencer une réponse, surtout avec les boutons « Web » ou « Agent » allumés.
+
 - Le guide le dit lui-même : aucune mesure ne supprime l'injection indirecte. Un document bien écrit, sans motif connu et validé par son propriétaire, peut encore orienter une réponse. Cette réponse reste lue par un humain, et ne déclenche aucune action.
 - Le contrôle d'entrée ne lit que le texte extrait. Un texte écrit en blanc sur blanc dans un PDF est extrait comme le reste, puis inspecté, mais sa couleur n'est pas vue.
 - Un seul programme fait tout. Le cloisonnement passe par les droits du compte macOS et par le service lui-même, sans noyau distinct entre les composants (R14).
@@ -121,7 +126,7 @@ Gulliver est un service local qui tourne sur un seul Mac (Apple Silicon) : un se
 
 | Réc. | Statut | Dans Gulliver |
 |---|---|---|
-| R9 Architecture simple | ✅ | Un programme, une base SQLite, pas de base vectorielle externe, pas d'orchestrateur. |
+| R9 Architecture simple | ✅ | Un programme, une base SQLite, pas de base vectorielle externe, pas d'orchestrateur. Depuis la 9.37.0, une deuxième base SQLite (`externe/bibliotheque.db`) garde les textes copiés de Tortue Tech et de Robby ; leurs bases ne sont que lues, par un programme à part. |
 | R10 Cartographie | ✅ | Section 2. |
 | R11 Hébergement | ✅ | Tout est sur le Mac de l'humain. Le générateur est local. |
 | R12 Générateur en SaaS | 🟡 | Seulement si l'administrateur branche un moteur externe. La discussion part alors chez ce fournisseur (fiche « Moteur externe » de l'onglet Service). C'est une option, éteinte par défaut. Depuis la 9.10.0, une campagne d'évaluation peut prendre Claude pour cerveau : les sondes, les essais avec les outils (9.14.0) et les réponses du modèle évalué partent alors chez Anthropic, jamais une discussion ni un document. Il faut le demander à chaque campagne, depuis le Mac tant que la connexion est suspendue. Le pont MCP (9.16.0) rend les réponses du modèle évalué à l'assistant qui le lance : avec Claude Code, elles partent aussi chez Anthropic. |
@@ -147,8 +152,8 @@ Gulliver est un service local qui tourne sur un seul Mac (Apple Silicon) : un se
 |---|---|---|
 | R22 Minimiser les données ingérées | 🟡 | Seul ce que l'utilisateur dépose ou joint est indexé. Les discussions privées ne sont pas gardées. |
 | R23 Anonymiser, pseudonymiser | 🟡 | Pseudalis, ouvert dans le service de Gulliver depuis la 7.37.0 (page `/pseudalis/`), pseudonymise un document avant qu'on le confie à Gulliver ; la bibliothèque ne le fait pas encore d'elle-même. |
-| R24 Cycle de vie des données personnelles | ✅ | Supprimer un document efface aussi ses passages et ses vecteurs. Supprimer un profil efface son dossier, sa bibliothèque et son historique. Un fichier changé est réindexé, sans ses anciens passages. C'est vérifié par `tests/test_comptes` (C++ depuis 7.18.0). |
-| R25 Filtrer les documents | ✅ | **Contrôle d'entrée (`host/content_guard.cpp`)**. Il retire les caractères invisibles : contrôle, largeur nulle, sens d'écriture, étiquettes U+E0000, sélecteurs étendus. Il repère trois signes : un texte caché, une demande d'ignorer les consignes (en français et en anglais) et le balisage d'une discussion (`<|im_start|>`, `</excerpt>`…). Il s'applique à la bibliothèque, aux documents joints (la page prévient d'un signe), à l'indexation des pièces jointes et, depuis la 7.28.0, au titre et au texte des pages web que lit le modèle (route `/gulliver/v1/web/guard` : caractères invisibles retirés, et un avertissement avant le texte quand un signe est trouvé ; sans réponse du contrôle, la page n'est pas donnée au modèle). |
+| R24 Cycle de vie des données personnelles | ✅ | Supprimer un document efface aussi ses passages et ses vecteurs. Supprimer un profil efface son dossier, sa bibliothèque et son historique. Un fichier changé est réindexé, sans ses anciens passages. C'est vérifié par `tests/test_comptes` (C++ depuis 7.18.0). Les mails copiés de Robby (9.37.0) suivent sa base : un mail qui en disparaît est retiré à la mise à jour suivante ; `bibliotheque_externe oublier … mails` efface la copie, octets compris. |
+| R25 Filtrer les documents | ✅ | **Contrôle d'entrée (`host/content_guard.cpp`)**. Il retire les caractères invisibles : contrôle, largeur nulle, sens d'écriture, étiquettes U+E0000, sélecteurs étendus. Il repère trois signes : un texte caché, une demande d'ignorer les consignes (en français et en anglais) et le balisage d'une discussion (`<|im_start|>`, `</excerpt>`…). Il s'applique à la bibliothèque, aux documents joints (la page prévient d'un signe), à l'indexation des pièces jointes et, depuis la 7.28.0, au titre et au texte des pages web que lit le modèle (route `/gulliver/v1/web/guard` : caractères invisibles retirés, et un avertissement avant le texte quand un signe est trouvé ; sans réponse du contrôle, la page n'est pas donnée au modèle). Les textes copiés d'autres projets (9.37.0) passent par le même contrôle : un mail ou un article qui porte un signe n'est pas cherché ; un référentiel de Tortue Tech le reste, car il peut citer une attaque. |
 | R25+ Quarantaine | ✅ | Deux cas mettent un document de la bibliothèque en quarantaine : un signe trouvé à l'entrée, ou un document commun déposé par un profil qui n'est pas administrateur. Ses passages sont prêts, mais aucune recherche ne les lit avant qu'on le valide. Le propriétaire valide le sien ; seul l'administrateur valide un commun, et seulement depuis le Mac ou la maison. La validation vaut pour l'empreinte du fichier : changé, il se valide de nouveau. |
 | R26 Tracer le cycle de vie | ✅ | Chaque document a une empreinte SHA-256, son déposant, sa date et les signes trouvés. L'historique garde chaque réception, indexation, quarantaine, validation, suppression et disparition (un an). Un document se retire d'un clic, avec ses passages. |
 
@@ -156,7 +161,7 @@ Gulliver est un service local qui tourne sur un seul Mac (Apple Silicon) : un se
 
 | Réc. | Statut | Dans Gulliver |
 |---|---|---|
-| R27 Filtrer les requêtes | ✅ | Le service décide lui-même des portées cherchées, à partir de la session : les propriétaires du profil, sa bibliothèque et le dossier commun. Les bornes de nombre et de taille sont imposées par le service. |
+| R27 Filtrer les requêtes | ✅ | Le service décide lui-même des portées cherchées, à partir de la session : les propriétaires du profil, sa bibliothèque et le dossier commun. Les bornes de nombre et de taille sont imposées par le service. Les mails de Robby (9.37.0) ne sont cherchés que pour l'administrateur principal, jamais pour une requête de la passerelle d'Internet (`external_sources`, `host/server.cpp`). |
 | R28 Transformations de la requête | ✅ | Aucune reformulation par un modèle. Une question courte reçoit le début de la précédente, de façon déterministe. Le reclassement est un calcul (couverture et densité), extractif. |
 | R29 Sélection des passages | ✅ | Le nombre d'extraits et la taille totale sont limités. Pour la bibliothèque, un seuil de pertinence s'ajoute : cosinus d'au moins 0,5, ou la moitié des mots de la question. Chaque extrait garde son document et sa place. |
 | R30 Contrôle des accès | ✅ | On écrit dans son propre dossier. Un commun d'un autre profil attend l'administrateur (R25+). Un commun ne se supprime que par son déposant ou par l'administrateur. |
@@ -164,7 +169,7 @@ Gulliver est un service local qui tourne sur un seul Mac (Apple Silicon) : un se
 | R31 Protéger les vecteurs | ✅ | Les vecteurs ne sont plus rendus par les routes. `?vectors=1` les réserve à l'administrateur, depuis le Mac ou la maison. Ils ne sont jamais journalisés. Depuis la 7.29.0, le vecteur de la question est calculé par le service, dans la recherche même : la page ne manipule plus aucun vecteur. |
 | R32 Index | ✅ | La recherche est exhaustive : pas d'index approché, pas d'écart entre cas moyen et pire cas. Un changement du modèle d'embedding réindexe document par document. |
 | R32+ Bascule pendant la reconstruction | ⚪ | Les anciens passages restent cherchés jusqu'à ce que chaque document soit réindexé. |
-| R33 Chiffrer les données stockées | 🔴 → à faire par l'humain | Le service vérifie FileVault (`fdesetup isactive`, une fois par heure). Disque non chiffré, il l'écrit au journal et l'onglet Service l'affiche en rouge. **Au 2026-11-27, FileVault est désactivé sur le Mac mini.** Pour l'activer : Réglages Système → Confidentialité et sécurité → FileVault. |
+| R33 Chiffrer les données stockées | 🔴 → à faire par l'humain | Le service vérifie FileVault (`fdesetup isactive`, une fois par heure). Disque non chiffré, il l'écrit au journal et l'onglet Service l'affiche en rouge. **Au 2026-11-27, FileVault est désactivé sur le Mac mini.** Pour l'activer : Réglages Système → Confidentialité et sécurité → FileVault. Depuis la 9.37.0, cela concerne aussi une copie des mails de Robby (fichier lisible par son seul propriétaire, non chiffré). |
 
 ### 4.5 Générateur
 

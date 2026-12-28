@@ -2,6 +2,26 @@
 
 Gulliver, le service de chat local pour macOS sur puce Apple, dérivé d'Albireo Community Edition (Cydral Technology) et maintenu par papy cyber. Les numéros suivent la gestion sémantique des versions : majeur pour une rupture, mineur pour une fonction nouvelle, correctif pour une correction. Les versions sont présentées de la plus récente à la plus ancienne. (Les sections antérieures à la 6.0.0 nomment le service « Albireo », son nom avant le renommage.)
 
+## 9.37.0
+
+### Accès et documents
+
+- **Bibliothèque reliée à Tortue Tech et à Robby.** Le bouton « Bibliothèque » cherche aussi dans les référentiels de
+  sécurité de Tortue Tech (ANSSI, NIST, RFC, textes européens) et dans les mails et articles de Robby. Le programme
+  `bibliotheque_externe` en garde une copie dans `externe/bibliotheque.db`, mise à jour toutes les heures ; les deux bases
+  d'origine ne sont que lues. « Documents du Mac » affiche le contenu et la date de cette copie.
+
+### Réglages
+
+- **« Chercher chez Tortue Tech et dans les mails »** (onglet Service, « Documents ») : avec les mails, sans les mails, ou non.
+
+### Sécurité
+
+- Les mails ne sont cherchés que pour l'administrateur principal, depuis le Mac ou le réseau de la maison, jamais par
+  Internet. Un mail ou un article qui porte des signes de consignes cachées n'est pas cherché.
+
+---
+
 ## 9.36.2
 
 ### Atelier

@@ -7,7 +7,7 @@ Le détail de chaque changement se trouve ailleurs :
 - la liste par version dans les [notes de version de Gulliver](../web/changelog.md) (« v. x.y.z ») ;
 - l'historique dans le [journal](../logs/journal-modifications.md).
 
-Base de comparaison : l'original au commit `184ea00` (Albireo 1.0.12, Pseudalis 1.0.5), dernière fusion. Dernière mise à jour de ce tableau : Gulliver 9.36.2, 26 décembre 2026. Ce que le fork change dans Pseudalis est dans [son propre tableau](pseudalis/differences-mac-windows.md).
+Base de comparaison : l'original au commit `184ea00` (Albireo 1.0.12, Pseudalis 1.0.5), dernière fusion. Dernière mise à jour de ce tableau : Gulliver 9.37.0, 26 décembre 2026. Ce que le fork change dans Pseudalis est dans [son propre tableau](pseudalis/differences-mac-windows.md).
 
 ## 1. Vitesse du moteur
 
@@ -178,6 +178,7 @@ Modèles mesurés : Qwen3-VL 2B Instruct (« 2B ») et Qwen3-VL 4B Thinking (« 
 
 | Ce qui change | Original (Windows) | Fork (Mac) | Pourquoi | Où |
 |---|---|---|---|---|
+| Bibliothèque reliée à d'autres projets du Mac | Absente | Le bouton « Bibliothèque » cherche aussi dans les référentiels de Tortue Tech et dans les mails et articles de Robby, copiés et classés par Gulliver ; les mails pour l'administrateur principal seulement, jamais par Internet | Demande de l'humain (28 décembre 2026) : une seule page pour interroger tout ce que le Mac sait. Recherche dans 142 000 passages : 5 ms (test, données tirées au sort) | v. 9.37.0, [plan](../logs/plan-bibliotheque-externe.md) |
 | Comment la recherche dans les documents choisit ses extraits | Mots et sens mêlés (fusion de BM25 et des vecteurs), tri fin éteint | Par le sens seul, puis tri fin activé (`rag_engine = dense`, `rag_rerank = true`, et mêmes valeurs dans les réglages conseillés) | Mesuré le 10 décembre 2026 sur deux corpus : le tri fin était le plus gros gain de la recherche et était éteint, et la part lexicale de la fusion tirait le résultat vers le bas dès que la question et le document ne sont pas dans la même langue | Douze référentiels réels, 120 questions en français : rappel à 6 extraits 76 % contre 55 %, rang réciproque 0,60 contre 0,26. Blog du portage, 40 questions : 90 % contre 82 % | [mesures](mesures/tests-de-vitesse.md) du 10 décembre, v. 9.3.0 |
 | Langues | Anglais, français, allemand, italien, espagnol | Français seulement, pages de l'interface de programmation comprises (descriptions des routes et libellés de Swagger UI) ; Pseudalis aussi | Décision de l'humain : « tout en français » | v. 2.0.0, v. 4.32.0 |
 | Formules mathématiques | Rendues par KaTeX dans le navigateur (596 Ko de JavaScript + polices, soit 1 Mo au premier chargement) | KaTeX retiré : les formules s'affichent en texte brut (`$E = mc^2$` dans la réponse) comme le reste du Markdown | Chantier « le navigateur n'affiche, le C++ calcule » (demande de l'humain : « KaTeX on enlève ») ; les formules mathématiques ne sont pas un usage central | v. 7.2.3 |

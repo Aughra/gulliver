@@ -59,6 +59,7 @@
 #include "../common/json.h"
 #include "../common/platform.h"
 #include "../host/crypto.h"
+#include "../host/external_library.h"
 #include "../host/tls_client.h"
 #include "../tools/faux_smtp.h"
 
@@ -589,6 +590,35 @@ namespace
         };
         auto has = [](const std::string& text, const std::string& word) { return text.find(word) != std::string::npos; };
 
+        // Les textes d'autres projets (9.37.0) : les mails à l'administrateur principal, jamais par la passerelle.
+        {
+            gulliver::make_dirs(gulliver::join_path(home, "externe"));
+            gulliver::external_library lib(gulliver::join_path(home, "externe/bibliotheque.db"));
+            lib.use_model("essai");
+            std::vector<gulliver::external_passage> passages(2);
+            passages[0].source = "tortuetech";
+            passages[1].source = "mails";
+            for (auto& p : passages) { p.key = p.doc = p.name = p.text = "x"; p.vector = { 1, 2 }; }
+            lib.put(passages);
+            lib.publish();
+            const auto seen = [&](const std::string& tok, const std::map<std::string, std::string>& headers) {
+                std::string out;
+                for (const auto& x : call("GET", "/gulliver/v1/documents", nullptr, tok, headers).body["external"].elements())
+                    out += x["source"].as_string() + " ";
+                return out;
+            };
+            check(seen(admin, {}) == "tortuetech mails ", "external texts: the main administrator searches the mails");
+            check(seen(admin, {{"X-Gulliver-Remote", "1"}}) == "tortuetech ", "external texts: no mail through the gateway");
+            check(seen(lui, {}) == "tortuetech ", "external texts: no mail for another profile");
+            for (const char* choice : { "docs", "off", "all" })
+            {
+                r = call("PUT", "/gulliver/v1/settings", obj({{"external_library", choice}}), admin);
+                const std::string got = seen(admin, {}), want = std::string(choice) == "off" ? "" : std::string(choice) == "docs"
+                    ? "tortuetech " : "tortuetech mails ";
+                check(got == want, std::string("external texts: the setting ") + choice);
+            }
+            check(call("PUT", "/gulliver/v1/settings", obj({{"external_library", "tout"}}), admin).status == 400, "external texts: an unknown choice is refused");
+        }
         check(call("GET", "/gulliver/v1/documents").status == 401 && put_doc("x.txt", "x", "").status == 401,
             "sans session, ni liste ni dépôt de documents");
         const int s1 = put_doc("carnet-lui.txt", "Le code du coffre de Lui est girafe violette.", lui).status;

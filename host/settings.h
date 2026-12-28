@@ -113,6 +113,9 @@ namespace gulliver
         // corpus (test_rag : 92 épisodes du blog, 40 questions ; 12 référentiels réels, 120 questions), dense devance
         // hybrid partout, et le tri fin gagne de 0,24 à 0,32 de rang réciproque : ce sont les deux valeurs d'ici.
         std::string rag_engine = "dense";
+        // Les textes copiés d'autres projets (external_library.h) : "off" aucun, "docs" sans les mails, "all" avec
+        // les mails, qui ne vont qu'à l'administrateur principal et jamais par Internet (9.37.0).
+        std::string external_library = "all";
         int rag_top_k = 12;                     // le nombre d'extraits qu'une recherche remonte au plus
         bool rag_rerank = true;                 // reclasser les extraits par un tri fin (couverture et densité des mots)
         // Une machine sans accès à Internet : aucune requête ne quitte la machine, le catalogue

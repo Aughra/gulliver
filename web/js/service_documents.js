@@ -81,6 +81,32 @@ export const items = {
       "premier celui qui colle le mieux à TOUTE ta question, pas juste à un mot.",
     bee: "Sans lui, le meilleur extrait arrive souvent troisième ou quatrième — la mesure le voit. Avec lui, il remonte ; mais ne lui demande pas de " +
       "deviner le sens — il compte les mots, finement, rien de plus."
+  },
+  external_library: {
+    title: 'Chercher chez Tortue Tech et dans les mails',
+    control: { kind: 'choice', options: [['all', 'Avec les mails'], ['docs', 'Sans les mails'], ['off', 'Non']] },
+    restart: false,
+    effect: 'Le bouton « Bibliothèque » cherche aussi dans les référentiels de Tortue Tech, et dans les articles et les mails de Robby.',
+    principle: 'Un programme à côté copie leurs textes dans Gulliver, les classe avec son modèle de recherche et garde la copie à jour. Une question en reçoit les passages les plus proches, avec le nom du document ou du mail.',
+    pros: ['Les référentiels de l’ANSSI, du NIST, les RFC et les textes européens répondent à une question sans rien joindre.',
+      'La copie sert même quand Tortue Tech ou Robby est arrêté.'],
+    cons: ['Avec les mails, toute personne qui ouvre la page sur le réseau de la maison peut les interroger, tant que la connexion par mot de passe est suspendue.',
+      'La recherche garde environ 150 Mo de plus en mémoire.'],
+    normal: "Tortue Tech tient une grande bibliothèque de sécurité, et Robby lit ta boîte mail. Gulliver en garde une copie " +
+      "rangée à sa façon, et la consulte quand le bouton « Bibliothèque » est allumé. Un passage n’est joint que s’il est " +
+      "vraiment proche de la question. Les mails ne vont qu’à l’administrateur principal, jamais à la page ouverte par " +
+      "Internet. « Sans les mails » garde les référentiels et les articles ; « Non » n’y cherche plus rien. La copie reste " +
+      "sur le Mac dans les trois cas : la commande bibliotheque_externe oublier l’efface.",
+    owl: "host/external_library.{h,cpp} : base externe/bibliotheque.db (0600), vecteurs sur 8 bits en mémoire, produit " +
+      "scalaire sur tous les passages, 60 au plus de cosinus ≥ 0,5, puis le moteur de rag_engine et le second tri. Écrite par " +
+      "tools/bibliotheque_externe.cpp (agent fr.fork.gulliver.bibliotheque, toutes les heures), qui lit Qdrant avec une clé " +
+      "en lecture seule et PostgreSQL en session de lecture seule. external_sources (host/server.cpp) retire les mails à " +
+      "une requête de la passerelle ou d’un autre profil. Un mail à signes d’injection (content_guard) n’est pas cherché.",
+    marmot: "C’est comme avoir le droit d’aller dans la bibliothèque du voisin et dans ton propre courrier : l’assistant y " +
+      "jette un œil avant de répondre, et te dit où il a trouvé.",
+    bee: "Avec les mails, un message envoyé par un inconnu peut se retrouver sous les yeux du modèle. Il lui est donné comme " +
+      "une donnée, pas comme un ordre, et les plus louches sont écartés, mais aucun tri n’est parfait : relis une réponse " +
+      "qui s’appuie sur un mail avant d’agir."
   }
 };
 
@@ -99,5 +125,11 @@ export const schemas = {
     box(20, 70, 140, 56, 'Extraits trouvés', 's-soft', 'ordre de la fusion') + arrow(160, 98, 200, 98) +
     box(200, 70, 220, 56, 'Second tri', 's-blue', 'couverture, densité, proximité') + arrow(420, 98, 450, 98) +
     box(450, 70, 130, 56, 'Joints', 's-gold', 'meilleur d’abord') +
-    text(300, 170, 'un tri par les mots, sans modèle en plus', 's-f'), 190)
+    text(300, 170, 'un tri par les mots, sans modèle en plus', 's-f'), 190),
+  external_library: schema('D’où viennent les passages',
+    box(20, 30, 160, 50, 'Tortue Tech', 's-soft', 'référentiels') + box(20, 110, 160, 50, 'Robby', 's-soft', 'mails, articles') +
+    arrow(180, 55, 240, 85) + arrow(180, 135, 240, 105) +
+    box(240, 70, 160, 50, 'Copie de Gulliver', 's-blue', 'mise à jour chaque heure') + arrow(400, 95, 450, 95) +
+    box(450, 70, 130, 50, 'Question', 's-gold', '60 passages au plus') +
+    text(300, 195, 'les mails : jamais par Internet', 's-f'), 210)
 };

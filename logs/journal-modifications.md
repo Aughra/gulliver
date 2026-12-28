@@ -1,3 +1,11 @@
+## 2026-12-28 — Relier la bibliothèque à Tortue Tech et aux mails de Robby (9.37.0)
+
+- **Quoi** : le bouton « Bibliothèque » cherche aussi dans une copie des référentiels de Tortue Tech et des mails et articles de Robby ; réglage « avec les mails, sans les mails, non » ; mise à jour toutes les heures.
+- **Fichiers** : `host/external_library.*`, `tools/bibliotheque_externe.*`, `macos/bibliotheque-externe/`, `host/server.cpp`, `host/service.*`, `host/settings.*`, `web/js/` (files, i18n, service, service_documents), `web/openapi.json`, `tests/test_external_library.cpp`, `tests/test_comptes.cpp`, `tools/test_macos.sh`, documents, `logs/plan-bibliotheque-externe.md`.
+- **Pourquoi** : demande de l'humain, mails compris, après avoir lu que la page s'ouvre sans mot de passe à la maison.
+- **Étapes** : clé Qdrant créée dans `~/keys/` (lecture de `tortuetech_docs` seulement, vérifié : 200 ; autre collection et écriture : 403) ; base de Robby lue avec ses réglages, en session de lecture seule ; test de l'index, des comptes, de l'OpenAPI, ESLint et Cloudflare verts. Recherche mesurée à 5 ms sur 142 000 passages tirés au sort. **Décidé seul** : jamais de mail par Internet ; un mail à signes de consignes cachées n'est pas cherché.
+- **Erreur corrigée** : le programme lisait le compteur de demandes au mauvais endroit de l'état du service et attendait sans fin.
+
 ## 2026-12-28 — Sauter la mesure du lundi
 
 - **Quoi** : l'agent de la mesure de 8 h est déchargé ce jour, puis rechargé pour les lundis suivants.

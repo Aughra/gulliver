@@ -87,6 +87,10 @@ if [ -x "$BUILD/tests/test_atelier_reecrire" ]; then
   step "atelier rewritten model" "all checks passed" "$BUILD/tests/test_atelier_reecrire" "$WORK/reecrire"
 else skip "atelier rewritten model" "no $BUILD/tests/test_atelier_reecrire"
 fi
+if [ -x "$BUILD/tests/test_external_library" ]; then
+  step "external library" "all checks passed" "$BUILD/tests/test_external_library"
+else skip "external library" "no $BUILD/tests/test_external_library"
+fi
 if [ -x "$BUILD/tests/test_atelier_eux" ]; then
   step "atelier city lessons" "all checks passed" "$BUILD/tests/test_atelier_eux"
 else skip "atelier city lessons" "no $BUILD/tests/test_atelier_eux"

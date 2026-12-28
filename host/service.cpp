@@ -270,6 +270,7 @@ namespace gulliver
         log_info("web search: " + web_search_provider(st));
 
         const std::string db_path = join_path(data_dir_, "gulliver.db");
+        external_texts_.reset(new external_library(join_path(data_dir_, "externe/bibliotheque.db")));
         try
         {
             db_.reset(new store(db_path));

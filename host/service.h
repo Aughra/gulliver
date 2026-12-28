@@ -20,6 +20,7 @@
 #include "models.h"
 #include "settings.h"
 #include "store.h"
+#include "external_library.h"
 
 namespace httplib { class Server; }
 namespace gulliver { class tls_gate; }
@@ -110,6 +111,8 @@ namespace gulliver
         // Ce dont les interfaces ont besoin.
         settings_store& settings() { return *settings_; }
         store& db() { return *db_; }
+        // Les textes copiés de Tortue Tech et de Robby (9.37.0), dans leur propre base.
+        gulliver::external_library& external_texts() { return *external_texts_; }
         model_manager& models() { return *models_; }
         engine_host& engine() { return engine_; }
 
@@ -393,6 +396,7 @@ namespace gulliver
         int port_ = 0;
         std::unique_ptr<settings_store> settings_;
         std::unique_ptr<store> db_;
+        std::unique_ptr<gulliver::external_library> external_texts_;
         std::unique_ptr<model_manager> models_;
         engine_host engine_;
         // Fait après les réglages par run(), et détruit avant le moteur, dont ses images se servent.

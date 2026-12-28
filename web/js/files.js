@@ -143,6 +143,7 @@ export function attachMenu(anchor, input, onFiles) {
 function macDocumentsDialog(onFiles) {
   return dialog((box, close) => {
     const list = h('div', { class: 'mac-docs' }, h('p', { class: 'help' }, '…'));
+    const external = h('div', { class: 'mac-docs-external' });
     const picked = new Set();
     // Les documents de la dernière liste, par nom : leur taille et leur date.
     const known = new Map();
@@ -173,6 +174,14 @@ function macDocumentsDialog(onFiles) {
       const docs = (r.documents || []).sort((a, b) => b.modified - a.modified);
       known.clear();
       for (const d of docs) known.set(keyOf(d), d);
+      // Les textes copiés de Tortue Tech et de Robby : cherchés aussi, mais rien à joindre ni à supprimer ici.
+      const names = { tortuetech: t('externalTortuetech'), mails: t('externalMails'), articles: t('externalArticles') };
+      const count = (n) => new Intl.NumberFormat(language()).format(n);
+      external.replaceChildren(...(r.external || []).map((x) => h('p', { class: 'help' },
+        t(x.updated ? 'externalLine' : 'externalFirst', {
+          name: names[x.source] || x.source, documents: count(x.documents), passages: count(x.passages),
+          date: x.updated ? date(x.updated) : ''
+        }))));
       if (!docs.length) {
         list.replaceChildren(h('p', { class: 'help' }, t('macDocsEmpty', { folder: r.folder })));
         return;
@@ -254,7 +263,7 @@ function macDocumentsDialog(onFiles) {
       if (files.length) onFiles(files);
     });
     box.append(h('h2', { html: icon('folder') + escapeHtml(t('macDocs')) }), h('p', { class: 'help' }, t('macDocsHelp')),
-      list, h('div', { class: 'actions' },
+      external, list, h('div', { class: 'actions' },
         h('button', { class: 'button', type: 'button', onclick: () => sendInput.click(),
           html: icon('upload') + '<span>' + escapeHtml(t('macDocsSend')) + '</span>' }), sendInput,
         h('label', { class: 'mac-doc-shared-choice', title: t('macDocsSharedHelp') }, sharedBox, t('macDocsSharedChoice')),

@@ -4,6 +4,10 @@
 
 ## État actuel
 
+- **2026-12-28 : 9.37.0, bibliothèque reliée à Tortue Tech et à Robby (mails compris)**. Plan et décisions :
+  `logs/plan-bibliotheque-externe.md`. Agent `fr.fork.gulliver.bibliotheque` (toutes les heures), journal
+  `build/gulliver-home/externe/journal.log`, état : `build/macos-gulliver/bin/bibliotheque_externe etat build/gulliver-home`. Première copie
+  lancée à 19 h 10. Reste : relancer le service en 9.37.0, essayer de vraies questions, test complet, épisode de blog.
 - **2026-12-28 : pas de mesure du lundi cette semaine** (décision de l'humain : « c'est eux le prioritaire »). Ne pas la lancer à la
   main avant qu'il le redemande. L'agent est déchargé à 8 h ce jour, puis rechargé pour les lundis suivants
   (`launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/fr.fork.gulliver.bench-hebdo.plist`). La veille des modèles de 1 h

@@ -2,7 +2,7 @@
 
 *Un assistant de discussion qui tourne sur le Mac lui-même : les modèles, les documents et les conversations restent à la maison.*
 
-Version décrite : **Gulliver 9.36.2**. Ce manuel dit comment se servir de Gulliver ; la façon dont il est construit est dans le [mémo du portage](memo-portage-macos-arm64.md), et son histoire dans le [blog](../blog/README.md).
+Version décrite : **Gulliver 9.37.0**. Ce manuel dit comment se servir de Gulliver ; la façon dont il est construit est dans le [mémo du portage](memo-portage-macos-arm64.md), et son histoire dans le [blog](../blog/README.md).
 
 ---
 
@@ -161,6 +161,10 @@ Depuis la version 9.3.0, la recherche se fait **par le sens** (le modèle de rec
 | Valider un de ses documents en quarantaine | le profil |
 | Valider un document commun en quarantaine | l'administrateur, depuis le Mac ou la maison |
 
+**Les textes d'autres projets (depuis la 9.37.0).** La bibliothèque cherche aussi dans une copie des **référentiels de Tortue Tech** (ANSSI, NIST, RFC, textes européens), et des **mails** et **articles de Robby**. Rien à joindre : la réponse cite le document, ou le mail avec son objet, son expéditeur et sa date. La copie se met à jour toutes les heures, quand personne ne joue à Eux ni ne se sert de Gulliver. « Documents du Mac » montre combien de documents elle contient et sa date.
+
+Les mails ne vont qu'à l'administrateur principal, depuis le Mac ou la maison, **jamais par Internet**. Tant que la connexion est suspendue, toute personne du réseau de la maison est cet administrateur. Le réglage « Chercher chez Tortue Tech et dans les mails » (onglet Service, « Documents ») les retire : « Avec les mails », « Sans les mails » ou « Non ». Pour effacer aussi leur copie : `build/macos-gulliver/bin/bibliotheque_externe oublier build/gulliver-home mails`. Un mail qui porte des signes de consignes cachées n'est jamais cherché.
+
 **La quarantaine.** Deux sortes de documents ne sont pas cherchées tant qu'elles n'ont pas été validées. Leur état dit « en quarantaine », avec la raison :
 
 - un document où Gulliver a trouvé un signe de consignes cachées (texte invisible, phrase qui demande d'ignorer les consignes, balises de discussion) ;
@@ -304,6 +308,7 @@ La page s'adapte au téléphone. Les **documents du portage** se lisent dans le 
 | Le lundi à 8 h | La mesure de la semaine : chaque modèle mesuré (vitesse, justesse, une épreuve de 40 questions en français, 32 sondes de cybersécurité posées une par une, comme dans une évaluation), le conseil écrit, le dernier du classement retiré, un mail à l'administrateur. Un modèle trop gros pour tenir à côté de ceux du service n'est pas mesuré, car le service n'est jamais arrêté sans accord. Pour l'accepter une fois, créer le fichier `build/bench/hebdo/arret-accepte` : le service est alors arrêté à la fin de la mesure, puis relancé, et la page ne répond pas pendant ce temps |
 | En continu | Le surveillant : un programme qui garde le Mac en souci (processeur à 80 % ou puce à 95 °C pendant 30 minutes) est arrêté, avec un mail |
 | Chaque minute | La bibliothèque repasse sur les dossiers de documents |
+| Chaque heure | La copie des textes de Tortue Tech et de Robby se met à jour (elle attend si Eux est ouvert ou si Gulliver sert) |
 
 Les mails partent par Proton Mail Bridge, sur le Mac, avec les réglages de la rubrique « Mail des comptes » de l'onglet Service.
 
