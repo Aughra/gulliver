@@ -5333,12 +5333,18 @@ namespace gulliver
                         if (close_enough(c)) kept.push_back(std::move(c));
                     groups.push_back(std::move(kept));
                 }
-                // Les textes de Tortue Tech et de Robby (9.37.0), au même seuil.  Une base en panne ne prive pas la
-                // question de sa réponse.
+                /*
+                    Les textes de Tortue Tech et de Robby (9.37.0).  Parmi des dizaines de milliers de passages, il s'en
+                    trouve toujours un d'assez proche : le seuil est donc plus haut que pour les documents déposés.
+                    Mesuré le 2026-12-28, le meilleur passage de 14 questions sans rapport : 0,45 au plus dans les
+                    référentiels, 0,59 dans les mails ; celui de 12 questions de cybersécurité dans les référentiels : 0,56 au
+                    moins.  Une base en panne ne prive pas la question de sa réponse.
+                */
                 try
                 {
-                    groups.push_back(s->external_texts().search(question_vec, question_model,
-                        external_sources(*s, req, prof), 60, 0.5));
+                    for (const std::string& source : external_sources(*s, req, prof))
+                        groups.push_back(s->external_texts().search(question_vec, question_model, { source },
+                            source == "mails" ? 20 : 40, source == "mails" ? 0.60 : 0.55));
                 }
                 catch (const std::exception& e) { log_warning(std::string("external library: ") + e.what()); }
             }

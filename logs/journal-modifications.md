@@ -1,3 +1,10 @@
+## 2026-12-28 — Relever les seuils de la bibliothèque reliée (9.37.1)
+
+- **Quoi** : un passage n'est retenu qu'à partir de 0,55 de ressemblance (0,60 pour un mail) au lieu de 0,50 ; la mise à jour réessaie trois fois quand Qdrant ne répond pas.
+- **Fichiers** : `host/server.cpp`, `tools/bibliotheque_externe.cpp`, `web/js/service_documents.js`, notes de version, `logs/plan-bibliotheque-externe.md`, `logs/reprise.md`.
+- **Pourquoi** : une question sans rapport (une recette) recevait neuf extraits de mails.
+- **Étapes** : meilleur cosinus relevé sur 26 questions, copie de Tortue Tech encore partielle (à remesurer) ; compilation sans avertissement ; tests de la bibliothèque, des comptes, OpenAPI, ESLint et Cloudflare verts. Test complet pas encore lancé.
+
 ## 2026-12-28 — Relier la bibliothèque à Tortue Tech et aux mails de Robby (9.37.0)
 
 - **Quoi** : le bouton « Bibliothèque » cherche aussi dans une copie des référentiels de Tortue Tech et des mails et articles de Robby ; réglage « avec les mails, sans les mails, non » ; mise à jour toutes les heures.

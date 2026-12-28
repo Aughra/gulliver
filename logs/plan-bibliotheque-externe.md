@@ -15,7 +15,8 @@ sur le réseau de la maison.
 
 1. `host/external_library.{h,cpp}` (neufs) : la base `externe/bibliotheque.db` sous `GULLIVER_HOME` (passages, vecteurs sur 8 bits,
    dates), et la recherche : vecteurs en mémoire (environ 145 Mo), chargés à la première question, relus quand la révision change ;
-   rend les passages les plus proches (cosinus d'au moins 0,5), avec leur texte lu dans la base.
+   rend les passages les plus proches (cosinus d'au moins 0,55, et 0,60 pour les mails depuis la 9.37.1), avec leur texte lu dans la
+   base.
 2. `tools/bibliotheque_externe.{h,cpp}` (neufs, programme du même nom) : `actualiser`, `etat`, `oublier SOURCE`. Lit Qdrant (clé en lecture
    seule) et la base de Robby (`psql`, session en lecture seule), compare les empreintes, classe le neuf par le service, retire ce qui a
    disparu. S'arrête de calculer quand Eux est ouvert ou que quelqu'un se sert de Gulliver.
@@ -51,3 +52,15 @@ sur le réseau de la maison.
    tiennent en quelques dizaines de millisecondes), une carte par source.
 2. **Ajouté** : `oublier`, le refus par Internet, le tri des mails piégés, la lecture ratée qui n'efface rien.
 3. **Changé** : la base est à part de `gulliver.db`, que les sauvegardes et les écritures du service n'ont pas à porter.
+
+## Seuils (9.37.1, 2026-12-28)
+
+À 0,5, une question sans rapport recevait des mails. Meilleur cosinus mesuré, 14 questions sans rapport et 12 de cybersécurité :
+
+| Source | Sans rapport, au plus | Cybersécurité |
+|---|---|---|
+| Mails (copie complète) | 0,59 | 0,52 à 0,75 |
+| Tortue Tech (3 200 passages sur 126 129) | 0,45 | 0,56 à 0,72 |
+
+Retenu : 0,60 pour les mails (20 passages au plus), 0,55 pour les référentiels et les articles (40 au plus, chacun). **À remesurer**
+quand la copie de Tortue Tech est complète : le maximum monte avec le nombre de passages.

@@ -2,6 +2,17 @@
 
 Gulliver, le service de chat local pour macOS sur puce Apple, dérivé d'Albireo Community Edition (Cydral Technology) et maintenu par papy cyber. Les numéros suivent la gestion sémantique des versions : majeur pour une rupture, mineur pour une fonction nouvelle, correctif pour une correction. Les versions sont présentées de la plus récente à la plus ancienne. (Les sections antérieures à la 6.0.0 nomment le service « Albireo », son nom avant le renommage.)
 
+## 9.37.1
+
+### Accès et documents
+
+- **Bibliothèque reliée : moins d'extraits hors sujet.** Une question sans rapport recevait des extraits de mails. Le seuil de
+  ressemblance passe de 0,50 à 0,55 pour les référentiels et les articles, et à 0,60 pour les mails, d'après une mesure sur
+  26 questions.
+- La mise à jour réessaie pendant une minute et demie quand la base de Tortue Tech ne répond pas.
+
+---
+
 ## 9.37.0
 
 ### Accès et documents

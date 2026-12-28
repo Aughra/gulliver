@@ -4,6 +4,8 @@
 
 ## État actuel
 
+- **2026-12-28 : 9.37.1, seuils de la bibliothèque reliée relevés** (0,55 ; mails 0,60). Le service sert encore la 9.37.0. Reste :
+  finir la copie de Tortue Tech (attend le calme), remesurer les seuils, relancer, test complet, épisode, prévenir l'humain.
 - **2026-12-28 : 9.37.0, bibliothèque reliée à Tortue Tech et à Robby (mails compris)**. Plan et décisions :
   `logs/plan-bibliotheque-externe.md`. Agent `fr.fork.gulliver.bibliotheque` (toutes les heures), journal
   `build/gulliver-home/externe/journal.log`, état : `build/macos-gulliver/bin/bibliotheque_externe etat build/gulliver-home`. Première copie

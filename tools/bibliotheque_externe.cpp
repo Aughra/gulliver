@@ -203,9 +203,15 @@ namespace
 
     json qdrant(httplib::Client& c, const httplib::Headers& h, const std::string& path, const json& body)
     {
-        const httplib::Result r = c.Post(path, h, body.dump(), "application/json");
+        httplib::Result r = c.Post(path, h, body.dump(), "application/json");
+        // Le conteneur de Tortue Tech qui redémarre : trois autres essais, sur une minute et demie.
+        for (int again = 0; !r && again < 3; ++again)
+        {
+            std::this_thread::sleep_for(std::chrono::seconds(30));
+            r = c.Post(path, h, body.dump(), "application/json");
+        }
         if (!r || r->status != 200)
-            throw std::runtime_error("Qdrant of Tortue Tech: " + (r ? std::to_string(r->status) : std::string("no answer")));
+            throw std::runtime_error("Qdrant of Tortue Tech: " + (r ? std::to_string(r->status) : "no answer (" + httplib::to_string(r.error()) + ")"));
         const json j = json::parse_or_null(r->body);
         if (!j.is_object()) throw std::runtime_error("Qdrant of Tortue Tech: not JSON");
         return j["result"];

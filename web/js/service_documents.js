@@ -98,7 +98,7 @@ export const items = {
       "Internet. « Sans les mails » garde les référentiels et les articles ; « Non » n’y cherche plus rien. La copie reste " +
       "sur le Mac dans les trois cas : la commande bibliotheque_externe oublier l’efface.",
     owl: "host/external_library.{h,cpp} : base externe/bibliotheque.db (0600), vecteurs sur 8 bits en mémoire, produit " +
-      "scalaire sur tous les passages, 60 au plus de cosinus ≥ 0,5, puis le moteur de rag_engine et le second tri. Écrite par " +
+      "scalaire sur tous les passages ; par source, 40 au plus de cosinus ≥ 0,55 (mails : 20, ≥ 0,60), puis le moteur de rag_engine et le second tri. Écrite par " +
       "tools/bibliotheque_externe.cpp (agent fr.fork.gulliver.bibliotheque, toutes les heures), qui lit Qdrant avec une clé " +
       "en lecture seule et PostgreSQL en session de lecture seule. external_sources (host/server.cpp) retire les mails à " +
       "une requête de la passerelle ou d’un autre profil. Un mail à signes d’injection (content_guard) n’est pas cherché.",
@@ -130,6 +130,6 @@ export const schemas = {
     box(20, 30, 160, 50, 'Tortue Tech', 's-soft', 'référentiels') + box(20, 110, 160, 50, 'Robby', 's-soft', 'mails, articles') +
     arrow(180, 55, 240, 85) + arrow(180, 135, 240, 105) +
     box(240, 70, 160, 50, 'Copie de Gulliver', 's-blue', 'mise à jour chaque heure') + arrow(400, 95, 450, 95) +
-    box(450, 70, 130, 50, 'Question', 's-gold', '60 passages au plus') +
+    box(450, 70, 130, 50, 'Question', 's-gold', 'les plus proches') +
     text(300, 195, 'les mails : jamais par Internet', 's-f'), 210)
 };
