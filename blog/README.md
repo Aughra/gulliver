@@ -106,5 +106,6 @@ Chaque sujet est proposé par l'humain. Le premier jet vient de l'humain, et rel
 98. [Le troisième noyau](98-le-troisieme-noyau.md)
 99. [Des notes dans la marge](99-des-notes-dans-la-marge.md)
 100. [Le juge avait tort](100-le-juge-avait-tort.md)
+101. [La bibliothèque d'à côté](101-la-bibliotheque-d-a-cote.md)
 
 Pseudalis a eu son propre carnet, clos à son épisode 8, quand il a été fusionné dans Gulliver : [le blog de Pseudalis](pseudalis/README.md).

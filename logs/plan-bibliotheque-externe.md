@@ -59,8 +59,14 @@ sur le réseau de la maison.
 
 | Source | Sans rapport, au plus | Cybersécurité |
 |---|---|---|
-| Mails (copie complète) | 0,59 | 0,52 à 0,75 |
-| Tortue Tech (3 200 passages sur 126 129) | 0,45 | 0,56 à 0,72 |
+| Mails (16 341 passages) | 0,59 | 0,52 à 0,75 |
+| Tortue Tech (126 129 passages) | 0,54 | 0,71 à 0,79 |
 
-Retenu : 0,60 pour les mails (20 passages au plus), 0,55 pour les référentiels et les articles (40 au plus, chacun). **À remesurer**
-quand la copie de Tortue Tech est complète : le maximum monte avec le nombre de passages.
+Retenu : 0,60 pour les mails (20 passages au plus), 0,55 pour les référentiels et les articles (40 au plus, chacun).
+Remesuré le 2026-12-28 sur la copie complète : seuils gardés.
+
+## Limites connues
+
+- Un texte abrogé passe devant son remplaçant : « délais de notification de NIS 2 » ramène la directive 2016/1148 (NIS 1) ; la
+  question longue ramène aussi 2022/2555 et 2024/2690. Piste : une marque « abrogé » venue de l'index des référentiels.
+- 6 mails sur 10 retrouvés par leur objet exact (objets répétés).

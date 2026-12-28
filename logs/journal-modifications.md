@@ -1,3 +1,10 @@
+## 2026-12-28 — Écrire l'épisode 101 et vérifier la bibliothèque reliée
+
+- **Quoi** : épisode 101 ; seuils remesurés sur la copie complète et gardés ; service relancé en 9.37.1 (73 s, personne ne s'en servait).
+- **Fichiers** : `blog/101-la-bibliotheque-d-a-cote.md`, `blog/README.md`, `logs/plan-bibliotheque-externe.md`, `logs/reprise.md`.
+- **Pourquoi** : la bibliothèque reliée est une grande étape ; les seuils n'avaient été mesurés que sur une copie partielle.
+- **Étapes** : test complet : 150 contrôles réussis, 0 étape en échec. Vraies questions : 20 ms par recherche ; aucun extrait pour une recette ; aucun mail par Internet ; 6 mails sur 10 retrouvés par leur objet. Limite trouvée : « NIS 2 » ramène surtout NIS 1.
+
 ## 2026-12-28 — Relever les seuils de la bibliothèque reliée (9.37.1)
 
 - **Quoi** : un passage n'est retenu qu'à partir de 0,55 de ressemblance (0,60 pour un mail) au lieu de 0,50 ; la mise à jour réessaie trois fois quand Qdrant ne répond pas.

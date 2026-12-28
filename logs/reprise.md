@@ -4,8 +4,9 @@
 
 ## État actuel
 
-- **2026-12-28 : 9.37.1, seuils de la bibliothèque reliée relevés** (0,55 ; mails 0,60). Le service sert encore la 9.37.0. Reste :
-  finir la copie de Tortue Tech (attend le calme), remesurer les seuils, relancer, test complet, épisode, prévenir l'humain.
+- **2026-12-28 : 9.37.1, seuils de la bibliothèque reliée relevés** (0,55 ; mails 0,60). Copie complète (142 591 passages), seuils
+  confirmés, test complet vert, service relancé en 9.37.1 à 21 h 39, épisode 101 écrit. Limite connue : NIS 1 passe devant NIS 2
+  (`logs/plan-bibliotheque-externe.md`). Ensuite : leçons du maître (380 restantes, après 20 min de calme).
 - **2026-12-28 : 9.37.0, bibliothèque reliée à Tortue Tech et à Robby (mails compris)**. Plan et décisions :
   `logs/plan-bibliotheque-externe.md`. Agent `fr.fork.gulliver.bibliotheque` (toutes les heures), journal
   `build/gulliver-home/externe/journal.log`, état : `build/macos-gulliver/bin/bibliotheque_externe etat build/gulliver-home`. Première copie
