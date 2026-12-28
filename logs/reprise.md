@@ -4,6 +4,10 @@
 
 ## État actuel
 
+- **2026-12-28 : pas de mesure du lundi cette semaine** (décision de l'humain : « c'est eux le prioritaire »). Ne pas la lancer à la
+  main avant qu'il le redemande. L'agent est déchargé à 8 h ce jour, puis rechargé pour les lundis suivants
+  (`launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/fr.fork.gulliver.bench-hebdo.plist`). La veille des modèles de 1 h
+  n'a pas eu lieu (Mac éteint). Leçons : 380 réponses restantes, reprises après 20 min de calme.
 - **2026-12-26 : 9.36.2, limites du maire** dans ses 200 demandes, comme le jeu 0.68.1 ; elles s'écrivent après les réponses
   tirées de documents : `bash build/themes/outils/lecons.sh build/themes/eux/maire.jsonl build/themes/eux/maire-rep.bin 700`.
 - **2026-12-26 : 9.36.1, tri plus sévère des réponses tirées de documents** (terme de la question absent des extraits : écartée).

@@ -1,3 +1,10 @@
+## 2026-12-28 — Sauter la mesure du lundi
+
+- **Quoi** : l'agent de la mesure de 8 h est déchargé ce jour, puis rechargé pour les lundis suivants.
+- **Fichiers** : `logs/reprise.md`.
+- **Pourquoi** : décision de l'humain, Eux est prioritaire ; il redira quand mesurer.
+- **Étapes** : agent absent de `launchctl list` vérifié avant 8 h.
+
 ## 2026-12-26 — Dire au maire ce qu'il peut commander (9.36.2)
 
 - **Quoi** : `atelier_eux maire` ajoute à la description de la ville ce que la caisse paie et ce que chaque quartier accepte ; `juger` refuse plus de squares que permis. `maire.jsonl` réécrit (200 demandes).
