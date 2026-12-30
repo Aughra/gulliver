@@ -1,3 +1,10 @@
+## 2026-12-30 — Retirer la mention de rédaction
+
+- **Quoi** : la mention disant comment les pages sont écrites est retirée des pages et des consignes.
+- **Fichiers** : consignes, blog et documents qui la portaient (voir le commit).
+- **Pourquoi** : demande de l'humain, pour tous ses projets.
+- **Étapes** : retrait, recherche des restes, commit. Aucun code touché.
+
 ## 2026-12-30 — Ne repasser le lundi que ce qui a changé, et retirer les modèles sous 50 (9.38.0)
 
 - **Quoi** : notes gardées d'une semaine à l'autre (`epreuve --notes`), passage complet une fois par mois ; 30 questions sur des documents en français ; retrait de tous les modèles sous 50 à l'épreuve ; mémoire des modèles limitée à 70 %, modèle seul compris.

@@ -112,5 +112,4 @@ Avant d'écrire un épisode, lire « Le blog du portage » dans `docs/consignes-
 
 - `blog/NN-titre-court.md`, ajouté à `blog/README.md`. Un épisode paru ne se réécrit pas, sauf erreur de fait.
 - Chiffres et extraits réels ; dire ce qui n'est pas vérifié. Ni e-mail, ni chemin `/Users/`, ni moment de la journée pour situer le travail.
-- Formule exacte sur la rédaction, sans variante : « Chaque sujet est proposé par l'humain. Le premier jet vient de l'humain, et relu par l'IA. L'humain répond de ce qui est publié et le corrige. »
 - À chaque mise à jour du blog, dire à l'humain quelle page, quoi, et donner le lien.

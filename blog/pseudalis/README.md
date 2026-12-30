@@ -2,8 +2,6 @@
 
 Le carnet du portage de Pseudalis, l'application qui protège les données personnelles des documents, épisode par épisode. Il partage le dépôt et le ton du [blog du portage](../README.md), qui raconte dlib et Albireo.
 
-Chaque sujet est proposé par l'humain. Le premier jet vient de l'humain, et relu par l'IA. L'humain répond de ce qui est publié et le corrige.
-
 1. [Le coffre sans clé de service](01-le-coffre-sans-cle-de-service.md)
 2. [Des pseudonymes sans retour](02-des-pseudonymes-sans-retour.md)
 3. [Les colonnes désignées](03-les-colonnes-designees.md)
