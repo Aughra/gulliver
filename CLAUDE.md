@@ -24,7 +24,7 @@ Ce fichier est l'autorité sur les autres documents du dépôt : contradiction a
 ## Autonomie
 
 - Mener le travail demandé jusqu'au bout sans attendre de validation. Trancher selon l'intérêt du projet, noter le choix et sa raison dans `logs/reprise.md`.
-- S'arrêter pour un vrai blocage, un risque de perte de données ou de sécurité, ou un impact financier.
+- S'arrêter pour le « go » d'un gros plan, un vrai blocage, un risque de perte de données ou de sécurité, ou un impact financier.
 
 ## Décisions à respecter
 
@@ -68,7 +68,7 @@ Ce fichier est l'autorité sur les autres documents du dépôt : contradiction a
 
 ## Méthode
 
-- **Un plan avant tout code, relu trois fois** : fichiers, ordre, vérifications, risques. Chaque passe retire, ajoute, change, et le dit. Le consigner dans `logs/reprise.md`, puis coder sans attendre. Exception, à dire : une correction d'une ligne.
+- **Un plan avant tout code** : fichiers, ordre, vérifications, risques. **Petit changement** : plan court, relu une fois, puis coder. **Gros changement** : plan écrit dans `docs/plan-<sujet>.md` même sans demande, retravaillé trois fois (retirer, ajouter, changer ; noter ce que chaque passe a changé), donner le lien et **attendre le « go » de l'humain** avant de coder.
 - Fixer un critère vérifiable. Écrire le minimum. Ne rien toucher hors sujet. Signaler toute dépendance.
 - « Ça marche » seulement si c'est vérifié sur le Mac ; sinon « compilé, pas testé ». Dire franchement les défauts.
 

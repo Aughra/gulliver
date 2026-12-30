@@ -1,3 +1,10 @@
+## 2026-12-30 — Un plan et un « go » pour les gros changements
+
+- **Quoi** : petit changement, plan court relu une fois ; gros changement, plan écrit dans `docs/plan-<sujet>.md` même sans demande, retravaillé trois fois (retirer, ajouter, changer), puis « go » de l'humain avant de coder.
+- **Fichiers** : `CLAUDE.md` et le document de méthode du projet.
+- **Pourquoi** : demande de l'humain ; trois relectures étaient trop pour un petit changement.
+- **Étapes** : règle remplacée dans les consignes, commit. Aucun code touché.
+
 ## 2026-12-30 — Retirer la mention de rédaction
 
 - **Quoi** : la mention disant comment les pages sont écrites est retirée des pages et des consignes.
