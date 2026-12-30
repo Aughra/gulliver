@@ -101,6 +101,11 @@
      "path": "CLAUDE.md",
      "title": "Règles du fork",
      "desc": "Le document d'autorité."
+    },
+    {
+     "path": "docs/consignes-detaillees.md",
+     "title": "Règles du fork, en détail",
+     "desc": "Le texte complet, à lire par section."
     }
    ]
   },

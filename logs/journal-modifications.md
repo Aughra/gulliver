@@ -1,3 +1,10 @@
+## 2026-12-30 — Alléger CLAUDE.md
+
+- **Quoi** : `CLAUDE.md` passe de 50 à 9 Ko : il garde les règles et interdit d'y écrire de l'historique. Le texte complet d'avant est dans `docs/consignes-detaillees.md`, à lire par section, au besoin.
+- **Fichiers** : `CLAUDE.md`, `docs/consignes-detaillees.md`, `macos/site-docs/sommaire.json`, `logs/journal-modifications.md`.
+- **Pourquoi** : demande de l'humain ; le fichier est chargé à chaque session.
+- **Étapes** : commande de construction corrigée (racine du dépôt) et branche de travail précisée (`dev`) ; chemins cités vérifiés. Pas encore essayé dans une session neuve ; test complet non lancé (aucun code touché).
+
 ## 2026-12-28 — Écrire l'épisode 101 et vérifier la bibliothèque reliée
 
 - **Quoi** : épisode 101 ; seuils remesurés sur la copie complète et gardés ; service relancé en 9.37.1 (73 s, personne ne s'en servait).
