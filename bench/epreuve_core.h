@@ -36,7 +36,8 @@ namespace gulliver
         json forbidden;     // « interdit » : une liste de mots (type « mot »), ou null
     };
 
-    // Les questions de epreuve_questions.json ({"questions": [...]}) ; vide si le fichier ne se lit pas.
+    // Les questions de epreuve_questions.json ({"questions": [...]}) ; vide si le fichier ne se lit pas.  Celles de
+    // epreuve_documents.json (9.38.0) nomment leurs « extraits », placés devant la question avec la « consigne ».
     std::vector<epreuve_question> load_epreuve_questions(const std::string& path);
 
     // Le texte de chaque réponse dans la sortie d'engine_chat (« === question », la réponse, « --- {…} »), dans
@@ -60,7 +61,12 @@ namespace gulliver
         int score = 0, right = 0, total = 0;
         json details;       // [{id, theme, ok, answer}] dans l'ordre des questions
         bool any_answer = false;
+        int absent = 0, invented = 0;   // questions sans réponse dans leurs extraits, et celles où le modèle en donne une
     };
+
+    // La note gardée d'un modèle (9.38.0) : notes[id], si son empreinte est key et si elle est entière (avec la note de
+    // cybersécurité quand with_cyber) ; null sinon, et le modèle repasse l'épreuve.
+    json epreuve_kept_note(const json& notes, const std::string& id, const std::string& key, bool with_cyber);
 
     // La note de la sortie d'engine_chat : 100 × justes / total, arrondi au pair (round de Python).
     epreuve_result epreuve_score(const std::string& output, const std::vector<epreuve_question>& questions);

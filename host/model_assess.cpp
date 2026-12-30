@@ -143,6 +143,6 @@ namespace gulliver
 
     bool model_fits(uint64_t bytes, uint64_t loaded, uint64_t ram)
     {
-        return loaded == 0 || ram == 0 || bytes + loaded <= ram / 100 * 81;
+        return ram == 0 || bytes + loaded <= ram / 100 * 70;
     }
 }

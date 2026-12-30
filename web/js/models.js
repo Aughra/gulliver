@@ -301,6 +301,7 @@ export function modelsTab(body, env) {
       for (const role of roles) await post(m.id, 'activate', role);
       return true;
     } catch (e) {
+      if (e.code === 'memory_too_small') throw new Error(m.name + ' est trop gros pour la mémoire de ce Mac, même seul.');
       if (e.code !== 'memory_full') throw e;
     }
     const before = Object.assign({}, data.active);
@@ -343,7 +344,8 @@ export function modelsTab(body, env) {
       attend le service s'il redémarre.
   */
   const adviceRoles = { general: 'Pour tout faire', accurate: 'Les réponses les plus justes',
-    fastest: 'Le plus rapide', cyber: 'Pour la cybersécurité (usage autorisé)' };
+    fastest: 'Le plus rapide', cyber: 'Pour la cybersécurité (usage autorisé)',
+    documents: 'Pour les questions sur vos documents' };
   const kvLabel = (v) => v === 'f16' ? 'demi-précision' : '8 bits';
   async function applyAdvice(a, m) {
     let settings = {};
@@ -446,6 +448,7 @@ export function modelsTab(body, env) {
         a.read_4096 ? 'lecture ' + formatDecimal(a.read_4096, 0) + ' jetons/s (4 096 tokens)' : null,
         a.perplexity ? 'perplexité ' + formatDecimal(a.perplexity, 2) : null,
         typeof a.quiz === 'number' ? 'épreuve ' + Math.round(a.quiz) + '/100' : null,
+        typeof a.documents === 'number' ? 'documents ' + Math.round(a.documents) + '/100' : null,
         cyberFact(a.cyber),
         'mémoire de conversation ' + kvLabel(a.settings && a.settings.kv_type)].filter(Boolean).join(' · ');
       const here = a.id && a.id === activeId;
@@ -501,8 +504,9 @@ export function modelsTab(body, env) {
     });
     return h('details', { class: 'svc-card advice-card removed-card' },
       h('summary', { class: 'svc-title' }, h('span', null, 'Modèles retirés (' + list.length + ')')),
-      h('p', { class: 'svc-effect' }, 'Chaque lundi, après la mesure, le dernier du classement est retiré de Gulliver pour ' +
-        'laisser la place aux suivants, et la veille ne le retélécharge plus. « Remettre » le télécharge de nouveau.'), ...rows);
+      h('p', { class: 'svc-effect' }, 'Chaque lundi, après la mesure, le dernier du classement et tous les modèles qui ont ' +
+        'moins de 50 sur 100 à l’épreuve sont retirés de Gulliver pour laisser la place aux suivants, et la veille ne les ' +
+        'retélécharge plus. « Remettre » en télécharge un de nouveau.'), ...rows);
   }
 
   async function act(method, url, ok) {

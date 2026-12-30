@@ -10,7 +10,7 @@
 
 cmake_minimum_required(VERSION 3.26)
 # Swift (7.39.0) remplace l'Objective-C++ fichier par fichier ; CMake le compile avec Ninja.
-project(gulliver VERSION 9.37.1 LANGUAGES C CXX OBJCXX Swift)
+project(gulliver VERSION 9.38.0 LANGUAGES C CXX OBJCXX Swift)
 set(CMAKE_Swift_LANGUAGE_VERSION 6)
 
 # La version est écrite à quatre endroits qui doivent concorder : project() ci-dessus, les numéros et
@@ -343,7 +343,7 @@ if (GULLIVER_PROGRAMS)
    # L'épreuve des 40 questions (7.21.0, à la place de tools/epreuve_modeles.py) : ses expressions passent par
    # NSRegularExpression (ICU), pour lire les accents et les majuscules comme l'outil Python ; en Swift depuis 7.44.0
    # (bench/epreuve_core.swift, dans gulliver_swift).
-   add_library(gulliver-epreuve OBJECT bench/epreuve_core.cpp)
+   add_library(gulliver-epreuve OBJECT bench/epreuve_core.cpp host/spotlight.cpp)
    target_compile_options(gulliver-epreuve PRIVATE ${GULLIVER_WARNINGS})
    add_executable(epreuve bench/epreuve_main.cpp $<TARGET_OBJECTS:gulliver-epreuve> $<TARGET_OBJECTS:gulliver-bench>)
    target_compile_definitions(epreuve PRIVATE GULLIVER_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
@@ -635,6 +635,7 @@ if (GULLIVER_TESTS AND GULLIVER_PROGRAMS)
    target_compile_options(test_campaign_report PRIVATE ${GULLIVER_WARNINGS})
    gulliver_output_dir(test_campaign_report ${CMAKE_BINARY_DIR}/tests)
    add_executable(test_bench_epreuve tests/test_bench_epreuve.cpp $<TARGET_OBJECTS:gulliver-epreuve>)
+   target_compile_definitions(test_bench_epreuve PRIVATE GULLIVER_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
    target_link_libraries(test_bench_epreuve PRIVATE gulliver_common)
    gulliver_uses_swift(test_bench_epreuve)
    target_compile_options(test_bench_epreuve PRIVATE ${GULLIVER_WARNINGS})

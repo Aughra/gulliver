@@ -183,6 +183,13 @@ int main()
         check(role("general") == "f", "épreuve : pour tout faire, F, la meilleure note des modèles assez rapides sur le GPU");
         check(!roles.count("accurate") || role("accurate") == "f", "épreuve : le plus juste se compare entre familles (F, pas D)");
         check(role("cyber") == "g" && g_count == 1, "épreuve : l'abliterated G n'est conseillé que pour la cybersécurité");
+        std::vector<std::string> quick = raw2;
+        rows(quick, "n", "Rapide N", "0", "gpu", { { "512", "q8", "3000", "225" }, { "4096", "q8", "2900", "215" } });
+        quick.push_back("quiz|n|2");
+        const json fast = gulliver::build_conseil(join(quick), opt, "2026-11-24 10:00");
+        bool n_advised = false;
+        for (const json& a : fast["advice"].elements()) n_advised = n_advised || a["id"].as_string() == "n";
+        check(!n_advised && fast["remove_low"].size() == 2, "un modèle rapide qui rate l'épreuve n'est pas conseillé, il est retiré");
         check(out["remove"].is_object() && out["remove"]["id"].as_string() == "h",
               "le dernier du classement H est désigné, pas l'actif I");
         check(out["removed"].is_array() && out["removed"].size() == 1
@@ -190,6 +197,47 @@ int main()
               "la liste des modèles déjà retirés est recopiée");
         check(has(page, "| 93/100 |") && has(page, "retiré de Gulliver : **Faible H 7B**"),
               "la note est dans le tableau et le retrait est dit");
+        check(out["remove_low"].size() == 1 && out["remove_low"][static_cast<size_t>(0)]["id"].as_string() == "h",
+              "sous 50 : H seul (E a 50 tout juste, I est actif)");
+        std::vector<std::string> broken = raw2;
+        for (std::string& l : broken)
+            if (l.rfind("quiz|", 0) == 0 && l != "quiz|a|80") l = l.substr(0, l.rfind('|')) + "|0";
+        for (const std::string id : { "j", "k", "l", "m" })
+        {
+            rows(broken, id, "Muet " + id + " 7B", "0", "gpu", { { "512", "q8", "2100", "72" }, { "4096", "q8", "1900", "60" } });
+            broken.push_back("quiz|" + id + "|0");
+        }
+        check(gulliver::build_conseil(join(broken), opt, "2026-11-24 10:00")["remove_low"].size() == 0
+              && has(gulliver::build_conseil_markdown(join(broken), opt, "2026-11-24 10:00"), "une panne de la mesure"),
+              "plus de cinq modèles sous 50 : aucun n'est retiré à ce titre, et c'est dit");
+    }
+
+    // ---- Cas 3 : l'épreuve sur documents (9.38.0) ------------------------------------------
+    {
+        std::vector<std::string> raw3 = raw;
+        raw3.insert(raw3.end(), { "quiz|a|80", "quiz|b|85", "quiz|d|88" });
+        gulliver::conseil_options opt;
+        opt.previous = "a";
+        const json before = gulliver::build_conseil(join(raw3), opt, "2027-01-04 10:00");
+        const std::string general = before["advice"][static_cast<size_t>(0)]["id"].as_string();
+        check(!has(gulliver::build_conseil_markdown(join(raw3), opt, "2027-01-04 10:00"), "documents en français"),
+              "sans ligne docs, la page n'a pas la section des documents");
+        // À note égale, celui qui invente le moins ; il n'est pas celui « pour tout faire ».
+        const std::string best = general == "a" ? "b" : "a";
+        raw3.insert(raw3.end(), { "docs|" + best + "|90|1|8", "docs|" + general + "|90|3|8", "docs|inconnu|100|0|8" });
+        const json after = gulliver::build_conseil(join(raw3), opt, "2027-01-04 10:00");
+        const std::string page = gulliver::build_conseil_markdown(join(raw3), opt, "2027-01-04 10:00");
+        std::string found;
+        for (const json& a : after["advice"].elements()) if (a["role"].as_string() == "documents") found = a["id"].as_string();
+        check(found == best, "documents : à note égale, le modèle qui invente le moins");
+        check(after["advice"][static_cast<size_t>(0)]["id"].as_string() == general
+              && after["advice"][static_cast<size_t>(0)]["documents"].as_double() == 90, "le conseil pour tout faire ne change pas");
+        raw3.push_back("repris|a|2026-12-30");
+        const std::string kept = gulliver::build_conseil_markdown(join(raw3), opt, "2027-01-04 10:00");
+        check(has(kept, "| 80/100 (30/12) |") && has(kept, "Une date après la note") && !has(page, "Une date après la note"),
+              "une note reprise porte sa date");
+        check(has(page, "| 90/100 | 1 sur 8 |") && has(page, "Pour les questions sur vos documents"),
+              "la section des documents et son conseil sont dans la page");
     }
 
     std::fprintf(stdout, "\ntest_conseil_cli : %s\n", failures ? "des vérifications ont échoué" : "all tests passed");

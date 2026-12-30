@@ -1,3 +1,11 @@
+## 2026-12-30 — Ne repasser le lundi que ce qui a changé, et retirer les modèles sous 50 (9.38.0)
+
+- **Quoi** : notes gardées d'une semaine à l'autre (`epreuve --notes`), passage complet une fois par mois ; 30 questions sur des documents en français ; retrait de tous les modèles sous 50 à l'épreuve ; mémoire des modèles limitée à 70 %, modèle seul compris.
+- **Fichiers** : `bench/`, `tools/bench_modeles.sh`, `tools/bench_hebdo.sh`, `tools/epreuve_documents.json`, `host/model_assess.*`, `host/service.*`, `web/js/`, `web/openapi.json`, tests, manuel, notes de version.
+- **Pourquoi** : demandes de l'humain du jour. Du 14 au 21 décembre, 59 notes sur 59 étaient identiques ; un modèle retiré par semaine ne compensait pas les 168 Go de nouveaux.
+- **Corrigé au passage** : deux fichiers de Qwen 4 que le moteur n'ouvre pas (celui du catalogue, en trois parts recollées, et Tess-4.5) avaient reçu 0 sur 100 et auraient été retirés comme mauvais élèves ; un modèle sans aucune réponse n'a plus de note. Le conseil nommait « le plus rapide » un modèle noté 2 sur 100 : il faut maintenant au moins 50.
+- **Étapes** : test complet sans échec ; page : un contrôle en échec au premier passage (`code block rendered`, pendant le test complet), 71 sur 71 au second. Mesure de la semaine faite à la main le mercredi 30 décembre : Realtime1 Mini Thinker reste conseillé (100 sur 100). Retirés : DT-OCR, drama-3, Infinity-Parser3. Service relancé en 9.38.0.
+
 ## 2026-12-30 — Préciser la portée de CLAUDE.md
 
 - **Quoi** : `CLAUDE.md` se dit l'autorité sur les autres documents du dépôt, et non sur les consignes générales.

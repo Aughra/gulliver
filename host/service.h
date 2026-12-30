@@ -356,7 +356,8 @@ namespace gulliver
         void on_installed(const installed_model& m);
         static bool is_embedding(const installed_model& m);
         // Charge un modèle dans le moteur, avec son projecteur quand il en a un (option "projector").
-        // code, s'il est donné, reçoit « memory_full » quand le modèle ne tient pas à côté de ceux déjà chargés.
+        // code, s'il est donné, reçoit « memory_full » quand le modèle ne tient pas à côté de ceux déjà chargés,
+        // « memory_too_small » quand il est trop gros même seul.
         bool load_model(const installed_model& m, std::string& error, std::string* code = nullptr);
         /*!
             ensures

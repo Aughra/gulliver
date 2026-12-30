@@ -2,6 +2,31 @@
 
 Gulliver, le service de chat local pour macOS sur puce Apple, dérivé d'Albireo Community Edition (Cydral Technology) et maintenu par papy cyber. Les numéros suivent la gestion sémantique des versions : majeur pour une rupture, mineur pour une fonction nouvelle, correctif pour une correction. Les versions sont présentées de la plus récente à la plus ancienne. (Les sections antérieures à la 6.0.0 nomment le service « Albireo », son nom avant le renommage.)
 
+## 9.38.0
+
+### Réglages
+
+- **Mémoire des modèles limitée à 70 %.** Tous les modèles chargés ensemble ne dépassent plus 70 % de la mémoire du Mac
+  (48 Go sur 64), contre 81 % auparavant. La limite vaut aussi pour un modèle chargé seul, refusé avec un message propre.
+
+### Mesure de la semaine
+
+- **Notes gardées d'une semaine à l'autre.** Un modèle dont ni le fichier, ni la perplexité, ni les questions n'ont changé
+  garde sa note, avec sa date. Vitesse et perplexité restent mesurées chaque lundi ; tout est repassé une fois par mois.
+- **Questions sur des documents.** Trente questions en français, posées avec des extraits, dont huit auxquelles les extraits
+  ne répondent pas. Les quatre meilleurs modèles et celui du service les passent ; le conseil gagne le rôle « Pour les
+  questions sur vos documents ».
+- **Modèles notés sous 50 retirés.** Après la mesure, tous les modèles sous 50 sur 100 à l'épreuve sont retirés, et non plus
+  le seul dernier. Les modèles en service, choisis par un profil ou conseillés restent. Au-delà de cinq d'un coup, aucun ne
+  part à ce titre.
+
+### Corrections
+
+- Un modèle que le moteur n'arrive pas à ouvrir n'a plus de note ; il recevait 0 sur 100.
+- « Le plus rapide » ne désigne plus un modèle noté sous 50 à l'épreuve.
+
+---
+
 ## 9.37.1
 
 ### Accès et documents

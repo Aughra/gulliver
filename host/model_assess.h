@@ -35,10 +35,11 @@ namespace gulliver
     json assess_model(const json& m, uint64_t ram);
 
     /*
-        Un modèle de bytes octets tient-il à côté de ceux déjà chargés (loaded octets) ?  macOS laisse au GPU environ
-        81 % de la mémoire d'un Mac de 64 Go (55,7 Go) ; au-delà, le Mac écrit sa mémoire sur le disque et tout
-        s'arrête presque (Mistral 5 à côté du modèle du service, 2026-12-23).  Un modèle seul est toujours permis, et
-        une mémoire inconnue (ram à 0) ne refuse rien.
+        Un modèle de bytes octets tient-il avec ceux déjà chargés (loaded octets, 0 pour un modèle seul) ?  Au plus
+        70 % de la mémoire du Mac pour tous (48 Go sur 64), comme la mesure de la semaine (tools/bench_modeles.sh) : le
+        GPU en accepte 81 %, mais la mémoire de travail des conversations, macOS et les autres programmes prennent le
+        reste ; au-delà, le Mac écrit sa mémoire sur le disque et tout s'arrête presque (Mistral 5 à côté du modèle du
+        service, 2026-12-23).  Une mémoire inconnue (ram à 0) ne refuse rien.
     */
     bool model_fits(uint64_t bytes, uint64_t loaded, uint64_t ram);
 }

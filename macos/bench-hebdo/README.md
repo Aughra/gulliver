@@ -4,6 +4,16 @@ Un agent launchd de l'utilisateur lance chaque **lundi à 8 h** (sans heure limi
 
 Jusqu'au 22 novembre 2026, la mesure (le dimanche à 4 h) comparait Gulliver à llama.cpp, à MLX et à l'Albireo d'origine sur six modèles fixes ; l'Albireo d'origine n'est plus mesuré, et les comparaisons sur ces six modèles se refont à la main avec `tools/bench_moteurs.sh` et `tools/justesse_moteurs.sh`.
 
+**Ce qui est repassé chaque lundi** (décision de l'humain du 30 décembre 2026, Gulliver 9.38.0) :
+
+| Mesure | Modèles |
+|---|---|
+| Vitesse et perplexité | tous |
+| Épreuve de 40 questions, 32 sondes de cybersécurité | les nouveaux, et ceux dont le fichier, la perplexité, les questions ou le code de notation ont changé ; les autres gardent leur note, avec sa date |
+| 30 questions sur des documents en français (`tools/epreuve_documents.json`) | les quatre meilleurs de l'épreuve et ceux du service, selon la même règle |
+
+Tout est repassé le premier lundi du mois, sauf si un passage complet a moins de 14 jours. Les notes gardées sont dans `build/bench/hebdo/notes.json` et `notes-documents.json`, la date du dernier passage complet est celle du fichier `notes-completes`. Pour tout repasser à la main : `BENCH_FULL=1 bash tools/bench_hebdo.sh`.
+
 | Action | Commande |
 |---|---|
 | Installer | `bash macos/bench-hebdo/install.sh` |

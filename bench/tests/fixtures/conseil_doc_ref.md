@@ -41,7 +41,7 @@ avant
 | Mistral Small 3.2 24B Q4_K_M | GPU | 500 | 371 | 19,6 | 18,4 | 8,60 | 88/100 |
 | Devstral Small 2 Q4_K_M | GPU | 457 | 391 | 19,3 | 18,3 | 8,87 | 82/100 |
 
-Conseillé : pour tout faire, Granite 4.2 8B Q4_K_M ; le plus rapide, Ministral 3 3B Q4_K_M. Les tableaux complets, avec llama.cpp et MLX, sont dans « Mesures de la semaine ».
+Conseillé : pour tout faire, Granite 4.2 8B Q4_K_M ; le plus rapide, Granite 4.2 3B Q4_K_M. Les tableaux complets, avec llama.cpp et MLX, sont dans « Mesures de la semaine ».
 
 Comme un utilisateur, par le service, sur Qwen3-VL 4B A :
 

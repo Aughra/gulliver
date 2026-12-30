@@ -204,6 +204,7 @@ export function accountError(e) {
     principal_required: 'Seul l’administrateur principal peut faire cela.',
     admin_needs_email: 'Un administrateur a besoin d’une adresse mail pour se connecter.',
     not_yours: 'Ce document commun a été déposé par un autre profil : seul lui ou l’administrateur le supprime.',
+    memory_too_small: 'Ce modèle est trop gros pour la mémoire de ce Mac, même seul.',
     memory_full: 'Ce modèle ne tient pas dans la mémoire du Mac à côté des modèles déjà chargés : l’administrateur peut ' +
       'le choisir pour tous dans l’onglet Modèles.'
   }[e.code] || e.message;

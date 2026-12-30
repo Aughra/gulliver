@@ -43,6 +43,8 @@ namespace gulliver
         return buf;
     }
 
+    static retrait_plan plan_one(const json& target, const json& models, std::time_t now, const char* why);
+
     retrait_plan plan_removal(const json& advice, const json& removed, const json& models, std::time_t now)
     {
         retrait_plan p;
@@ -67,6 +69,26 @@ namespace gulliver
                 ") : rien de plus";
             return p;
         }
+        return plan_one(target, models, now, "le dernier du classement");
+    }
+
+    std::vector<retrait_plan> plan_removals(const json& advice, const json& removed, const json& models, std::time_t now)
+    {
+        std::vector<retrait_plan> plans;
+        std::set<std::string> low;
+        for (const json& target : advice["remove_low"].elements())
+            if (low.insert(target["id"].str()).second)
+                plans.push_back(plan_one(target, models, now, "moins de 50 à l'épreuve"));
+        if (plans.empty() || (!advice["remove"]["id"].str().empty() && !low.count(advice["remove"]["id"].str())))
+            plans.push_back(plan_removal(advice, removed, models, now));
+        return plans;
+    }
+
+    // Le modèle target, sans regarder les retraits de la semaine ; why est la raison écrite dans retires.json.
+    static retrait_plan plan_one(const json& target, const json& models, std::time_t now, const char* why)
+    {
+        retrait_plan p;
+        p.id = target["id"].str();
         const json* model = nullptr;
         for (const json& m : models["models"].elements())
             if (m["id"].str() == p.id)
@@ -87,6 +109,14 @@ namespace gulliver
                 p.message = p.id + " : actif, laissé";
                 return p;
             }
+        // Un modèle chargé sans rôle commun est celui qu'un profil a choisi.
+        for (const json& x : models["loaded"].elements())
+            if (x.str() == p.id)
+            {
+                p.what = retrait_plan::action::active;
+                p.message = p.id + " : chargé pour un profil, laissé";
+                return p;
+            }
         const json& m = *model;
         json e = json::object();
         e["date"] = removal_date(now);
@@ -95,7 +125,7 @@ namespace gulliver
         e["origin"] = first_of({m["origin"].str(), "catalog"});
         e["quiz"] = target["quiz"];
         e["write_512"] = target["write_512"];
-        e["why"] = target["unread"].as_bool() ? "le moteur ne le lit pas" : "le dernier du classement";
+        e["why"] = target["unread"].as_bool() ? "le moteur ne le lit pas" : why;
         if (e["origin"].str() == "huggingface")
         {
             const std::string url = m["files"][0]["url"].str();

@@ -1722,6 +1722,16 @@ namespace gulliver
         }
         // La place en mémoire, à côté des autres modèles ; ceux qui s'en vont encore sont attendus d'abord.
         const uint64_t ram = read_memory_info().total;
+        if (!model_fits(m.size, 0, ram))
+        {
+            // Même seul : mettre les autres au repos n'y changerait rien.
+            error = "the model is too big for the memory of this Mac, even alone";
+            if (code) *code = "memory_too_small";
+            std::lock_guard<std::mutex> lock(m_);
+            load_state_[m.id] = error;
+            log_error("models: " + m.id + " not loaded: " + error);
+            return false;
+        }
         const auto beside = [&]() {
             uint64_t sum = 0;
             for (const std::string& id : engine_.loaded_models())

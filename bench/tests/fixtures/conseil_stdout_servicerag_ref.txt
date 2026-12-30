@@ -67,8 +67,10 @@ Un service d'essai isolé (jamais celui de l'utilisateur) et llama-server (llama
 ### Conseil : quel modèle employer avec Gulliver
 
 - **Pour tout faire** : **Granite 4.2 8B Q4_K_M**, écriture 49,2 jetons/s après 512 tokens, perplexité 19,55, épreuve 100/100 ; mémoire de conversation conseillée : 8 bits.
-- **Pour aller vite** : **Ministral 3 3B Q4_K_M**, écriture 110 jetons/s après 512 tokens, perplexité 12,51, épreuve 45/100 ; mémoire de conversation conseillée : 8 bits.
+- **Pour aller vite** : **Granite 4.2 3B Q4_K_M**, écriture 102 jetons/s après 512 tokens, perplexité 17,85, épreuve 88/100 ; mémoire de conversation conseillée : 8 bits.
 
 Le dernier du classement, retiré de Gulliver : **Qwen2.5-0.5B-Instruct Q4_K_M** (épreuve 18/100, écriture 118 jetons/s) ; la veille ne le retéléchargera plus, et le menu « Modèles retirés » de l'onglet Modèles le remet d'un clic.
+
+À vérifier : 8 modèles ont moins de 50 sur 100 à l'épreuve. C'est trop d'un coup pour les retirer sans regarder : une panne de la mesure est plus probable.
 
 Le bouton « Choisir » de l'onglet Modèles de Gulliver applique le modèle et ses réglages. À lire avec deux précautions : l'épreuve est courte (40 questions), et elle ne remplace pas l'essai sur vos propres questions ; l'écriture est mesurée sans brouillon (sur une recopie ou une question sur un document, les brouillons la multiplient par 1,3 à 3).

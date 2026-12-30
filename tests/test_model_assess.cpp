@@ -88,8 +88,10 @@ int main(int argc, char** argv)
     check(unknown["level"].as_string() == "inconnu", "without the memory of the Mac the advice is unknown");
 
     const uint64_t gb = 1000000000;
-    check(!model_fits(41 * gb, 25 * gb, ram) && model_fits(25 * gb, 25 * gb, ram) && model_fits(60 * gb, 0, ram)
-        && model_fits(41 * gb, 25 * gb, 0), "a model is refused only when it overflows the memory beside the others");
+    check(!model_fits(41 * gb, 25 * gb, ram) && !model_fits(25 * gb, 25 * gb, ram) && model_fits(42 * gb, 6 * gb, ram)
+        && model_fits(41 * gb, 25 * gb, 0), "a model is refused only when it overflows the memory with the others");
+    check(model_fits(48 * gb, 0, ram) && !model_fits(49 * gb, 0, ram),
+        "a model alone is refused over 70% of the memory");
 
     std::printf(failures ? "%d check(s) failed\n" : "all checks passed\n", failures);
     return failures ? 1 : 0;

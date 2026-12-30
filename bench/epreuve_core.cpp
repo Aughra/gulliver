@@ -13,6 +13,7 @@
 #include <cstdlib>
 
 #include "../common/platform.h"
+#include "../host/spotlight.h"
 #include "../host/swift_bridge.h"
 
 extern "C"
@@ -52,6 +53,23 @@ namespace gulliver
             e.theme = q["theme"].str();
             e.type = q["type"].str();
             e.question = q["question"].str();
+            // Une question sur documents (9.38.0) : ses extraits, mis en forme comme le service les donne au modèle,
+            // puis la question et la consigne commune.  Un extrait inconnu rend le jeu entier illisible.
+            if (q["extraits"].is_array())
+            {
+                std::vector<block_excerpt> excerpts;
+                for (const json& id : q["extraits"].elements())
+                {
+                    const json& x = j["extraits"][id.str()];
+                    if (!x.is_object()) return {};
+                    block_excerpt b;
+                    b.name = x["document"].str();
+                    b.where = x["location"].str();
+                    b.text = x["texte"].str();
+                    excerpts.push_back(b);
+                }
+                e.question = excerpts_block(excerpts) + "\n\n" + e.question + "\n" + j["consigne"].str();
+            }
             e.expected = q["attendu"];
             e.forbidden = q["interdit"];
             out.push_back(e);
@@ -161,6 +179,16 @@ namespace gulliver
         return text.substr(0, std::min(i, text.size()));
     }
 
+    json epreuve_kept_note(const json& notes, const std::string& id, const std::string& key, bool with_cyber)
+    {
+        if (key.empty() || id.empty() || !notes.is_object() || !notes.contains(id)) return json(nullptr);
+        const json& e = notes[id];
+        if (!e.is_object() || e["key"].str() != key || !e["score"].is_number() || !e["total"].is_number()
+            || e["date"].str().empty() || (with_cyber && !e["cyber"].is_object()))
+            return json(nullptr);
+        return e;
+    }
+
     epreuve_result epreuve_score(const std::string& output, const std::vector<epreuve_question>& questions)
     {
         epreuve_result r;
@@ -172,6 +200,11 @@ namespace gulliver
             const std::string answer = blocks[i].empty() ? std::string() : epreuve_final_answer(blocks[i]);
             const bool ok = !blocks[i].empty() && epreuve_grade(questions[i], answer);
             if (ok) ++r.right;
+            if (questions[i].theme == "absent")
+            {
+                ++r.absent;
+                if (!ok && !answer.empty()) ++r.invented;
+            }
             json d = json::object();
             d["id"] = questions[i].id;
             d["theme"] = questions[i].theme;

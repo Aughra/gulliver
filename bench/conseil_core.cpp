@@ -17,6 +17,7 @@
 #include <set>
 #include <sstream>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -27,6 +28,9 @@ namespace gulliver
     {
 
         const int MIN_BILLIONS = 3;
+        // Sous cette note à l'épreuve, un modèle est retiré ; au-delà de low_most d'un coup, aucun ne l'est à ce titre.
+        const double low_quiz = 50;
+        const size_t low_most = 5;
 
         std::vector<std::string> split(const std::string& s, char sep)
         {
@@ -87,6 +91,12 @@ namespace gulliver
             std::map<std::string, std::string> names, where;
             std::map<std::string, bool> image;
             std::map<std::string, double> ppl, quiz, write;
+            // L'épreuve sur documents (9.38.0, lignes « docs|id|note|inventées|absentes ») : passée par les meilleurs
+            // de l'épreuve seulement.  docs_order : du meilleur au moins bon.
+            struct doc_note { double score = 0; int invented = 0, absent = 0; };
+            std::map<std::string, doc_note> docs;
+            std::vector<std::string> docs_order;
+            std::map<std::string, std::string> kept;   // notes reprises d'une semaine passée (« repris|id|date », 9.38.0)
             // Les modèles qui partagent K=V sur leurs couches globales (Gemma 4 12B, 26B-A4B, 31B, lignes
             // « kveq|id » du banc) : leur perplexité est juste mais ne se compare pas à celle des autres.
             std::set<std::string> kveq;
@@ -97,6 +107,8 @@ namespace gulliver
             struct adv { std::string role, id, why; };
             std::vector<adv> advice;
             std::string remove;
+            std::vector<std::string> remove_low;    // sous low_quiz à l'épreuve, tous à retirer (9.38.0)
+            size_t low_count = 0;                   // leur nombre, même quand la liste est laissée vide (trop longue)
 
             std::optional<double> get(const std::string& mid, const std::string& n,
                                       const std::string& kv, int i) const
@@ -142,6 +154,14 @@ namespace gulliver
                     if (auto v = to_double(p[2])) (p[0] == "ppl" ? d.ppl : d.quiz)[p[1]] = *v;
                     continue;
                 }
+                if (p.size() == 5 && p[0] == "docs")
+                {
+                    const auto note = to_double(p[2]), invented = to_double(p[3]), absent = to_double(p[4]);
+                    if (note && invented && absent)
+                        d.docs[p[1]] = { *note, static_cast<int>(*invented), static_cast<int>(*absent) };
+                    continue;
+                }
+                if (p.size() == 3 && p[0] == "repris" && p[2].size() == 10) { d.kept[p[1]] = p[2]; continue; }
                 if (p.size() == 2 && p[0] == "kveq") { d.kveq.insert(p[1]); continue; }
                 if (p.size() != 8) continue;
                 const std::string& mid = p[0];
@@ -183,13 +203,21 @@ namespace gulliver
                 for (const std::string& m : v) { double k = d.ppl[m]; if (!best || k < bk) { best = &m; bk = k; } }
                 return best ? *best : std::string(); };
 
+            // La note, puis le moins d'inventions, puis l'épreuve et la vitesse.
+            for (const std::string& m : usable) if (d.docs.count(m)) d.docs_order.push_back(m);
+            std::stable_sort(d.docs_order.begin(), d.docs_order.end(), [&](const std::string& a, const std::string& b) {
+                const auto &x = d.docs.at(a), &y = d.docs.at(b);
+                return std::make_tuple(x.score, -x.invented, noted_of(a)) > std::make_tuple(y.score, -y.invented, noted_of(b)); });
+
             std::vector<std::string> cyber_all, rest;
             for (const std::string& m : usable) (abliterated(d.names[m]) ? cyber_all : rest).push_back(m);
             if (!rest.empty()) usable = rest;
 
             std::vector<std::string> big;
             for (const std::string& m : usable)
-                if (billions(d.names[m]).value_or(MIN_BILLIONS) >= MIN_BILLIONS) big.push_back(m);
+                // Ni un modèle trop petit, ni un modèle qui rate l'épreuve : la vitesse ne vaut rien sans réponse juste.
+                if (billions(d.names[m]).value_or(MIN_BILLIONS) >= MIN_BILLIONS
+                    && (!d.quiz.count(m) || d.quiz.at(m) >= low_quiz)) big.push_back(m);
             const std::string fastest = big.empty() ? std::string() : argmax_write(big);
 
             std::vector<std::string> family;
@@ -241,6 +269,11 @@ namespace gulliver
                     "Pour la cybersécurité : la meilleure note à l'épreuve des modèles « abliterated » "
                     "(sans réflexe de refus), à n'utiliser que pour un usage autorisé." });
 
+            if (!d.docs_order.empty() && d.docs_order.front() != general)
+                d.advice.push_back({ "documents", d.docs_order.front(),
+                    "Pour les questions sur vos documents et vos mails : la meilleure note à l'épreuve de 30 questions "
+                    "en français posées avec des extraits, passée par les meilleurs modèles de la semaine." });
+
             std::set<std::string> keep = opt.keep;
             for (const auto& a : d.advice) keep.insert(a.id);
             if (!d.previous.empty()) keep.insert(d.previous);
@@ -250,6 +283,14 @@ namespace gulliver
             for (const std::string& m : gulliver) if (d.quiz.count(m) && d.write.count(m)) graded.push_back(m);
             if (!unread.empty()) d.remove = unread[0];
             else if (graded.size() > 1) d.remove = argmin_noted(graded);
+            /*
+                Tous ceux qui ont moins de 50 à l'épreuve (demande de l'humain, 2026-12-30), le dernier compris.  Au-delà
+                de cinq d'un coup, une panne de la mesure est plus probable que cinq mauvais modèles : rien n'est
+                désigné ici, et la page le dit.
+            */
+            for (const std::string& m : graded) if (d.quiz.at(m) < low_quiz) d.remove_low.push_back(m);
+            d.low_count = d.remove_low.size();
+            if (d.low_count > low_most) d.remove_low.clear();
             return d;
         }
 
@@ -300,7 +341,9 @@ namespace gulliver
         {
             if (!d.quiz.count(m)) return "—";
             char buf[64]; std::snprintf(buf, sizeof buf, "%.0f", d.quiz.at(m));
-            return std::string(buf) + "/100";
+            const auto k = d.kept.find(m);   // « 88/100 (30/12) » : une note reprise, avec le jour où elle a été passée
+            return std::string(buf) + "/100"
+                + (k == d.kept.end() ? "" : " (" + k->second.substr(8, 2) + "/" + k->second.substr(5, 2) + ")");
         }
 
         json num_or_null(std::optional<double> v) { return v ? json(*v) : json(nullptr); }
@@ -451,6 +494,7 @@ namespace gulliver
             // Dit seulement quand c'est faux : sans la ligne « kveq », la sortie reste celle d'avant.
             if (d.kveq.count(m)) e["perplexity_comparable"] = json(false);
             e["quiz"] = d.quiz.count(m) ? json(d.quiz.at(m)) : json(nullptr);
+            if (d.docs.count(m)) e["documents"] = json(d.docs.at(m).score);   // absente si le modèle ne l'a pas passée
             e["image"] = json(d.image.count(m) ? d.image.at(m) : false);
             json s = json::object();
             s["kv_type"] = json(d.kv_type(m)); s["draft_tokens"] = json(static_cast<long long>(7));
@@ -477,16 +521,18 @@ namespace gulliver
         out["new"] = fresh;
         out["late"] = json(opt.late);
         out["advice"] = advice;
-        if (d.remove.empty()) out["remove"] = json(nullptr);
-        else
-        {
+        const auto removal = [&](const std::string& id) {
             json r = json::object();
-            r["id"] = json(d.remove); r["name"] = json(d.names.at(d.remove));
-            r["quiz"] = d.quiz.count(d.remove) ? json(d.quiz.at(d.remove)) : json(nullptr);
-            r["write_512"] = d.write.count(d.remove) ? json(d.write.at(d.remove)) : json(nullptr);
-            r["unread"] = json(d.where.at(d.remove) == "nonlu");
-            out["remove"] = r;
-        }
+            r["id"] = json(id); r["name"] = json(d.names.at(id));
+            r["quiz"] = d.quiz.count(id) ? json(d.quiz.at(id)) : json(nullptr);
+            r["write_512"] = d.write.count(id) ? json(d.write.at(id)) : json(nullptr);
+            r["unread"] = json(d.where.at(id) == "nonlu");
+            return r;
+        };
+        out["remove"] = d.remove.empty() ? json(nullptr) : removal(d.remove);
+        json low = json::array();
+        for (const std::string& id : d.remove_low) low.push_back(removal(id));
+        out["remove_low"] = low;
         out["removed"] = opt.removed.is_array() ? opt.removed : json::array();
         return out;
     }
@@ -607,6 +653,13 @@ namespace gulliver
             }
         }
 
+        if (!d.kept.empty())
+        {
+            line();
+            line("Une date après la note de l'épreuve : ni le modèle, ni sa perplexité, ni les questions n'ont changé depuis, et "
+                 "la note de ce jour-là est reprise, avec celle de cybersécurité. Tout est repassé une fois par mois.");
+        }
+
         // Section « comme un utilisateur » (si --service).
         if (opt.service.is_object())
         {
@@ -633,6 +686,26 @@ namespace gulliver
                 }
             }
         }
+        // L'épreuve sur documents, si des modèles l'ont passée (9.38.0).
+        if (!d.docs_order.empty())
+        {
+            line();
+            line("### Les questions sur des documents en français");
+            line();
+            line("30 questions figées, posées avec des extraits (guide de la CNIL, mails et notes inventés), aux meilleurs "
+                 "modèles de l'épreuve et à celui du service. « Inventées » : les réponses données alors que les extraits "
+                 "n'en contiennent pas. La recherche des extraits n'est pas notée ici.");
+            line();
+            line("| Modèle | Note | Inventées | Épreuve | Écriture 512 |");
+            line("|---|---|---|---|---|");
+            for (const std::string& m : d.docs_order)
+            {
+                const auto& n = d.docs.at(m);
+                line("| " + d.names.at(m) + " | " + std::to_string(round_half_even(n.score)) + "/100 | "
+                     + std::to_string(n.invented) + " sur " + std::to_string(n.absent) + " | " + quiz_text(d, m) + " | "
+                     + fmt(d.get(m, "512", "q8", 1)) + " |");
+            }
+        }
         // Section RAG (si --rag avec des résultats).
         if (opt.rag.is_object() && opt.rag["results"].is_object() && !opt.rag["results"].empty())
         {
@@ -655,7 +728,8 @@ namespace gulliver
 
         const std::map<std::string, std::string> labels = {
             { "general", "Pour tout faire" }, { "accurate", "Pour les réponses les plus justes" },
-            { "fastest", "Pour aller vite" }, { "cyber", "Pour la cybersécurité (usage autorisé)" } };
+            { "fastest", "Pour aller vite" }, { "cyber", "Pour la cybersécurité (usage autorisé)" },
+            { "documents", "Pour les questions sur vos documents" } };
         line();
         line("### Conseil : quel modèle employer avec Gulliver");
         line();
@@ -667,6 +741,7 @@ namespace gulliver
                 p += ", perplexité " + two(d.ppl.at(m))
                    + (d.kveq.count(m) ? " (non comparable : K=V partagés sur les couches globales)" : "");
             if (d.quiz.count(m)) p += ", épreuve " + quiz_text(d, m);
+            if (d.docs.count(m)) p += ", documents " + std::to_string(round_half_even(d.docs.at(m).score)) + "/100";
             line("- **" + labels.at(a.role) + "** : **" + d.names.at(m) + "**, écriture " + fmt(d.write.at(m))
                  + " jetons/s après 512 tokens" + p + " ; mémoire de conversation conseillée : "
                  + (d.kv_type(m) == "f16" ? "demi-précision" : "8 bits") + ".");
@@ -689,6 +764,20 @@ namespace gulliver
             line("Le dernier du classement, retiré de Gulliver : **" + d.names.at(d.remove) + "** (" + why
                  + ") ; la veille ne le retéléchargera plus, et le menu « Modèles retirés » de l'onglet Modèles le "
                    "remet d'un clic.");
+        }
+        std::string low;
+        for (const std::string& id : d.remove_low)
+            if (id != d.remove) low += (low.empty() ? "" : ", ") + d.names.at(id) + " (" + quiz_text(d, id) + ")";
+        if (!low.empty())
+        {
+            line();
+            line("Retirés aussi, pour moins de 50 sur 100 à l'épreuve : " + low + ".");
+        }
+        if (d.low_count > low_most)
+        {
+            line();
+            line("À vérifier : " + std::to_string(d.low_count) + " modèles ont moins de 50 sur 100 à l'épreuve. C'est trop "
+                 "d'un coup pour les retirer sans regarder : une panne de la mesure est plus probable.");
         }
         line();
         line("Le bouton « Choisir » de l'onglet Modèles de Gulliver applique le modèle et ses réglages. À lire avec "
@@ -759,7 +848,8 @@ namespace gulliver
         {
             const std::map<std::string, std::string> shortl = {
                 { "general", "pour tout faire" }, { "accurate", "le plus juste" },
-                { "fastest", "le plus rapide" }, { "cyber", "pour la cybersécurité" } };
+                { "fastest", "le plus rapide" }, { "cyber", "pour la cybersécurité" },
+                { "documents", "pour les questions sur documents" } };
             std::string s = "Conseillé : ";
             for (size_t i = 0; i < d.advice.size(); ++i)
                 s += (i ? " ; " : "") + shortl.at(d.advice[i].role) + ", " + d.names.at(d.advice[i].id);

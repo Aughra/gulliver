@@ -19,7 +19,7 @@
 # modèle de référence, les mesures « comme un utilisateur » par le vrai service (programme bench_service), et la justesse
 # de la recherche dans les documents (programme test_rag).  Après la perplexité, l'épreuve de 40 questions en français
 # (programme epreuve, une note sur 100, lignes « quiz|id|note ») sur chaque modèle ; le conseil s'appuie sur elle et
-# désigne le dernier du classement, que bench_hebdo.sh retire ensuite (programme retrait_modeles).
+# désigne le dernier du classement et les modèles notés sous 50 à l'épreuve, que bench_hebdo.sh retire ensuite (programme retrait_modeles).
 #
 # Le service n'est jamais arrêté sans accord : Eux et Kate en dépendent (demande de l'humain, 2026-12-23).  Un modèle trop
 # gros pour tenir en mémoire à côté de ceux du service (Mistral 5, 9.25.0) est donc passé, et c'est dit.  Avec l'accord de
@@ -112,7 +112,7 @@ measure() {  # $1 id, $2 nom, $3 fichier, $4 images, $5 taille, $6 q8|f16
   p=$(printf '%s\n' "$out" | sed -n 's/^prompt: .* \([0-9.]*\) tokens\/s$/\1/p' | head -1)
   g=$(printf '%s\n' "$out" | sed -n 's/^generation: .* \([0-9.]*\) tokens\/s$/\1/p' | head -1)
   printf '%s\n' "$out" | grep -qE "stay on the processor|go back to the processor|no GPU" && where=processeur
-  printf '%s\n' "$out" | grep -qE "is not supported by this engine|unsupported ggml type" && where=nonlu
+  printf '%s\n' "$out" | grep -qE "is not supported by this engine|unsupported ggml type|name lost its part number|the model lacks " && where=nonlu
   echo "$1|$2|$4|$5|$6|${p:-—}|${g:-—}|$where" >> "$RAW"
 }
 
@@ -145,8 +145,32 @@ engines() {  # llama.cpp et MLX sur le modèle de référence, pour une taille
   fi
 }
 CYBER_JSON=$OUTDIR/cyber-$STAMP.json
+# Les notes gardées d'une semaine à l'autre (9.38.0, décision de l'humain, 2026-12-30) : à température 0, une note ne change que
+# si le fichier du modèle, sa perplexité (l'alarme des calculs), les questions ou le code de notation changent.  Tout est
+# repassé le premier lundi du mois, sauf si un passage complet a moins de 14 jours, ou avec BENCH_FULL=1.
+NOTES=$HEBDO/notes.json DOC_NOTES=$HEBDO/notes-documents.json FULL_MARK=$HEBDO/notes-completes
+FRESH=${BENCH_FULL:-0}
+if [ "$(date +%u)" = 1 ] && [ "$(date +%-d)" -le 7 ] \
+  && [ -z "$(find "$FULL_MARK" -mtime -14 2>/dev/null)" ]; then FRESH=1; fi
+[ -f "$NOTES" ] || FRESH=1
+GRADING=$(cd "$ROOT" && cat bench/epreuve_core.* bench/epreuve_main.cpp bench/probe_* bench/evaluators.* bench/cyber_score.* \
+  bench/coverage_matrix.* bench/data/packs/*.json bench/data/frameworks.json tests/engine_chat.cpp host/spotlight.cpp \
+  | shasum -a 256 | cut -c1-16)
+note_key() {  # $1 id, $2 fichier, $3 questions ; vide sans perplexité mesurée : le modèle repasse
+  local p
+  p=$(awk -F'|' -v id="$1" '$1 == "ppl" && $2 == id {v = $3} END {print v}' "$RAW")
+  [ -n "$p" ] || return 0
+  echo "$(basename "$2") $(bytes_of "$2") $(stat -f %m "$2") $p $GRADING $(shasum -a 256 < "$3" | cut -c1-16)"
+}
+note_options() {  # $1 fichier des notes, $2 id, $3 fichier du modèle, $4 questions : les options d'epreuve, dans NOTE_ARGS
+  NOTE_ARGS=()
+  [ -z "$TRIAL" ] || return 0
+  NOTE_ARGS=(--notes "$1" --key "$(note_key "$2" "$3" "$4")")
+  [ "$FRESH" = 1 ] && NOTE_ARGS+=(--fresh)
+  return 0
+}
 campaign() {  # $1 : 1 quand llama.cpp et MLX mesurent aussi le modèle de référence ; puis les modèles
-  local with_ref=$1 r n entry name file id image out note p
+  local with_ref=$1 r n entry name file id image out note kept p
   shift
   for ((r = 1; r <= ROUNDS; ++r)); do
     for entry in "$@"; do
@@ -177,11 +201,14 @@ campaign() {  # $1 : 1 quand llama.cpp et MLX mesurent aussi le modèle de réf�
     IFS='|' read -r _ name file id image <<< "$entry"
     grep -q "^$id|.*|nonlu$" "$RAW" && continue
     echo "épreuve : $name"
-    out=$("$ROOT/build/macos-gulliver/bin/epreuve" "$file" --json "$OUTDIR/epreuve-$STAMP-$id.json" \
+    note_options "$NOTES" "$id" "$file" "$TOOLS/epreuve_questions.json"
+    out=$("$ROOT/build/macos-gulliver/bin/epreuve" "$file" --json "$OUTDIR/epreuve-$STAMP-$id.json" ${NOTE_ARGS[@]+"${NOTE_ARGS[@]}"} \
       --cyber "$CYBER_JSON" --id "$id" --cyber-detail "$OUTDIR/sondes-$STAMP-$id.json" 2>&1)
     printf '== épreuve %s\n%s\n' "$id" "$out" >> "$LOG"
     note=$(printf '%s\n' "$out" | sed -n 's/^epreuve: \([0-9]*\) .*/\1/p' | tail -1)
     [ -n "$note" ] && echo "quiz|$id|$note" >> "$RAW"
+    kept=$(printf '%s\n' "$out" | sed -n 's/^repris: \([0-9-]*\)$/\1/p')
+    [ -n "$kept" ] && echo "repris|$id|$kept" >> "$RAW"
   done
   if [ "$with_ref" = 1 ]; then
     if [ -n "$LLAMA_PPL" ] && [ -f "$REF_FILE" ]; then
@@ -262,6 +289,27 @@ elif [ ${#BIG[@]} -gt 0 ]; then
   fi
   restore_service
 fi
+# Les questions sur des documents en français (9.38.0, demande de l'humain, 2026-12-30) : tools/epreuve_documents.json, aux
+# quatre meilleurs de l'épreuve (à égalité, les plus rapides) et aux modèles du service.  Sans les « abliterated », ni les
+# modèles trop gros à côté du service.
+BEST=$(for entry in ${SMALL[@]+"${SMALL[@]}"}; do
+    IFS='|' read -r _ name file id _ <<< "$entry"
+    case "$name" in *[Aa]bliterated*) continue ;; esac
+    awk -F'|' -v id="$id" -v file="$file" '$1 == "quiz" && $2 == id {q = $3; seen = 1}
+      $1 == id && $4 == 512 && $5 == "q8" {w += $7; ++n} END {if (seen) printf "%s|%.1f|%s|%s\n", q, n ? w / n : 0, id, file}' "$RAW"
+  done | sort -t'|' -k1,1nr -k2,2nr \
+  | awk -F'|' -v active=" $ACTIVE_ALL " 'NR <= 4 || index(active, " " $3 " ") {print $3 "|" $4}')
+while IFS='|' read -r id file; do
+  [ -n "$id" ] || continue
+  echo "questions sur documents : $id"
+  note_options "$DOC_NOTES" "$id" "$file" "$TOOLS/epreuve_documents.json"
+  out=$("$ROOT/build/macos-gulliver/bin/epreuve" "$file" --questions "$TOOLS/epreuve_documents.json" --id "$id" ${NOTE_ARGS[@]+"${NOTE_ARGS[@]}"} \
+    --json "$OUTDIR/documents-$STAMP-$id.json" 2>&1 < /dev/null)
+  printf '== documents %s\n%s\n' "$id" "$out" >> "$LOG"
+  note=$(printf '%s\n' "$out" | sed -n 's/^epreuve: \([0-9]*\) .*/\1/p' | tail -1)
+  invented=$(printf '%s\n' "$out" | sed -n 's/^inventions: \([0-9]*\)\/\([0-9]*\)$/\1|\2/p' | tail -1)
+  [ -n "$note" ] && [ -n "$invented" ] && echo "docs|$id|$note|$invented" >> "$RAW"
+done <<< "$BEST"
 # Les mesures « comme un utilisateur » (programme bench_service), par le service, sur le modèle de référence : un service
 # d'essai isolé et llama-server, jamais le service de l'utilisateur.  La température et la charge restent relevées.
 SERVICE_JSON=""
@@ -278,6 +326,7 @@ RAG_JSON=""
 if [ -z "$TRIAL" ] && "$ROOT/build/macos-gulliver/bin/test_rag" --json "$OUTDIR/rag-$STAMP.json" >> "$LOG" 2>&1; then
   RAG_JSON=$OUTDIR/rag-$STAMP.json
 fi
+[ -z "$TRIAL" ] && [ "$FRESH" = 1 ] && touch "$FULL_MARK"
 kill "$SAMPLER" 2>/dev/null
 LOAD_END=$(sysctl -n vm.loadavg)
 TEMP_END=$(chip_temp)

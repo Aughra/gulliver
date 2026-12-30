@@ -4,6 +4,11 @@
 
 ## État actuel
 
+- **2026-12-30 : 9.38.0, mesure du lundi allégée**. Mesure de la semaine faite ce jour (`build/bench/hebdo/mesures.md`), service en
+  9.38.0. Plan et décisions : `logs/plan-epreuve-documents.md`. En cours : Marlin-4B contre Qwen3.5-4B (`build/bench/essai`), puis
+  l'épreuve sur documents aux meilleurs modèles, puis remplir `notes.json` et `notes-completes` avant le lundi 4 janvier.
+  À corriger : un modèle du catalogue en plusieurs parts de Hugging Face est recollé en un fichier que le moteur refuse
+  (`qwen4-35b-a3b`) ; la version d'unsloth, en deux fichiers, marche.
 - **2026-12-28 : 9.37.1, seuils de la bibliothèque reliée relevés** (0,55 ; mails 0,60). Copie complète (142 591 passages), seuils
   confirmés, test complet vert, service relancé en 9.37.1 à 21 h 39, épisode 101 écrit. Limite connue : NIS 1 passe devant NIS 2
   (`logs/plan-bibliotheque-externe.md`). Ensuite : leçons du maître (380 restantes, après 20 min de calme).

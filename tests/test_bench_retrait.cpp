@@ -87,6 +87,27 @@ int main()
               p.entry["projector"].str() == "mmproj-Essai.gguf", "de quoi remettre un modèle de Hugging Face");
     check(p.entry["quiz"].is_null() && p.entry["write_512"].is_null(), "sans note ni vitesse : null");
 
+    // Tous ceux qui ont moins de 50 à l'épreuve (9.38.0), même quand un retrait a déjà eu lieu cette semaine.
+    const json week = parse(R"j([{"id": "autre", "name": "Autre", "date": "2026-11-26 08:30"}])j");
+    auto all = gulliver::plan_removals(parse(R"j({"remove": {"id": "vieux", "quiz": 2},
+        "remove_low": [{"id": "hf-essai", "quiz": 18}, {"id": "vieux", "quiz": 2}, {"id": "granite", "quiz": 30}]})j"),
+        week, models, now);
+    check(all.size() == 3 && all[0].id == "hf-essai" && all[0].what == action::remove && all[1].id == "vieux"
+          && all[1].what == action::remove && all[2].what == action::active,
+          "tous les modèles sous 50 partent, une seule fois chacun, sauf l'actif");
+    check(all[0].entry["why"].str() == "moins de 50 à l'épreuve", "la raison du retrait est dite");
+    all = gulliver::plan_removals(parse(R"j({"remove": {"id": "vieux", "quiz": 60}, "remove_low": []})j"), week, models, now);
+    check(all.size() == 1 && all[0].what == action::this_week, "sans modèle sous 50, un seul retrait par semaine");
+    all = gulliver::plan_removals(parse(R"j({"remove": {"id": "vieux", "unread": true}, "remove_low": [{"id": "hf-essai", "quiz": 18}]})j"),
+        json::array(), models, now);
+    check(all.size() == 2 && all[1].id == "vieux" && all[1].what == action::remove, "un modèle illisible part en plus");
+    all = gulliver::plan_removals(json::object(), json::array(), models, now);
+    check(all.size() == 1 && all[0].what == action::nothing, "rien à retirer se dit une fois");
+    json busy = models;
+    busy["loaded"] = parse(R"j(["vieux"])j");
+    all = gulliver::plan_removals(parse(R"j({"remove_low": [{"id": "vieux", "quiz": 2}]})j"), json::array(), busy, now);
+    check(all.size() == 1 && all[0].what == action::active, "un modèle chargé pour un profil est laissé");
+
     std::printf("test_bench_retrait: %s\n", failures == 0 ? "all tests passed" : (std::to_string(failures) + " tests failed").c_str());
     return failures == 0 ? 0 : 1;
 }

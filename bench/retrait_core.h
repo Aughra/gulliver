@@ -18,6 +18,7 @@
 
 #include <ctime>
 #include <string>
+#include <vector>
 
 #include "../common/json.h"
 
@@ -30,7 +31,7 @@ namespace gulliver
             nothing,         // rien dans « remove »
             this_week,       // un retrait a déjà eu lieu cette semaine
             absent,          // le modèle n'est plus installé
-            active,          // le modèle sert à un rôle : laissé
+            active,          // le modèle sert à un rôle ou à un profil : laissé
             remove           // à retirer : entry est la ligne de retires.json
         };
         action what = action::nothing;
@@ -42,6 +43,12 @@ namespace gulliver
 
     // Ce qu'il faut faire du modèle désigné par advice["remove"], à la date now (heure locale).
     retrait_plan plan_removal(const json& advice, const json& removed, const json& models, std::time_t now);
+
+    /*
+        Tous les retraits de la semaine (9.38.0) : les modèles de advice["remove_low"] (moins de 50 à l'épreuve), sans
+        limite par semaine, puis celui de advice["remove"] s'il n'en fait pas partie.  Rend au moins une décision.
+    */
+    std::vector<retrait_plan> plan_removals(const json& advice, const json& removed, const json& models, std::time_t now);
 
     // La date « AAAA-MM-JJ HH:MM » de now, en heure locale, comme dans retires.json.
     std::string removal_date(std::time_t now);

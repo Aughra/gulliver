@@ -110,6 +110,39 @@ int main()
     check(gulliver::epreuve_score(output, forty).score == 8, "3 sur 40 : 7,5 arrondi au pair, 8");
     check(gulliver::epreuve_prefix("élève", 3) == "élè", "un préfixe compte les caractères, pas les octets");
 
+    // Le jeu sur documents (9.38.0) : chaque question porte ses extraits et la consigne, et les inventions se comptent.
+    const auto docs = gulliver::load_epreuve_questions(std::string(GULLIVER_SOURCE_DIR) + "/tools/epreuve_documents.json");
+    check(docs.size() == 30, "les 30 questions sur documents se lisent");
+    std::string silent = "journal", inventing = "journal";
+    int absent = 0;
+    for (const auto& d : docs)
+    {
+        check(d.question.rfind("<excerpts>\n<excerpt document=\"", 0) == 0
+                  && d.question.find("</excerpts>\n\n") != std::string::npos
+                  && d.question.find("Réponse : introuvable") != std::string::npos,
+            "extraits et consigne : " + d.id);
+        silent += "\n=== " + d.question + "\nRéponse : introuvable\n--- {}";
+        inventing += "\n=== " + d.question + "\nRéponse : 12\n--- {}";
+        if (d.theme == "absent") ++absent;
+    }
+    const auto s = gulliver::epreuve_score(silent + "\n", docs), v = gulliver::epreuve_score(inventing + "\n", docs);
+    check(absent == 8 && s.absent == 8 && s.invented == 0 && s.right == 8, "« introuvable » partout : 8 justes, rien d'inventé");
+    check(v.invented == 8, "une réponse donnée là où il n'y en a pas compte comme inventée");
+    check(r.absent == 0, "l'épreuve ordinaire ne compte pas d'inventions");
+
+    // Les notes gardées d'une semaine à l'autre (9.38.0).
+    json notes;
+    json::parse(R"({"m":{"key":"k1","date":"2026-12-30","score":88,"right":35,"total":40},
+        "c":{"key":"k1","date":"2026-12-30","score":88,"right":35,"total":40,"cyber":{"level":7}},
+        "sans-date":{"key":"k1","score":88,"total":40}})", notes);
+    check(gulliver::epreuve_kept_note(notes, "m", "k1", false)["score"].as_double() == 88, "même empreinte : la note est reprise");
+    check(!gulliver::epreuve_kept_note(notes, "m", "k2", false).is_object(), "autre empreinte : le modèle repasse");
+    check(!gulliver::epreuve_kept_note(notes, "m", "", false).is_object(), "sans empreinte : le modèle repasse");
+    check(!gulliver::epreuve_kept_note(notes, "neuf", "k1", false).is_object(), "un nouveau modèle passe l'épreuve");
+    check(!gulliver::epreuve_kept_note(notes, "m", "k1", true).is_object(), "sans note de cybersécurité : le modèle repasse");
+    check(gulliver::epreuve_kept_note(notes, "c", "k1", true)["cyber"]["level"].as_double() == 7, "la note de cybersécurité est reprise");
+    check(!gulliver::epreuve_kept_note(notes, "sans-date", "k1", false).is_object(), "une note sans date ne se reprend pas");
+
     std::printf("test_bench_epreuve: %s\n", failures == 0 ? "all tests passed" : (std::to_string(failures) + " tests failed").c_str());
     return failures == 0 ? 0 : 1;
 }

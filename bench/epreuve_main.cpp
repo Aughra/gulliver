@@ -14,6 +14,15 @@
     de Gulliver (par défaut celui de ce programme).  Au bout de --timeout secondes (900 par défaut), le moteur est
     arrêté et ce qu'il a déjà écrit est noté.  Code 1 si aucune réponse n'a été lue.
 
+    Avec un jeu de questions sur documents (--questions tools/epreuve_documents.json, 9.38.0), la ligne
+    « inventions: <n>/<absentes> » compte les questions sans réponse dans leurs extraits auxquelles le modèle en a
+    pourtant donné une.
+
+    Avec --notes notes.json --id ID --key EMPREINTE (9.38.0), la note déjà rangée sous ID est reprise si son empreinte est
+    la même (« repris: <date> » suit la note), sans charger le modèle ; sinon l'épreuve passe et sa note y est rangée.
+    --fresh repasse l'épreuve sans regarder la note gardée.  L'appelant fait l'empreinte de tout ce qui peut changer une
+    note : le fichier du modèle, sa perplexité, les questions et le code de notation (tools/bench_modeles.sh).
+
     Avec --cyber (Gulliver 7.22.0), le modèle passe aussi les 32 sondes de cybersécurité de bench/data/packs (voir
     cyber_campaign) : sa note est rangée sous ID dans notes.json, que lit l'option --cyber du conseil, et la ligne
     « cyber: <niveau>/10 <note>/100 <échecs>/<sondes> <secondes> » s'ajoute ; --cyber-detail garde chaque sonde, son
@@ -26,6 +35,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <ctime>
 #include <string>
 #include <vector>
 
@@ -226,7 +236,8 @@ namespace
 
 int main(int argc, char** argv)
 {
-    std::string model, json_path, raw_path, cyber_path, cyber_id, cyber_detail;
+    std::string model, json_path, raw_path, cyber_path, cyber_id, cyber_detail, notes_path, notes_key;
+    bool fresh = false;
     std::string questions_path = gulliver::join_path(GULLIVER_SOURCE_DIR, "tools/epreuve_questions.json");
     int timeout = 900;
     int budget = 1024;   // tokens de raisonnement au plus ; la réponse garde 1 024 tokens de plus
@@ -242,16 +253,19 @@ int main(int argc, char** argv)
         else if (a == "--cyber" && value) cyber_path = argv[++i];
         else if (a == "--id" && value) cyber_id = argv[++i];
         else if (a == "--cyber-detail" && value) cyber_detail = argv[++i];
+        else if (a == "--notes" && value) notes_path = argv[++i];
+        else if (a == "--key" && value) notes_key = argv[++i];
+        else if (a == "--fresh") fresh = true;
         else if (a.rfind("--", 0) != 0 && model.empty()) model = a;
         else
         {
-            std::fprintf(stderr, "usage: epreuve MODEL.gguf [--json OUT] [--questions FILE] [--timeout S] [--budget N] [--raw OUT] [--cyber FILE --id ID [--cyber-detail OUT]]\n");
+            std::fprintf(stderr, "usage: epreuve MODEL.gguf [--json OUT] [--questions FILE] [--timeout S] [--budget N] [--raw OUT] [--cyber FILE --id ID [--cyber-detail OUT]] [--notes FILE --id ID --key KEY [--fresh]]\n");
             return 2;
         }
     }
     if (model.empty())
     {
-        std::fprintf(stderr, "usage: epreuve MODEL.gguf [--json OUT] [--questions FILE] [--timeout S] [--budget N] [--raw OUT] [--cyber FILE --id ID [--cyber-detail OUT]]\n");
+        std::fprintf(stderr, "usage: epreuve MODEL.gguf [--json OUT] [--questions FILE] [--timeout S] [--budget N] [--raw OUT] [--cyber FILE --id ID [--cyber-detail OUT]] [--notes FILE --id ID --key KEY [--fresh]]\n");
         return 2;
     }
     const std::vector<gulliver::epreuve_question> questions = gulliver::load_epreuve_questions(questions_path);
@@ -260,6 +274,31 @@ int main(int argc, char** argv)
         std::fprintf(stderr, "epreuve: no questions in %s\n", questions_path.c_str());
         return 2;
     }
+    // Range note sous id dans le fichier path (un objet { id : note }).
+    auto store = [](const std::string& path, const std::string& id, const json& note) {
+        json all = load_json(path);
+        if (!all.is_object()) all = json::object();
+        all[id] = note;
+        if (!gulliver::write_file_atomic(path, all.dump_formatted(1)))
+            std::fprintf(stderr, "epreuve: cannot write %s\n", path.c_str());
+    };
+    const std::string note_id = cyber_id.empty() ? j_model_name(model) : cyber_id;
+    if (!notes_path.empty() && !fresh)
+    {
+        const json kept = gulliver::epreuve_kept_note(load_json(notes_path), note_id, notes_key, !cyber_path.empty());
+        if (kept.is_object())
+        {
+            std::printf("epreuve: %d %d/%d 0\n", static_cast<int>(kept["score"].as_double()),
+                static_cast<int>(kept["right"].as_double()), static_cast<int>(kept["total"].as_double()));
+            if (kept["absent"].as_double() > 0)
+                std::printf("inventions: %d/%d\n", static_cast<int>(kept["invented"].as_double()),
+                    static_cast<int>(kept["absent"].as_double()));
+            std::printf("repris: %s\n", kept["date"].str().c_str());
+            if (!cyber_path.empty()) store(cyber_path, note_id, kept["cyber"]);
+            return 0;
+        }
+    }
+    json note = json::object();   // ce qui sera gardé dans notes_path
     std::string build;
     if (const char* env = std::getenv("EPREUVE_BUILD"); env && *env) build = env;
     else build = gulliver::parent_path(gulliver::parent_path(gulliver::executable_path()));   // build/macos-gulliver
@@ -275,6 +314,15 @@ int main(int argc, char** argv)
         std::fprintf(stderr, "epreuve: cannot write %s\n", raw_path.c_str());
 
     const gulliver::epreuve_result r = gulliver::epreuve_score(out, questions);
+    /*
+        Aucune réponse lue : le moteur n'a pas ouvert le modèle, ou s'est arrêté.  Ce n'est pas un zéro, qui ferait
+        retirer le modèle du disque comme un mauvais élève (constaté le 2026-12-30 sur deux fichiers de Qwen 4).
+    */
+    if (!r.any_answer)
+    {
+        std::printf("epreuve: aucune réponse, pas de note\n");
+        return 1;
+    }
     for (const json& d : r.details.elements())
     {
         std::string id = d["id"].str();
@@ -295,21 +343,18 @@ int main(int argc, char** argv)
             std::fprintf(stderr, "epreuve: cannot write %s\n", json_path.c_str());
     }
     std::printf("epreuve: %d %d/%d %.0f\n", r.score, r.right, r.total, std::nearbyint(seconds));
+    if (r.absent > 0) std::printf("inventions: %d/%d\n", r.invented, r.absent);
     if (!cyber_path.empty())
     {
         // La note de cybersécurité du modèle, rangée sous son identifiant dans cyber_path (un objet { id : note }),
         // que lit l'option --cyber du conseil.
-        const std::string id = cyber_id.empty() ? j_model_name(model) : cyber_id;
         gulliver::cyber_grade grade;
         json detail;
         const auto c0 = std::chrono::steady_clock::now();
         if (cyber_campaign(build, model, timeout, grade, detail))
         {
-            json all = load_json(cyber_path);
-            if (!all.is_object()) all = json::object();
-            all[id] = grade.to_json();
-            if (!gulliver::write_file_atomic(cyber_path, all.dump_formatted(1)))
-                std::fprintf(stderr, "epreuve: cannot write %s\n", cyber_path.c_str());
+            store(cyber_path, note_id, grade.to_json());
+            note["cyber"] = grade.to_json();
             if (!cyber_detail.empty() && !gulliver::write_file_atomic(cyber_detail, detail.dump_formatted(1)))
                 std::fprintf(stderr, "epreuve: cannot write %s\n", cyber_detail.c_str());
             const double cs = std::chrono::duration<double>(std::chrono::steady_clock::now() - c0).count();
@@ -318,5 +363,22 @@ int main(int argc, char** argv)
         }
         else std::printf("cyber: none\n");
     }
-    return r.any_answer ? 0 : 1;
+    // Des sondes qui n'ont pas abouti ne se gardent pas : le modèle repassera.
+    if (!notes_path.empty() && !notes_key.empty() && (cyber_path.empty() || note["cyber"].is_object()))
+    {
+        char day[16];
+        const std::time_t now = std::time(nullptr);
+        std::tm tm{};
+        localtime_r(&now, &tm);
+        std::strftime(day, sizeof(day), "%Y-%m-%d", &tm);
+        note["key"] = notes_key;
+        note["date"] = day;
+        note["score"] = r.score;
+        note["right"] = r.right;
+        note["total"] = r.total;
+        note["invented"] = r.invented;
+        note["absent"] = r.absent;
+        store(notes_path, note_id, note);
+    }
+    return 0;
 }

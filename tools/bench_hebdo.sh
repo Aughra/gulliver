@@ -71,9 +71,9 @@ rm -f "$WEEK"
   cat "$HEBDO/historique.md"
 } > "$HEBDO/mesures.md"
 echo "=== $(date '+%Y-%m-%d %H:%M') fini : $HEBDO/mesures.md"
-# Le dernier du classement, retiré de Gulliver (décision de l'humain du 2026-11-24 : « tu le retires seul ») ; la veille
-# ne le retéléchargera plus, et le menu « Modèles retirés » de l'onglet Modèles le remet d'un clic.
-REMOVED=$("$ROOT/build/macos-gulliver/bin/retrait_modeles" "$ROOT/build/gulliver-home" 2>&1 | tail -1)
+# Le dernier du classement (décision de l'humain du 2026-11-24 : « tu le retires seul ») et tous ceux qui ont moins de 50
+# à l'épreuve (demande du 2026-12-30), retirés de Gulliver ; la veille ne les retéléchargera plus, et le menu « Modèles retirés » de l'onglet Modèles les remet d'un clic.
+REMOVED=$("$ROOT/build/macos-gulliver/bin/retrait_modeles" "$ROOT/build/gulliver-home" 2>&1)
 echo "$REMOVED"
 # Le conseil de la semaine, par mail à l'administrateur (décision de l'humain du 2026-11-23 : il décide des modèles
 # qu'on garde) : la section « Conseil » de la semaine, puis le tableau.
@@ -81,7 +81,8 @@ echo "$REMOVED"
   echo "Bonjour,"; echo
   echo "La mesure de la semaine de Gulliver est finie ($WHEN)."; echo
   sed -n '/^### Conseil/,$p' "$HEBDO/$STAMP.md" | sed '/^---$/,$d'
-  case "$REMOVED" in retiré*) echo; echo "Modèle ${REMOVED#retiré : }"; echo "(retiré de Gulliver ce matin)." ;; esac
+  case "$REMOVED" in *"retiré : "*) echo; echo "Retirés de Gulliver ce matin :"; echo "$REMOVED" | sed -n 's/^retiré : /- /p' ;; esac
+  echo; sed -n '/^### Les questions sur des documents/,/^### /p' "$HEBDO/$STAMP.md" | sed '1!{/^### /d;}'
   echo; echo "Le tableau complet :"; echo
   awk '/^\| Modèle \|/{on=1} on && /^\|/{print; next} on{exit}' "$HEBDO/$STAMP.md"
   echo; echo "Le bouton « Choisir » de l'onglet Modèles applique le conseil. Gulliver"
