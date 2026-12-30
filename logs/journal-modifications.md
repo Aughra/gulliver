@@ -1,3 +1,10 @@
+## 2026-12-30 — Préciser la portée de CLAUDE.md
+
+- **Quoi** : `CLAUDE.md` se dit l'autorité sur les autres documents du dépôt, et non sur les consignes générales.
+- **Fichiers** : `CLAUDE.md`, `logs/journal-modifications.md`.
+- **Pourquoi** : les consignes générales disent maintenant qui l'emporte en cas de contradiction : elles pour l'argent, les codes d'accès et GitHub Actions, le projet pour le reste.
+- **Étapes** : phrase corrigée, commit.
+
 ## 2026-12-30 — Alléger CLAUDE.md
 
 - **Quoi** : `CLAUDE.md` passe de 50 à 9 Ko : il garde les règles et interdit d'y écrire de l'historique. Le texte complet d'avant est dans `docs/consignes-detaillees.md`, à lire par section, au besoin.

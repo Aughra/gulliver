@@ -2,7 +2,7 @@
 
 Service de chat local et moteur GGUF pour **Mac Apple Silicon seulement**, avec Pseudalis (anonymisation de documents) à l'intérieur. Issu d'un fork d'Albireo, détaché de l'original.
 
-Ce fichier est l'autorité : contradiction avec un autre document, la signaler puis la résoudre ici. Il porte les règles ; le détail est dans `docs/consignes-detaillees.md` : **chercher la section par son titre (`grep -n '^#'`) et ne lire qu'elle.**
+Ce fichier est l'autorité sur les autres documents du dépôt : contradiction avec l'un d'eux, la signaler puis la résoudre ici. Il porte les règles ; le détail est dans `docs/consignes-detaillees.md` : **chercher la section par son titre (`grep -n '^#'`) et ne lire qu'elle.**
 
 **Au début de chaque session : lire `logs/reprise.md`.**
 
