@@ -1,3 +1,10 @@
+## 2026-12-30 — Ne garder dans CLAUDE.md que ce qui est propre au projet
+
+- **Quoi** : les règles déjà présentes dans les consignes communes de l'humain sont retirées de `CLAUDE.md` ; il reste l'état, les règles et les commandes du projet.
+- **Fichiers** : `CLAUDE.md` (et `docs/consignes-detaillees.md` quand le détail y est rangé).
+- **Pourquoi** : demande de l'humain ; une règle s'écrit à un seul endroit.
+- **Étapes** : comparaison avec les consignes communes, retrait, relecture, commit. Aucun code touché.
+
 ## 2026-12-30 — Un plan et un « go » pour les gros changements
 
 - **Quoi** : petit changement, plan court relu une fois ; gros changement, plan écrit dans `docs/plan-<sujet>.md` même sans demande, retravaillé trois fois (retirer, ajouter, changer), puis « go » de l'humain avant de coder.

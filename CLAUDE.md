@@ -4,22 +4,10 @@ Service de chat local et moteur GGUF pour **Mac Apple Silicon seulement**, avec 
 
 Ce fichier est l'autorité sur les autres documents du dépôt : contradiction avec l'un d'eux, la signaler puis la résoudre ici. Il porte les règles ; le détail est dans `docs/consignes-detaillees.md` : **chercher la section par son titre (`grep -n '^#'`) et ne lire qu'elle.**
 
-**Au début de chaque session : lire `logs/reprise.md`.**
+## Langue
 
-## Historique : JAMAIS dans ce fichier
-
-- **INTERDIT d'écrire de l'historique dans `CLAUDE.md`** : ni date, ni récit, ni « avant c'était… », ni liste de ce qui a été fait. Il dit seulement les règles et l'état actuel.
-- **Une info périmée se remplace, elle ne s'empile pas.** Une règle nouvelle tient en une ou deux lignes ; son détail va dans `docs/consignes-detaillees.md`, qui n'est pas un historique non plus.
-- **Ce qui a été fait, et pourquoi** : `logs/journal-modifications.md`.
-- **Où on en est, ce qui reste à faire** : `logs/reprise.md`, réécrit au fil du travail.
-- **Le détail du code** : git. Ne pas le recopier.
-
-## Langue et réponses
-
-- **Tout en français**, y compris les messages entre deux actions et après une reprise de contexte, même si le résumé est en anglais. Ton doux et concis.
-- Expliquer simplement, avec une comparaison de la vie courante pour chaque mot technique. Sections courtes.
-- Dire l'intention avant le détail, nommer les fichiers touchés. Options : pour, contre, et laquelle est recommandée. Une seule question si c'est ambigu. Pas de flatterie.
 - Commentaires de code, interface, commits et documents en français. En anglais : identifiants, messages de log, consignes internes au modèle.
+- Même après une reprise de contexte, continuer en français.
 
 ## Autonomie
 
@@ -66,34 +54,24 @@ Ce fichier est l'autorité sur les autres documents du dépôt : contradiction a
 - La justesse du GPU se vérifie avec `perplexity_runtime … metal`, jamais en lecture d'un coup.
 - Tout mesurer : `bash tools/bench_macos.sh`. Ne pas mesurer pendant les agents du lundi (1 h et 8 h). Détail et autres bancs : « Construire sur Mac ».
 
-## Méthode
-
-- **Un plan avant tout code** : fichiers, ordre, vérifications, risques. **Petit changement** : plan court, relu une fois, puis coder. **Gros changement** : plan écrit dans `docs/plan-<sujet>.md` même sans demande, retravaillé trois fois (retirer, ajouter, changer ; noter ce que chaque passe a changé), donner le lien et **attendre le « go » de l'humain** avant de coder.
-- Fixer un critère vérifiable. Écrire le minimum. Ne rien toucher hors sujet. Signaler toute dépendance.
-- « Ça marche » seulement si c'est vérifié sur le Mac ; sinon « compilé, pas testé ». Dire franchement les défauts.
-
 ## Sécurité
 
-- Jamais de secret affiché, journalisé ni commité : `~/keys/`, jetons, mots de passe, celui du Bridge compris.
+- Secrets à ne jamais montrer : `~/keys/`, jetons, mots de passe, celui du Bridge compris.
 - Mails de la bibliothèque externe : pour l'administrateur principal seulement, jamais par Internet. Ne jamais en afficher, journaliser ni commiter le texte, l'objet ou l'expéditeur.
 - Chaque route du service est classée, permise ou refusée, dans `cloudflare/`.
-- Ne pas regénérer ni re-signer les clés et les `*.sig` de l'original. Moindre privilège.
-- **Dépôt public** : le seul nom de l'humain est « papy cyber », jamais son vrai nom ni son compte macOS. Fichier neuf : `// Copyright (C) 2026  papy cyber`.
+- Ne pas regénérer ni re-signer les clés et les `*.sig` de l'original.
+- **Dépôt public**. Fichier neuf : `// Copyright (C) 2026  papy cyber`.
 
 ## Git
 
-- Travail sur **`dev`**, poussé sur `origin` (`Aughra/gulliver`). Deux branches seulement, `dev` et `main`. État à garder : tag `archive/<sujet>-<date>`.
+- Travail sur **`dev`**, poussé sur `origin` (`Aughra/gulliver`). Deux branches seulement, `dev` et `main`.
 - **`dev` → `main` seulement à la demande de l'humain**, valable une fois. Jamais de commit ni de push direct sur `main`.
-- Commiter et pousser après chaque unité vérifiée, en français, à l'impératif. Jamais de `--force`, ni de PR vers l'original.
 - Ne jamais fusionner l'original ni rajouter `upstream` ; reprendre une idée à la main et le dire au journal. Ne rien pousser sur `Aughra/gulliver-ancien`.
-- Aucun workflow GitHub Actions sans vrai besoin, jamais à chaque push ou PR, deux fois par jour au plus.
 
-## Documents à tenir, dans la même sous-étape
+## Documents propres au projet, dans la même sous-étape
 
 | Quand | Quoi |
 |---|---|
-| Chaque sous-étape | `logs/reprise.md`, réécrit, le plus récent en haut |
-| Chaque intervention | `logs/journal-modifications.md`, entrée en tête : `## AAAA-MM-JJ — titre`, puis Quoi, Fichiers, Pourquoi, Étapes |
 | Commit qui modifie Gulliver | `build/macos-gulliver/tools/bump_version patch\|minor\|major` (pas pour la doc ou le blog) |
 | Fonction, bouton, réglage | `docs/manuel-gulliver.md` |
 | Route | `web/openapi.json`, écrit à la main |
@@ -104,12 +82,9 @@ Ce fichier est l'autorité sur les autres documents du dépôt : contradiction a
 | Écart avec l'original | `docs/differences-mac-windows.md` |
 | Erreur de l'original ou gain de vitesse | `docs/notes-pour-l-auteur.md` : lire « Les notes pour l'auteur » |
 | Document ajouté | `macos/site-docs/sommaire.json` |
-| Grande étape | un épisode de blog et `web/changelog.md`, même commit |
+| Grande étape | un épisode de blog et `web/changelog.md` (il tient lieu de `CHANGELOG.md`), même commit |
 
 ## Blog
 
-Avant d'écrire un épisode, lire « Le blog du portage » dans `docs/consignes-detaillees.md` (titre, repère de vitesse, sections, marmotte, carnet de bord). Toujours vrai :
+Avant d'écrire un épisode, lire « Le blog du portage » dans `docs/consignes-detaillees.md` (titre, repère de vitesse, sections, marmotte, carnet de bord).
 
-- `blog/NN-titre-court.md`, ajouté à `blog/README.md`. Un épisode paru ne se réécrit pas, sauf erreur de fait.
-- Chiffres et extraits réels ; dire ce qui n'est pas vérifié. Ni e-mail, ni chemin `/Users/`, ni moment de la journée pour situer le travail.
-- À chaque mise à jour du blog, dire à l'humain quelle page, quoi, et donner le lien.
