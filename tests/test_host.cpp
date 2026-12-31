@@ -1848,6 +1848,18 @@ int main(int argc, char** argv)
         json list = json::array();
         list.push_back(volumes);
         list.push_back(invalid);
+        // Le catalogue de l'original donne les tomes comme des morceaux à recoller ; les mêmes, dans le désordre.
+        const auto pasted = [&](const std::string& id, const std::string& a, const std::string& b) {
+            json e = catalog_entry(id, first_part + second_part, official + a);
+            json files = json::array();
+            files.push_back(catalog_entry("part", first_part, official + a)["files"].elements()[0]);
+            files.push_back(catalog_entry("part", second_part, official + b)["files"].elements()[0]);
+            e["files"] = files;
+            return e;
+        };
+        list.push_back(pasted("pasted", "p-00001-of-00002.gguf", "p-00002-of-00002.gguf"));
+        list.push_back(pasted("disorder", "p-00002-of-00002.gguf", "p-00001-of-00002.gguf"));
+        list.push_back(pasted("chunks", "p.gguf.1", "p.gguf.2"));
         catalog["models"] = list;
         db.set_value("catalog", catalog.dump());
         const std::string reserve_dir = gulliver::join_path(work, "reserve-4");
@@ -1943,6 +1955,21 @@ int main(int argc, char** argv)
         check(d["state"].as_string() == "done" && read_text(two) == second_part
             && official_count("v1.bin") == asked && official_count("v2.bin") > asked_two,
             "only the missing file is asked for again");
+
+        official_serve("p-00001-of-00002.gguf", first_part);
+        official_serve("p-00002-of-00002.gguf", second_part);
+        check(m.start_download("pasted", started), "the download of parts listed as pieces starts");
+        d = wait_download(m, "pasted");
+        check(d["state"].as_string() == "done" && installed(db, "pasted", im) && im.parts.size() == 1
+            && im.file == gulliver::join_path(m.models_dir(), "pasted-00001-of-00002.gguf")
+            && read_text(im.file) == first_part && read_text(im.parts[0].file) == second_part
+            && im.size == first_part.size() + second_part.size(),
+            "parts the catalog lists as pieces of a file are installed side by side (" + d.dump() + ")");
+        size_t left_alone = 0;
+        const json listed = m.overview("fr");
+        for (const auto& e : listed["models"].elements())
+            left_alone += (e["id"].as_string() == "disorder" || e["id"].as_string() == "chunks") && e["files"].size() == 2;
+        check(left_alone == 2, "pieces without the names of parts, or in another order, stay the pieces of one file");
         m.stop();
 
         // Une base d'avant les tomes, sans leur colonne : ses modèles restent, et la colonne revient.

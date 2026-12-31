@@ -2,7 +2,7 @@
 
 *Un assistant de discussion qui tourne sur le Mac lui-même : les modèles, les documents et les conversations restent à la maison.*
 
-Version décrite : **Gulliver 9.38.1**. Ce manuel dit comment se servir de Gulliver ; la façon dont il est construit est dans le [mémo du portage](memo-portage-macos-arm64.md), et son histoire dans le [blog](../blog/README.md).
+Version décrite : **Gulliver 9.38.2**. Ce manuel dit comment se servir de Gulliver ; la façon dont il est construit est dans le [mémo du portage](memo-portage-macos-arm64.md), et son histoire dans le [blog](../blog/README.md).
 
 ---
 
@@ -199,7 +199,7 @@ Si un fichier de modèle change après son installation (fichier remplacé, abî
 
 **Les très gros modèles** (depuis la 9.25.0). Tous les modèles chargés ensemble ne peuvent pas dépasser 70 % de la mémoire du Mac (48 Go sur 64) : le reste sert aux conversations, à macOS et aux autres programmes. Un modèle qui n'y tient pas à côté des autres est refusé, et les autres continuent de répondre. Un modèle qui dépasse cette limite à lui seul est refusé aussi. « Choisir » propose alors de mettre les autres au repos ; si le gros modèle ne se charge pas, ils sont remis en service. Mistral 5 Nano (41 Go) est dans ce cas : il se charge en une minute environ quand il est seul, en plusieurs minutes quand d'autres programmes occupent déjà la mémoire.
 
-**Les modèles en plusieurs fichiers** (depuis la 9.27.0). Les plus gros modèles sont publiés en plusieurs fichiers, comme un roman en plusieurs tomes : `…-00001-of-00002.gguf`, puis `…-00002-of-00002.gguf`. Gulliver n'en montre qu'une ligne, avec le nombre de fichiers et la taille totale. Un téléchargement les prend l'un après l'autre ; pour la bibliothèque du Mac, mettez-les tous dans le même dossier, sans changer leurs noms. S'il en manque un, la ligne le dit et le modèle ne se charge pas. Valider, supprimer ou vérifier le modèle vaut pour tous ses fichiers. Qwen 4 35B A3B (35 Go, deux fichiers) est dans ce cas.
+**Les modèles en plusieurs fichiers** (depuis la 9.27.0). Les plus gros modèles sont publiés en plusieurs fichiers, comme un roman en plusieurs tomes : `…-00001-of-00002.gguf`, puis `…-00002-of-00002.gguf`. Gulliver n'en montre qu'une ligne, avec le nombre de fichiers et la taille totale. Un téléchargement les prend l'un après l'autre ; pour la bibliothèque du Mac, mettez-les tous dans le même dossier, sans changer leurs noms. S'il en manque un, la ligne le dit et le modèle ne se charge pas. Valider, supprimer ou vérifier le modèle vaut pour tous ses fichiers. Qwen 4 35B A3B (35 Go, deux fichiers) est dans ce cas. Le GPU ne lit que le premier tome : si les poids sont dans les suivants, comme pour le Qwen4 35B A3B du catalogue, le modèle marche, mais plus lentement, calculé par le processeur (25 jetons par seconde, contre 48 pour la version d'unsloth du même modèle).
 
 **Olala 1.0 mini** (depuis la 9.28.0). Ce petit modèle français d'OVHcloud (6,3 Go) répond, raisonne et appelle des outils. Gulliver le calcule sur le GPU depuis la 9.29.0. Il écrit autour de 100 tokens par seconde. Une conversation ne peut pas dépasser 32 768 tokens. Il ne lit pas les images.
 

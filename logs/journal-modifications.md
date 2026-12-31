@@ -1,3 +1,12 @@
+## 2026-12-31 — Ouvrir le Qwen4 du catalogue, et écrire deux fois plus vite après un long texte avec Realtime1 (9.38.2)
+
+- **Quoi** : les fichiers d'un modèle que le catalogue donne en tomes restent séparés au lieu d'être recollés. L'attention d'écriture des têtes de 256 valeurs groupées par huit (Qwen 3.5 et 3.6 à experts) passe par le noyau rapide du GPU.
+- **Fichiers** : `host/models.cpp`, `tests/test_host.cpp`, `engine/metal_device.cpp`, `engine/model_config.cpp`, `tests/test_model_file.cpp`, notes pour l'auteur (remarque 41, changement 96), notes de version, manuel.
+- **Pourquoi** : demande de l'humain. Le fichier recollé contenait trois GGUF bout à bout ; les empreintes des trois parties sont celles du catalogue. Realtime1 mesuré sur le service en marche, trois passages en alternance avec llama.cpp : lecture 266 (premier passage, sans doute relu du disque), 693 et 689 jetons/s contre 1 207 à 1 217 ; écriture 28 contre 54 à 57.
+- **Étapes** : écriture après 32 768 jetons 28,0 puis 51,5 jetons/s ; 12 288, 42 puis 59 ; 4 096, 56 puis 61. Lecture inchangée. Perplexité jeton par jeton 5,5755 puis 5,5738, référence du processeur 5,5721. **Reste** : la lecture de Realtime1, 1,7 fois plus lente que llama.cpp, et ce dès 512 jetons.
+- **Limite** : ce Qwen4 a un premier tome sans aucun poids (le contrôle du nombre de couches le refusait, corrigé). Le GPU ne prend que le premier tome : il est calculé par le processeur, 25 jetons/s, contre 48 pour la version d'unsloth.
+- **Vu au passage** : `bench_service` échoue (500) quand le service garde déjà Realtime1 : il clone le modèle, soit deux fois 20 Go, et le moteur refuse d'entamer les 8 derniers Go. L'erreur de la mesure du 30 décembre venait de là.
+
 ## 2026-12-31 — Reposer les réponses interrompues, et 40 questions sur documents (9.38.1)
 
 - **Quoi** : une réponse interrompue par le moteur est reposée par 4, puis seule ; s'il en reste, le modèle n'a pas de note. L'épreuve sur documents passe de 30 à 40 questions, dont dix plus dures. Une question refusait « cinq » écrit en lettres.

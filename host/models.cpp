@@ -615,6 +615,56 @@ namespace gulliver
             return out;
         }
 
+        /*
+            Le catalogue de l'original donne les tomes d'un modèle publié en plusieurs fichiers comme des morceaux à
+            recoller (« files »).  Recollés, le moteur ne les ouvre pas : l'entrée est lue comme un modèle en tomes
+            séparés (« splits »), dès que ses morceaux portent, dans l'ordre, les noms « -00001-of-0000N.gguf » et
+            leurs empreintes.  Sinon elle reste telle quelle.  Le texte signé, gardé dans la base, ne change pas.
+        */
+        json with_split_files(const json& entry)
+        {
+            const auto& files = entry["files"].elements();
+            if (files.size() < 2 || entry["splits"].size() > 0) return entry;
+            std::string stem;
+            json splits = json::array();
+            for (size_t i = 0; i < files.size(); ++i)
+            {
+                std::string from;
+                int no = 0, count = 0;
+                if (!split_name_of(files[i]["url"].as_string(), from, no, count) || static_cast<size_t>(no) != i + 1
+                    || static_cast<size_t>(count) != files.size() || (i > 0 && from != stem)
+                    || files[i]["sha256"].as_string().size() != 64 || files[i]["size"].as_int(0) <= 0)
+                    return entry;
+                stem = from;
+                json part = json::object();
+                part["size"] = files[i]["size"];
+                part["sha256"] = files[i]["sha256"];
+                json of = json::array();
+                of.push_back(files[i]);
+                part["files"] = of;
+                splits.push_back(part);
+            }
+            json out = entry;
+            const json& first = splits.elements()[0];
+            for (const char* key : { "size", "sha256", "files" }) out[key] = first[key];
+            json further = json::array();
+            for (size_t i = 1; i < splits.size(); ++i) further.push_back(splits.elements()[i]);
+            out["splits"] = further;
+            return out;
+        }
+
+        void read_split_files(json& catalog)
+        {
+            for (const char* list : { "models", "embedding_models" })
+            {
+                const json& kept = static_cast<const json&>(catalog)[list];
+                if (!kept.is_array()) continue;
+                json entries = json::array();
+                for (const auto& e : kept.elements()) entries.push_back(with_split_files(e));
+                catalog[list] = entries;
+            }
+        }
+
         // La taille de tous les fichiers d'une entrée.
         unsigned long long entry_size(const json& entry)
         {
@@ -649,6 +699,7 @@ namespace gulliver
         catalog_ = json::parse_or_null(kept);
         if (!catalog_.is_object()) catalog_ = json::object();
         catalog_signed_ = verify_signature(kept, db_.value("catalog_sig", ""), catalog_key());
+        read_split_files(catalog_);
         index_signed_hashes();
         approval_.reset(new approval_key(db_));
         custom_ = json::parse_or_null(db_.value("custom_catalog", "[]"));
@@ -807,6 +858,7 @@ namespace gulliver
             error = "the catalog is not valid: " + error;
             return false;
         }
+        read_split_files(c);
         {
             std::lock_guard<std::mutex> lock(m_);
             catalog_state_ = "ok";

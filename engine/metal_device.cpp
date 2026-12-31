@@ -1596,6 +1596,14 @@ namespace gulliver
                 gr.l.heads *= 2;
                 gr.rep /= 2;
             }
+        // Huit têtes de 256 valeurs (Qwen3.5 et 3.6 à experts) : attention_dec n'a pas cette forme (sa mémoire de
+        // threadgroup dépasserait 32 Ko), et attention_part est bien plus lent.  Partagées en deux fois quatre, toujours.
+        if (dec_split && l0.hd == 256 && gr.rep == 8)
+        {
+            gr.kv_div *= 2;
+            gr.l.heads *= 2;
+            gr.rep = 4;
+        }
         const unsigned rep = gr.rep;
         const kv_layout& l = gr.l;
         int kernel = attention_kernel(rep, l.hd);

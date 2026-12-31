@@ -184,7 +184,7 @@ namespace gulliver
 
             c.mistral5 = true;
             c.n_layers = bounded_int(g, a + ".block_count", 0, 1, max_layers);
-            if (static_cast<size_t>(c.n_layers) > f.reader().tensors().size())
+            if (static_cast<size_t>(c.n_layers) > f.tensors().size())
                 throw std::runtime_error("the model metadata announces more layers than the file holds");
             if (bounded_int(g, a + ".nextn_predict_layers", 0, 0, max_layers) > 0)
                 refuse("holds its draft layers in the same file");
@@ -294,7 +294,7 @@ namespace gulliver
 
             c.olala = true;
             c.n_layers = bounded_int(g, a + ".block_count", 0, 1, max_layers);
-            if (static_cast<size_t>(c.n_layers) > f.reader().tensors().size())
+            if (static_cast<size_t>(c.n_layers) > f.tensors().size())
                 throw std::runtime_error("the model metadata announces more layers than the file holds");
             c.d_model = bounded_int(g, a + ".embedding_length", 0, 1, max_width);
             c.rms_eps = finite_double(g, a + ".attention.layer_norm_rms_epsilon", 1e-6);
@@ -430,7 +430,7 @@ namespace gulliver
         c.n_nextn = bounded_int(g, a + ".nextn_predict_layers", 0, 0, c.n_layers - 1);
         c.n_layers -= c.n_nextn;
         // Chaque couche contient ses propres tenseurs.
-        if (static_cast<size_t>(c.n_layers) > g.tensors().size())
+        if (static_cast<size_t>(c.n_layers) > f.tensors().size())
             throw std::runtime_error("the model declares more layers than it holds tensors");
         c.n_heads = bounded_int(g, a + ".attention.head_count", 0, 1, max_heads);
         if (lfm2)

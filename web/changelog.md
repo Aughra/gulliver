@@ -2,6 +2,24 @@
 
 Gulliver, le service de chat local pour macOS sur puce Apple, dérivé d'Albireo Community Edition (Cydral Technology) et maintenu par papy cyber. Les numéros suivent la gestion sémantique des versions : majeur pour une rupture, mineur pour une fonction nouvelle, correctif pour une correction. Les versions sont présentées de la plus récente à la plus ancienne. (Les sections antérieures à la 6.0.0 nomment le service « Albireo », son nom avant le renommage.)
 
+## 9.38.2
+
+### Performances
+
+- **Écriture après un long texte, modèles Qwen 3.5 et 3.6 à experts** (Realtime1 Mini Thinker compris). L'attention de ces modèles
+  passe par le noyau rapide du GPU. Realtime1, après 32 768 jetons lus : 51,5 jetons par seconde, contre 28,0 ; après 12 288 :
+  59, contre 42 ; après 4 096 : 60,7, contre 56,3. La lecture et la justesse ne changent pas.
+
+### Corrections
+
+- **Qwen4 35B A3B du catalogue.** Ses trois fichiers étaient recollés en un seul, que le moteur refuse d'ouvrir. Ils restent
+  désormais séparés, comme pour les autres modèles publiés en plusieurs fichiers. Le catalogue signé n'est pas modifié.
+- Un modèle dont le premier fichier ne contient que la description, sans aucun poids, s'ouvre. Il est calculé par le processeur :
+  le GPU ne prend que les poids du premier fichier. Qwen4 35B A3B du catalogue écrit ainsi 25 jetons par seconde, contre 48 pour
+  la version d'unsloth, calculée par le GPU.
+
+---
+
 ## 9.38.1
 
 ### Corrections

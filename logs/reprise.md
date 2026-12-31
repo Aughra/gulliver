@@ -4,14 +4,16 @@
 
 ## État actuel
 
+- **2026-12-31 : 9.38.2, Qwen4 du catalogue ouvert, Realtime1 écrit à 51,5 jetons/s après 32 768 jetons (28,0 avant)**. Détail au journal,
+  chiffres au changement 96 des notes pour l'auteur. Pistes, à décider par l'humain : la lecture de Realtime1 (1,7 fois plus lente que
+  llama.cpp dès 512 jetons) ; `bench_service`, qui clone un modèle que le service garde déjà chargé (2 × 20 Go, erreur 500) ;
+  le GPU limité au premier tome d'un modèle en plusieurs fichiers.
 - **2026-12-31 : 9.38.1, réponses interrompues reposées, 40 questions sur documents**. En service, test complet vert, épisode 102 écrit.
   Notes rangées pour le lundi 4 janvier (51, et 11 sur documents) : ne plus toucher aux fichiers de `GRADING`
   (`tools/bench_modeles.sh`), sinon tout repasse. Conseil : Realtime1 pour tout faire, Gemma 4 26B pour les documents.
   Décidé seul, à relire par l'humain : pas de note s'il reste une réponse interrompue ; aucun retrait groupé si plus de 5 modèles
   tombent sous 50 ; dix questions plus dures ; épreuve repassée à 47 modèles (2 notes changées).
-  À faire : `qwen4-35b-a3b`, livré en plusieurs parts recollées en un fichier que le moteur refuse (la version d'unsloth, en deux
-  fichiers, marche) ; Realtime1 sur une conversation de 32k lit à 693 jetons/s contre 1 249 pour llama.cpp, mesuré hors calme, à
-  refaire avant d'en conclure ; Time Machine à remettre par l'humain. Ensuite : leçons du maître (380 restantes).
+  À faire : Time Machine à remettre par l'humain. Ensuite : leçons du maître (380 restantes).
 - **2026-12-30 : 9.38.0, mesure du lundi allégée**. Mesure de la semaine faite ce jour (`build/bench/hebdo/mesures.md`). Plan et décisions :
   `logs/plan-epreuve-documents.md`.
 - **2026-12-28 : 9.37.1, seuils de la bibliothèque reliée relevés** (0,55 ; mails 0,60). Copie complète (142 591 passages), seuils

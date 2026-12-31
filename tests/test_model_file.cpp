@@ -318,6 +318,15 @@ namespace
             expect(false, std::string("the model in two files: ") + e.what());
         }
 
+        // Un premier fichier qui ne porte que les métadonnées, tous les tenseurs dans le second (Qwen 4 de ggml-org).
+        part_one({ 0, 2, n }, 0);
+        part_two({ 1, 2, n }, 0);
+        logits.clear();
+        const std::string bare = load(one, &logits);
+        expect(bare.empty() && logits == reference, "a first file without tensors: " + bare);
+        part_one({ 0, 2, n }, half);
+        part_two({ 1, 2, n }, half);
+
         refused_for(two, "open its first part");
         part_two({ 1, 3, n }, half);
         refused_for(one, "does not belong with the others");

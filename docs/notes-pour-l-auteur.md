@@ -53,6 +53,7 @@ La dernière partie donne les vitesses mesurées sur le Mac, avant et après les
 | 38 | Bug, toutes plateformes | `dlib/base64/base64_kernel_1.cpp:46, 140` | La table de décodage du base64 a 255 cases : décoder un texte qui contient l'octet `0xFF` lit la mémoire une case après sa fin (corrigé dans le fork). | **Aussi sous Windows**, déduit du code |
 | 39 | Remarque, recherche documentaire | `web/js/rag.js:445-506` | La fusion des mots et du sens est le seul mode, et c'est celui que la mesure place dernier sur un corpus multilingue (0,55 de rappel contre 0,76) ; un second tri des extraits assemblés, gratuit et sans modèle, vaut de 0,24 à 0,32 de rang réciproque et manque. | Aussi sous Windows (déduit : code du navigateur, commun) |
 | 40 | Bug, relais | `host/relay.cpp` | Une réponse dont le contenu est une liste de blocs typés (modèles de Mistral qui raisonnent) arrive vide, et une question vide part vers le moteur extérieur. Corrigé chez vous dans Albireo 1.1.7, et dans le fork (Gulliver 9.8.1). | **Aussi sous Windows** (code commun) |
+| 41 | Remarque, catalogue | `dist/albireo/catalog.json`, entrée `qwen4-35b-a3b` | Les trois fichiers GGUF du modèle sont donnés comme des morceaux à recoller en un seul ; recollés, ils font trois GGUF bout à bout, que le moteur du fork n'ouvre pas (le fork les garde séparés, Gulliver 9.38.2). | Catalogue commun ; votre moteur non essayé |
 | Registre | dlib | `dlib/dlib`, `dlib/examples` | Tout ce que le fork change dans dlib, fichier par fichier (partie 5). | Voir chaque ligne |
 | 22 | Remarque, exactitude | `engine/cpu_runtime.cpp:479` | En 8 bits, les clés sont tournées avant l'arrondi, pas les valeurs ; un modèle peut alors perdre un détail lu longtemps avant (corrigé dans le fork). | **Aussi sous Windows** (code commun ; constaté avec un modèle que l'original ne lit pas) |
 
@@ -899,6 +900,26 @@ entrée dit seulement comment le fork, resté sur votre code d'avant, corrige la
   payant), et Windows.
 - **Mac ou Windows** : aussi sous Windows, déduit du code.
 - **Commit du fork** : celui de Gulliver 9.8.1.
+
+### 41. Le catalogue recolle les trois fichiers GGUF de Qwen4 35B A3B
+
+- **Endroit** : `dist/albireo/catalog.json`, publié le 9 décembre 2026, entrée `qwen4-35b-a3b`. Sa liste `files` donne
+  `Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf` à `-00003-of-00003.gguf`, du dépôt `ggml-org/Qwen4-35B-A3B-GGUF`.
+- **Ce qui se passe** : le service écrit les trois à la suite dans un seul fichier. Chacun est pourtant un GGUF complet, avec son
+  en-tête : on en trouve aux positions 0, 10 948 032 et 28 000 608 256. Le moteur du fork le refuse :
+
+    ```
+    this file is one part of a model whose name lost its part number
+    ```
+
+- **Reproduire** : télécharger le modèle depuis le catalogue, puis le charger.
+- **Correction du fork** (`host/models.cpp`, `with_split_files`, Gulliver 9.38.2) : quand les morceaux d'une entrée s'appellent, dans
+  l'ordre, `-00001-of-0000N.gguf` à `-0000N-of-0000N.gguf`, ils sont installés côte à côte. Le catalogue signé n'est pas modifié.
+  Le premier fichier ne porte aucun tenseur : le contrôle du nombre de couches (`engine/model_config.cpp`) compte maintenant ceux
+  de tous les fichiers.
+- **Vérifié** : `test_host` sur le Mac ; les empreintes des trois parties du fichier recollé sont celles du catalogue.
+  **Non vérifié** : si votre moteur sait lire un fichier recollé, auquel cas le défaut est propre au fork.
+- **Mac ou Windows** : le catalogue est commun ; à vérifier chez vous.
 
 ## 4. Vitesse sur le Mac : temps d'origine, changements, nouveaux temps
 
@@ -3767,6 +3788,29 @@ Un seul passage de chaque, sur un Mac occupé : les durées sont indicatives. Qw
 entier n'a été mené, ni sur lui ni sur le petit modèle.
 
 **Mac ou Windows** : propre au fork (l'application d'origine n'a pas d'atelier d'entraînement ; dlib a sa propre version de LoRA).
+
+### Changement 96 : l'attention d'écriture des têtes de 256 valeurs groupées par huit (Gulliver 9.38.2)
+
+Les modèles Qwen 3.5 et 3.6 à experts (35B-A3B) ont 16 têtes de requête pour 2 têtes de clés, de 256 valeurs chacune. Le noyau rapide des
+étapes d'écriture (`attention_dec`) n'a pas cette forme : sa mémoire de groupe dépasserait 32 Ko. Ces modèles gardaient donc l'ancien
+noyau (`attention_part`), dont le temps croît bien plus vite avec la longueur de la conversation.
+
+- **Quoi** : chaque groupe de huit têtes de requête est partagé en deux groupes de quatre, qui relisent les mêmes clés et prennent
+  `attention_dec` (`engine/metal_device.cpp`, `commands::attention`). Le partage existait déjà pour les têtes de 64 et 128 valeurs.
+- **Exactitude** : Realtime1 Mini Thinker, 2 047 positions données token par token après 2 048 lues. Perplexité 5,5755 avant, 5,5738
+  après, 5,5721 en référence (processeur, en virgule flottante) ; écart moyen à la référence 0,0611 avant, 0,0610 après ; même token le
+  plus probable dans 96,53 % des positions, avant comme après. L'ordre des additions change, donc les derniers chiffres aussi.
+
+| Realtime1 Mini Thinker Q4_K_M, Mac mini M5 Pro, cache en 8 bits | Avant | Après |
+|---|---|---|
+| Écriture après 4 096 tokens | 55,9 et 56,7 tokens/s | 60,8 et 60,5 |
+| Écriture après 12 288 tokens | 41,2 et 42,1 | 59,1 |
+| Écriture après 32 768 tokens | 28,0 | 51,5 |
+| Lecture de 12 288 tokens | 821 et 848 | 851 |
+
+Par le service, 31 000 tokens lus, trois passages : 28 tokens/s avant ; llama.cpp 54 à 57 au même moment.
+
+**Mac ou Windows** : propre au Mac (noyaux Metal du fork).
 
 ### Bilan
 
