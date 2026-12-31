@@ -138,6 +138,28 @@ int main(int argc, char** argv)
         // Et sans les lignes nouvelles, rien ne change : déjà vérifié par le cas 1 sur la même référence.
     }
 
+    // Cas 6 : mesuré sur le service en marche (9.38.3), seule la phrase de présentation change.
+    {
+        const std::string ref = slurp(dir + "/conseil_stdout_servicerag_ref.txt");
+        gulliver::conseil_options opt;
+        opt.service = load(dir + "/service.json");
+        opt.service["own_service"] = true;
+        opt.rag = load(dir + "/rag.json");
+        const std::vector<std::string> g = lines(gulliver::build_conseil_markdown(raw, opt, date_of(ref))), r = lines(ref);
+        int changed = 0, said = 0;
+        for (size_t i = 0; i < g.size() && i < r.size(); ++i)
+        {
+            if (g[i] != r[i]) ++changed;
+            if (g[i].rfind("Le service en marche, sans l'arrêter", 0) == 0) ++said;
+        }
+        if (g.size() == r.size() && changed == 1 && said == 1) std::fprintf(stdout, "ok   service en marche : une phrase changée\n");
+        else
+        {
+            ++bad;
+            std::fprintf(stderr, "FAIL service en marche : %d ligne(s) changée(s), %d phrase(s)\n", changed, said);
+        }
+    }
+
     if (bad) { std::fprintf(stderr, "\n%d écart(s)\n", bad); return 1; }
     std::fprintf(stdout, "\nall tests passed\n");
     return 0;

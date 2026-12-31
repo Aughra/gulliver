@@ -310,8 +310,9 @@ while IFS='|' read -r id file; do
   invented=$(printf '%s\n' "$out" | sed -n 's/^inventions: \([0-9]*\)\/\([0-9]*\)$/\1|\2/p' | tail -1)
   [ -n "$note" ] && [ -n "$invented" ] && echo "docs|$id|$note|$invented" >> "$RAW"
 done <<< "$BEST"
-# Les mesures « comme un utilisateur » (programme bench_service), par le service, sur le modèle de référence : un service
-# d'essai isolé et llama-server, jamais le service de l'utilisateur.  La température et la charge restent relevées.
+# Les mesures « comme un utilisateur » (programme bench_service), par le service, sur le modèle de référence : le service
+# en marche s'il a déjà ce modèle (sans l'arrêter ni le régler), sinon un service d'essai isolé ; et llama-server.
+# La température et la charge restent relevées.
 SERVICE_JSON=""
 if [ -z "$TRIAL" ] && [ -f "$REF_FILE" ] && [ "$REF_BIG" = 0 ]; then
   echo "comme un utilisateur : $REF_NAME"

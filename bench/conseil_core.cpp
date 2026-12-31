@@ -667,7 +667,10 @@ namespace gulliver
             line("### Comme un utilisateur, par le service : "
                  + (opt.service["model"].is_string() ? opt.service["model"].as_string() : "?"));
             line();
-            line("Un service d'essai isolé (jamais celui de l'utilisateur) et llama-server (llama.cpp) sur le même "
+            line(std::string(opt.service["own_service"].as_bool()
+                 ? "Le service en marche, sans l'arrêter ni changer ses réglages (son temps de chargement n'est donc pas "
+                   "mesuré),"
+                 : "Un service d'essai isolé (jamais celui de l'utilisateur)") + " et llama-server (llama.cpp) sur le même "
                  "fichier, par l'interface de discussion ; les temps viennent des réponses. La conversation de 32k : "
                  "un document d'environ 32 768 tokens, une réponse de 512 au plus.");
             line();

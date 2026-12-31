@@ -2,11 +2,17 @@
 // License: Boost Software License   See LICENSE.txt for the full license.
 /*
     Les mesures « comme un utilisateur » (Gulliver 7.22.0, à la place de tools/bench_service.py ; fork pour macOS,
-    2026-11-22) : par le vrai service, sur un service d'essai isolé, jamais sur le service de l'utilisateur.
+    2026-11-22) : par le vrai service.
 
         build/macos-gulliver/bin/bench_service fichier.gguf [--name "nom affiché"] [--json sortie.json] [--llama] [--quick]
 
-    Un service Gulliver d'essai (port 18496, ses propres données dans build/bench-service, hors ligne) reçoit un clone
+    Quand le service de l'utilisateur (GULLIVER_HOME, ou build/gulliver-home) a déjà ce fichier chargé, c'est lui qui répond :
+    une seconde copie du modèle prendrait la mémoire deux fois, et le moteur refuse alors d'écrire (erreur 500).  Rien n'y
+    est changé ni relancé : chaque mesure attend qu'il soit libre, le temps de chargement n'est pas mesuré, et une seule
+    conversation longue est jouée, avec ses propres réglages (elle compte aussi comme « sans brouillons » s'il n'en a écrit
+    aucun).
+
+    Sinon, un service Gulliver d'essai (port 18496, ses propres données dans build/bench-service, hors ligne) reçoit un clone
     du modèle par sa bibliothèque (cp -c : instantané, sans place prise), le valide comme le ferait l'administrateur
     (modèle hors catalogue, Gulliver 7.17.0), puis :
       5. le temps de chargement : du lancement du service, le modèle déjà installé, à la fin d'une toute petite
@@ -94,6 +100,7 @@ namespace
     {
         bool https = true;
         int port = service_port;
+        std::string home;       // le dossier de données du service appelé en HTTPS, qui donne son autorité
     };
 
     json call(const endpoint& at, const std::string& path, const json* body = nullptr, int timeout = 60)
@@ -108,7 +115,7 @@ namespace
             route.host = "localhost";
             route.port = at.port;
             route.address = "127.0.0.1";
-            route.ca_path = gulliver::join_path(work, "home/certificates/gulliver-authority.crt");
+            route.ca_path = gulliver::join_path(at.home, "certificates/gulliver-authority.crt");
             std::string error;
             cl = gulliver::https_client(route, error);
             if (!cl) throw call_error("<urlopen error " + error + ">", "");
@@ -323,7 +330,7 @@ namespace
     {
         std::string model;
         pid_t pid = -1;
-        endpoint at{false, llama_port};
+        endpoint at{false, llama_port, ""};
 
         // llama-server : ctx tokens de contexte en tout, partagés entre slots places ; rend le temps jusqu'à la fin
         // d'une toute petite réponse.
@@ -349,6 +356,54 @@ namespace
         }
 
         void stop() { stop_process(pid); }
+    };
+
+    // Le service de l'utilisateur, quand il a déjà ce fichier chargé : interrogé tel quel, jamais réglé ni arrêté.
+    struct own_service
+    {
+        endpoint at;
+        std::string id;     // le modèle chargé, vide : ce service ne sert pas à la mesure
+
+        bool find(const std::string& home, const std::string& model)
+        {
+            at.home = home;
+            at.port = gulliver::essai::service_port(home);
+            struct stat wanted{}, found{};
+            if (stat(model.c_str(), &wanted) != 0) return false;
+            try
+            {
+                const json status = call(at, "/gulliver/v1/status", nullptr, 10);
+                const json models = call(at, "/gulliver/v1/models", nullptr, 10);
+                for (const json& m : status["loaded_models"].elements())
+                    if (stat(m["path"].str().c_str(), &found) == 0 && found.st_dev == wanted.st_dev && found.st_ino == wanted.st_ino
+                        && models["active"]["general"].str() == m["id"].str())
+                        id = m["id"].str();
+            }
+            catch (const std::exception&)
+            {
+            }
+            return !id.empty();
+        }
+
+        // Attend que personne ne s'en serve, dix minutes au plus.
+        void wait_idle()
+        {
+            for (int i = 0; i < 300; ++i)
+            {
+                const json stats = call(at, "/gulliver/v1/status", nullptr, 60)["engine"]["stats"];
+                if (stats["active"].as_int(0) + stats["waiting"].as_int(0) == 0) return;
+                pause_for(2);
+            }
+            throw std::runtime_error("the service stays busy");
+        }
+
+        long long drafted()
+        {
+            const json status = call(at, "/gulliver/v1/status", nullptr, 60);
+            for (const json& m : status["engine"]["stats"]["models"].elements())
+                if (m["id"].str() == id) return m["drafted_total"].as_int(0);
+            return -1;
+        }
     };
 
     // Le texte en points de code, pour couper et tourner comme les chaînes de Python.
@@ -578,7 +633,42 @@ int main(int argc, char** argv)
     gulliver_service g;
     g.model = model;
     g.home = gulliver::join_path(work, "home");
-    try
+    g.at.home = g.home;
+    const char* home = std::getenv("GULLIVER_HOME");
+    own_service own;
+    const bool direct = own.find(home && *home ? home : gulliver::join_path(root, "build/gulliver-home"), model);
+    if (direct)
+    {
+        out["own_service"] = true;
+        gulliver::make_dirs(work);
+        try
+        {
+            say("Gulliver : le service en marche a déjà ce modèle, il répond lui-même ; conversation de 32k");
+            own.wait_idle();
+            const long long before = own.drafted();
+            const json talk = long_conversation(own.at, own.at);
+            g_out["long_drafts"] = talk;
+            if (before >= 0 && own.drafted() == before) g_out["long_plain"] = talk;
+            say("Gulliver : 4 requêtes à la fois");
+            own.wait_idle();
+            g_out["four"] = together(own.at, own.at, 4, 0, 256);
+            say("Gulliver : 3 documents de 4 000 tokens à la fois");
+            own.wait_idle();
+            g_out["three_docs"] = together(own.at, own.at, 3, 4000, 256);
+            if (!quick)
+            {
+                say("Gulliver : le plus grand contexte");
+                own.wait_idle();
+                g_out["largest"] = largest(own.at, own.at);
+            }
+        }
+        catch (const std::exception& e)
+        {
+            g_out["error"] = short_text(e, 300);
+            say("Gulliver : " + short_text(e, 200));
+        }
+    }
+    else try
     {
         g.start(true);
         say("Gulliver : installation du modèle");
@@ -614,6 +704,7 @@ int main(int argc, char** argv)
         g_out["error"] = short_text(e, 300);
         say("Gulliver : " + short_text(e, 200));
     }
+    const endpoint& count_at = direct ? own.at : g.at;
     if (with_llama && on_path("llama-server"))
     {
         llama_server l;
@@ -625,13 +716,13 @@ int main(int argc, char** argv)
             say("llama.cpp : chargement");
             l_out["load_s"] = round1(l.start_and_load(40960, 1));
             say("llama.cpp : conversation de 32k");
-            l_out["long_plain"] = long_conversation(l.at, g.at);
+            l_out["long_plain"] = long_conversation(l.at, count_at);
             l.stop();
             l.start_and_load(32768, 4);
             say("llama.cpp : 4 requêtes à la fois");
-            l_out["four"] = together(l.at, g.at, 4, 0, 256);
+            l_out["four"] = together(l.at, count_at, 4, 0, 256);
             say("llama.cpp : 3 documents de 4 000 tokens à la fois");
-            l_out["three_docs"] = together(l.at, g.at, 3, 4000, 256);
+            l_out["three_docs"] = together(l.at, count_at, 3, 4000, 256);
         }
         catch (const std::exception& e)
         {

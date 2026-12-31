@@ -4,10 +4,13 @@
 
 ## État actuel
 
+- **2026-12-31 : 9.38.3, la mesure du lundi interroge le service en marche** au lieu d'ouvrir une seconde copie de 20 Go. Essayée en
+  entier, prête pour le 4 janvier. Le service tourne encore en 9.38.2 : seul le banc a changé, pas de relance.
+  Conseil donné à l'humain : Realtime1 pour tout faire, Gemma 4 26B pour les documents, LFM2.5 24B pour aller vite (le conseil
+  automatique dit Olala, 82 sur 100).
 - **2026-12-31 : 9.38.2, Qwen4 du catalogue ouvert, Realtime1 écrit à 51,5 jetons/s après 32 768 jetons (28,0 avant)**. Détail au journal,
   chiffres au changement 96 des notes pour l'auteur. Pistes, à décider par l'humain : la lecture de Realtime1 (1,7 fois plus lente que
-  llama.cpp dès 512 jetons) ; `bench_service`, qui clone un modèle que le service garde déjà chargé (2 × 20 Go, erreur 500) ;
-  le GPU limité au premier tome d'un modèle en plusieurs fichiers.
+  llama.cpp dès 512 jetons) ; le GPU limité au premier tome d'un modèle en plusieurs fichiers.
 - **2026-12-31 : 9.38.1, réponses interrompues reposées, 40 questions sur documents**. En service, test complet vert, épisode 102 écrit.
   Notes rangées pour le lundi 4 janvier (51, et 11 sur documents) : ne plus toucher aux fichiers de `GRADING`
   (`tools/bench_modeles.sh`), sinon tout repasse. Conseil : Realtime1 pour tout faire, Gemma 4 26B pour les documents.

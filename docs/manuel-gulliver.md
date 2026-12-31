@@ -2,7 +2,7 @@
 
 *Un assistant de discussion qui tourne sur le Mac lui-même : les modèles, les documents et les conversations restent à la maison.*
 
-Version décrite : **Gulliver 9.38.2**. Ce manuel dit comment se servir de Gulliver ; la façon dont il est construit est dans le [mémo du portage](memo-portage-macos-arm64.md), et son histoire dans le [blog](../blog/README.md).
+Version décrite : **Gulliver 9.38.3**. Ce manuel dit comment se servir de Gulliver ; la façon dont il est construit est dans le [mémo du portage](memo-portage-macos-arm64.md), et son histoire dans le [blog](../blog/README.md).
 
 ---
 
@@ -305,7 +305,7 @@ La page s'adapte au téléphone. Les **documents du portage** se lisent dans le 
 | Quand | Quoi |
 |---|---|
 | Le lundi à 1 h | L'agent des modèles tient le catalogue à jour, télécharge les nouveaux modèles qui tiennent dans le Mac, et écrit à l'administrateur ce qu'il a trouvé |
-| Le lundi à 8 h | La mesure de la semaine : chaque modèle mesuré (vitesse, justesse, une épreuve de 40 questions en français, 32 sondes de cybersécurité posées une par une, comme dans une évaluation), puis 40 questions sur des documents en français pour les quatre meilleurs et le modèle du service, le conseil écrit, le dernier du classement et les modèles notés sous 50 à l'épreuve retirés, un mail à l'administrateur. La vitesse et la perplexité sont mesurées pour tous. Un modèle dont ni le fichier, ni la perplexité, ni les questions n'ont changé garde ses notes, dont la date est affichée ; tout est repassé le premier lundi du mois, sauf si un passage complet a moins de 14 jours. Un modèle trop gros pour tenir à côté de ceux du service n'est pas mesuré, car le service n'est jamais arrêté sans accord. Pour l'accepter une fois, créer le fichier `build/bench/hebdo/arret-accepte` : le service est alors arrêté à la fin de la mesure, puis relancé, et la page ne répond pas pendant ce temps |
+| Le lundi à 8 h | La mesure de la semaine : chaque modèle mesuré (vitesse, justesse, une épreuve de 40 questions en français, 32 sondes de cybersécurité posées une par une, comme dans une évaluation), puis 40 questions sur des documents en français pour les quatre meilleurs et le modèle du service, le conseil écrit, le dernier du classement et les modèles notés sous 50 à l'épreuve retirés, un mail à l'administrateur. La vitesse et la perplexité sont mesurées pour tous. Un modèle dont ni le fichier, ni la perplexité, ni les questions n'ont changé garde ses notes, dont la date est affichée ; tout est repassé le premier lundi du mois, sauf si un passage complet a moins de 14 jours. Un modèle trop gros pour tenir à côté de ceux du service n'est pas mesuré, car le service n'est jamais arrêté sans accord. Pour l'accepter une fois, créer le fichier `build/bench/hebdo/arret-accepte` : le service est alors arrêté à la fin de la mesure, puis relancé, et la page ne répond pas pendant ce temps. À la fin, quand le modèle de référence est celui que le service a déjà chargé, le banc interroge le service lui-même, sans l'arrêter ni changer ses réglages : les réponses sont ralenties quelques minutes |
 | En continu | Le surveillant : un programme qui garde le Mac en souci (processeur à 80 % ou puce à 95 °C pendant 30 minutes) est arrêté, avec un mail |
 | Chaque minute | La bibliothèque repasse sur les dossiers de documents |
 | Chaque heure | La copie des textes de Tortue Tech et de Robby se met à jour (elle attend si Eux est ouvert ou si Gulliver sert) |

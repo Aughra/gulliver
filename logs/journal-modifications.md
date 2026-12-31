@@ -1,3 +1,10 @@
+## 2026-12-31 — Mesurer par le service en marche, sans seconde copie du modèle (9.38.3)
+
+- **Quoi** : quand le service a déjà chargé le modèle de référence, `bench_service` l'interroge lui-même, une fois libre, sans l'arrêter ni changer ses réglages. Sinon il garde son service d'essai. Le temps de chargement n'est plus mesuré dans le premier cas.
+- **Fichiers** : `tools/bench_service.cpp`, `bench/conseil_core.cpp`, `tests/test_bench_conseil_md.cpp`, `tools/bench_modeles.sh`, manuel, `docs/mesures/tests-de-vitesse.md`, notes de version.
+- **Pourquoi** : accord de l'humain. Deux copies de Realtime1 prenaient deux fois 20 Go ; la garde de mémoire du moteur répondait 500.
+- **Étapes** : essai entier de 7 minutes sur le service : lecture 691 jetons/s, écriture 52,9, 4 requêtes 157, contexte de 131 072 tenu ; llama.cpp 1 243, 56,2 et 153. L'essai a montré la ligne « sans brouillons » vide (référence lue après agrandissement de l'objet) : corrigé, version courte repassée. Service d'essai vérifié avec Qwen3.5 0.8B. Trois tests du conseil et `test_openapi` passés ; test complet non repassé, le service et le moteur n'ayant pas changé.
+
 ## 2026-12-31 — Ouvrir le Qwen4 du catalogue, et écrire deux fois plus vite après un long texte avec Realtime1 (9.38.2)
 
 - **Quoi** : les fichiers d'un modèle que le catalogue donne en tomes restent séparés au lieu d'être recollés. L'attention d'écriture des têtes de 256 valeurs groupées par huit (Qwen 3.5 et 3.6 à experts) passe par le noyau rapide du GPU.
