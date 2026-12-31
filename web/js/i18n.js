@@ -8,7 +8,7 @@
     Intl.PluralRules pour plusieurs locales) a été retirée en 7.4.1 : le fork ne parlera jamais que français.
 */
 const texts = {
-    newChat: 'Nouvelle discussion', incognito: 'Navigation privée', incognitoBanner: 'Discussion privée : rien n\'est enregistré dans ce navigateur.',
+    newChat: 'Nouvelle discussion', incognito: 'Navigation privée', incognitoBanner: 'Discussion privée : rien n\'est enregistré dans vos discussions, mais ses textes se lisent à la maison sur la page « Demandes » jusqu\'au redémarrage de Gulliver.',
     incognitoStart: 'Démarrer une discussion privée', search: 'Rechercher dans les discussions', projects: 'Projets',
     newProject: 'Nouveau projet', discussions: 'Discussions', pinned: 'Épinglées', today: 'Aujourd\'hui', yesterday: 'Hier',
     week: '7 derniers jours', month: '30 derniers jours', older: 'Plus anciennes', noDiscussions: 'Aucune discussion',

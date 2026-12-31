@@ -374,6 +374,8 @@ export async function runTurn(c, abort, turn) {
         turn.promptTokens = fitted.tokens;
       }
       const body = { model: 'gulliver-' + role, messages: fitted.messages, reasoning };
+      // L'écran « Demandes » (web/tableau/demandes.html) signale une discussion privée.
+      if (c.incognito) body.private = true;
       if (stepTools) body.tools = stepTools;
       // Le Web d'une discussion relayée : le modèle extérieur cherche lui-même (Claude), sans les outils de la page.
       if (set.webSearch) body.web_search = true;

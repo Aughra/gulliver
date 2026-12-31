@@ -54,6 +54,21 @@ namespace gulliver
     !*/
     std::vector<engine_choice> engine_options(const std::vector<engine_candidate>& candidates);
 
+    /*
+        Ce qu'une réponse garde pour l'écran « Demandes » (web/tableau/demandes.html), en mémoire seulement : la dernière
+        question, la réponse, et d'où vient la demande ("chat", "background", "evaluation" ou "api").  from_private
+        marque une discussion privée, gardée comme les autres (demande de l'humain, 2026-12-31).
+    */
+    struct exchange_text
+    {
+        std::string origin = "api", question, answer;
+        bool from_private = false;
+        static constexpr size_t longest = 20000;
+    };
+
+    // La dernière question d'une requête du moteur : son dernier message "user", ou son prompt.
+    std::string last_question(const json& request);
+
     class service
     {
         /*!
@@ -303,13 +318,14 @@ namespace gulliver
             l'identifiant du modèle qui a répondu, la requête rejoint aussi celles que rend recent_requests() ; les
             calculs de vecteurs, bien plus nombreux, n'y sont pas : ils en chasseraient les réponses.
         */
-        void record_usage(const json& done, const std::string& chat_model = std::string());
+        void record_usage(const json& done, const std::string& chat_model = std::string(), const exchange_text& text = {});
 
         /*
             Les cent dernières réponses, de la plus récente à la plus ancienne, et les meilleures vitesses depuis le
-            démarrage, pour le tableau de bord (web/tableau/).  Que des nombres et le modèle : ni texte, ni profil.
+            démarrage, pour le tableau de bord (web/tableau/).  Que des nombres, le modèle et l'origine ; avec texts, la
+            question et la réponse de chacune, coupées à exchange_text::longest octets.
         */
-        json recent_requests();
+        json recent_requests(bool texts = false);
 
         /*
             Mesure chaque moteur utilisable sur cette machine avec le modèle général actif (ou
@@ -475,7 +491,8 @@ namespace gulliver
         std::atomic<long long> usage_requests_{0};
         // Les dernières réponses (recent_requests()), la plus récente en tête, et les meilleures vitesses.
         std::mutex recent_m_;
-        std::deque<json> recent_;
+        std::deque<std::pair<json, exchange_text>> recent_;
+        long long recent_id_ = 0;
         double best_read_ = 0, best_write_ = 0;
     };
 

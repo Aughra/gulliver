@@ -1,3 +1,10 @@
+## 2026-12-31 — Lire les dernières demandes et leurs réponses (9.40.0)
+
+- **Quoi** : écran « Demandes » en haut du tableau de bord : les cent dernières questions et réponses, tous profils et programmes, discussions privées comprises, gardées en mémoire seulement. `GET /gulliver/v1/requests?texts=1`.
+- **Fichiers** : `web/tableau/demandes.*`, `web/tableau/index.html`, `web/tableau/tableau.css`, `host/service.*`, `host/server.cpp`, `web/js/generation.js`, `web/js/background.js`, `web/js/i18n.js`, `web/openapi.json`, scénarios `demandes` et `tableau`, manuel, sécurité, différences, notes de version, plan.
+- **Pourquoi** : demande de l'humain. Il a choisi « tout », averti que toute la maison pourra lire ces textes, extraits de mails compris, tant que la connexion est suspendue ; puis les discussions privées aussi.
+- **Étapes** : les textes suivent la règle de l'administration (`require_manager`) : ils se refermeront sur l'administrateur quand les mots de passe reviendront. Le bandeau d'une discussion privée disait « rien n'est enregistré » : corrigé. Textes coupés à 20 000 octets, entre deux caractères. Vérifié : HTML d'une question affiché en texte, réponse en flux entière, refus par Internet. Test complet sans échec, neuf scénarios de la page sans échec (210 vérifications), passerelle 7 sur 7.
+
 ## 2026-12-31 — Élargir le texte d'aide du tableau de bord (9.39.2)
 
 - **Quoi** : « Ce que montre cette page » prend la largeur des cases au-dessus, sans gras.

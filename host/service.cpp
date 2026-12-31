@@ -1150,7 +1150,11 @@ namespace gulliver
         const json done = a->done;
         std::string text = std::move(a->text);
         lock.unlock();
-        record_usage(done, model);
+        exchange_text exchange;
+        exchange.origin = "evaluation";
+        exchange.question = last_question(request);
+        exchange.answer = text;
+        record_usage(done, model, exchange);
         return { state::ok, std::move(text) };
     }
 
@@ -2418,7 +2422,39 @@ namespace gulliver
         return out;
     }
 
-    void service::record_usage(const json& done, const std::string& chat_model)
+    std::string last_question(const json& request)
+    {
+        if (request["prompt"].is_string()) return request["prompt"].as_string();
+        std::string out;
+        for (const auto& m : request["messages"].elements())
+        {
+            if (m["role"].as_string() != "user") continue;
+            const json& content = m["content"];
+            if (content.is_string())
+            {
+                out = content.as_string();
+                continue;
+            }
+            out.clear();
+            for (const auto& part : content.elements())
+            {
+                if (!out.empty()) out += "\n";
+                out += part["type"].as_string() == "text" ? part["text"].as_string() : std::string("[image ou son]");
+            }
+        }
+        return out;
+    }
+
+    // Un texte d'au plus exchange_text::longest octets, coupé entre deux caractères.
+    static std::string shortened(const std::string& s)
+    {
+        if (s.size() <= exchange_text::longest) return s;
+        size_t end = exchange_text::longest;
+        while (end > 0 && (static_cast<unsigned char>(s[end]) & 0xC0) == 0x80) --end;
+        return s.substr(0, end) + "…";
+    }
+
+    void service::record_usage(const json& done, const std::string& chat_model, const exchange_text& text)
     {
         const json& usage = done["usage"];
         const long prompt_tokens = static_cast<long>(usage["prompt_tokens"].as_int(0));
@@ -2432,6 +2468,7 @@ namespace gulliver
             json r = json::object();
             r["t"] = static_cast<long long>(now_unix());
             r["model"] = chat_model;
+            r["origin"] = text.origin;
             r["prompt_tokens"] = prompt_tokens;
             r["cached_tokens"] = cached;
             r["generated_tokens"] = generated_tokens;
@@ -2440,8 +2477,13 @@ namespace gulliver
             r["generation_ms"] = timings["generation_ms"].as_double(0);
             r["prompt_per_second"] = read;
             r["generation_per_second"] = write;
+            exchange_text kept;
+            kept.from_private = text.from_private;
+            kept.question = shortened(text.question);
+            kept.answer = shortened(text.answer);
             std::lock_guard<std::mutex> lock(recent_m_);
-            recent_.push_front(std::move(r));
+            r["id"] = ++recent_id_;
+            recent_.emplace_front(std::move(r), std::move(kept));
             if (recent_.size() > 100) recent_.pop_back();
             // Les seuils des moyennes du moteur (engine.cpp) : une réponse de deux mots donne une vitesse trompeuse.
             if (prompt_tokens - cached >= 64) best_read_ = std::max(best_read_, read);
@@ -2460,11 +2502,21 @@ namespace gulliver
         }
     }
 
-    json service::recent_requests()
+    json service::recent_requests(bool texts)
     {
         json o = json::object(), best = json::object(), list = json::array();
         std::lock_guard<std::mutex> lock(recent_m_);
-        for (const json& r : recent_) list.push_back(r);
+        for (const auto& kept : recent_)
+        {
+            json r = kept.first;
+            if (texts)
+            {
+                r["private"] = kept.second.from_private;
+                r["question"] = kept.second.question;
+                r["answer"] = kept.second.answer;
+            }
+            list.push_back(r);
+        }
         best["prompt_per_second"] = best_read_;
         best["generation_per_second"] = best_write_;
         o["started_at"] = static_cast<long long>(started_at_);

@@ -2,6 +2,8 @@
 
 > État : réalisé en 9.39.0. Un changement en route : les recherches dans les documents ne sont pas dans la liste des réponses,
 > car l'indexation en fait des milliers, qui en chasseraient les réponses. Elles restent dans les totaux.
+> Suite, à la demande de papy cyber (9.40.0) : l'écran « Demandes » donne aussi les textes, discussions privées comprises. Le critère 3
+> et le risque « Vie privée » ci-dessous valent pour la route sans `texts=1`.
 
 ## But
 

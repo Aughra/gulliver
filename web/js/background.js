@@ -290,7 +290,7 @@ export async function warmBeginning(c) {
       system: systemParts(c, caps, set), media: { read: media.read, urls: Object.fromEntries(media.urls || []) },
       measured: imageTokensOf(counted), tools: set.definitions || undefined, probe: true }, abort.signal);
     if (abort.signal.aborted) return;
-    const body = { model: backgroundModel, reasoning: false, max_tokens: 1, stream: false, messages: built.messages };
+    const body = { model: backgroundModel, reasoning: false, max_tokens: 1, stream: false, messages: built.messages, private: !!c.incognito };
     if (set.definitions) body.tools = set.definitions;
     limit = api.limitedSignal(abort.signal, backgroundTimeout);
     await api.postJSON('/v1/chat/completions', body, limit.signal);

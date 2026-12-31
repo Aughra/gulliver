@@ -163,7 +163,7 @@ export PAGE_TEST_PROFILE PAGE_TEST_SESSION
 # Les scénarios.
 cd "$WORK" || exit 1
 names=("$@")
-[ ${#names[@]} -eq 0 ] && names=(regress docs images actions tabs phone campaigns tableau)
+[ ${#names[@]} -eq 0 ] && names=(regress docs images actions tabs phone campaigns tableau demandes)
 status=0
 for n in "${names[@]}"; do
   if [ "$n" = images ] && ! installed qwen3-vl-4b-test; then

@@ -4,6 +4,9 @@
 
 ## État actuel
 
+- **2026-12-31 : 9.40.0, écran « Demandes »** (`/tableau/demandes.html`) : textes des cent dernières demandes, discussions privées comprises,
+  choix de l'humain. Tests sans échec. **Pas encore en service** : compiler `build/macos-gulliver` puis relancer, avec son accord.
+  Avant la relance, ne pas compiler ce dossier : la page neuve y serait servie par l'ancien programme, sans les textes.
 - **2026-12-31 : 9.39.1, tableau de bord du moteur** (`/tableau/`, bouton « Tableau » en haut de la page, plan : `docs/plan-tableau-de-bord.md`). Test complet et page sans échec,
   épisode 103 écrit. Décidé seul : les recherches dans les documents ne sont pas dans la liste des réponses. En service, vérifié par une
   vraie question. Le service relancé en 9.39.1 sert déjà la page de la 9.39.2 (texte élargi).

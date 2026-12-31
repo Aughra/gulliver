@@ -2,7 +2,7 @@
 
 *Un assistant de discussion qui tourne sur le Mac lui-même : les modèles, les documents et les conversations restent à la maison.*
 
-Version décrite : **Gulliver 9.39.2**. Ce manuel dit comment se servir de Gulliver ; la façon dont il est construit est dans le [mémo du portage](memo-portage-macos-arm64.md), et son histoire dans le [blog](../blog/README.md).
+Version décrite : **Gulliver 9.40.0**. Ce manuel dit comment se servir de Gulliver ; la façon dont il est construit est dans le [mémo du portage](memo-portage-macos-arm64.md), et son histoire dans le [blog](../blog/README.md).
 
 ---
 
@@ -104,7 +104,7 @@ Après un mauvais mot de passe, **la page n'affiche rien** et garde ce qui est t
 
 ### La colonne de gauche
 
-- **Nouvelle discussion**, et **Démarrer une discussion privée** (l'icône de masque) : une discussion privée n'est gardée nulle part, et ses pièces jointes ne sont pas copiées sur le Mac.
+- **Nouvelle discussion**, et **Démarrer une discussion privée** (l'icône de masque) : une discussion privée n'est pas enregistrée, et ses pièces jointes ne sont pas copiées sur le Mac. Ses textes restent pourtant lisibles à la maison sur la page « Demandes », jusqu'au redémarrage de Gulliver.
 - **Projets** : un projet regroupe des discussions et ses propres documents et images.
 - **Rechercher dans les discussions**, **Épingler**, **Renommer**, **Supprimer** (menu « … » d'une discussion).
 - Sous le nom Gulliver, en haut à gauche : la **version** du service.
@@ -137,7 +137,11 @@ Le bouton « Tableau », en haut de la page, ouvre le tableau de bord (page `/ta
 - **Jetons par réponse** : une barre par réponse. Le vert vient du cache, un marque-page qui évite de relire ; le bleu a été lu, l'orange écrit. Le survol donne les chiffres.
 - **Dernière réponse** et **Totaux** (depuis le démarrage, du jour, et des derniers jours servis).
 
-Les vitesses se relisent chaque seconde, le reste toutes les cinq secondes, et rien quand l'onglet est caché. Gulliver garde les cent dernières réponses en mémoire, sans le texte ni la personne ; un redémarrage les efface, pas les totaux par jour. Par Internet, le détail des réponses n'est pas donné.
+Les vitesses se relisent chaque seconde, le reste toutes les cinq secondes, et rien quand l'onglet est caché. Gulliver garde les cent dernières réponses en mémoire ; un redémarrage les efface, pas les totaux par jour. Par Internet, le détail des réponses n'est pas donné.
+
+**L'écran « Demandes »**, d'un clic en haut du tableau, montre les cent dernières demandes et leurs réponses, la plus récente en premier : celles de tous les profils et de tous les programmes, discussions privées comprises. Appuyer sur une ligne montre les textes ; des boutons trient par origine. Les textes de plus de 20 000 octets sont coupés. N'y sont pas : le raisonnement du modèle, les réponses interrompues, les recherches dans les documents et le relais.
+
+**Qui peut les lire** : tant que la connexion par mot de passe est suspendue, toute personne du Wi-Fi de la maison, extraits de documents et de mails compris. Quand elle reviendra, l'administrateur seul. Par Internet, personne.
 
 ---
 

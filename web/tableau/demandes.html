@@ -1,0 +1,48 @@
+<!doctype html>
+<!-- Copyright (C) 2026  papy cyber
+     License: Boost Software License   See LICENSE.txt for the full license. -->
+<!-- Les dernières demandes et leurs réponses : GET /gulliver/v1/requests?texts=1. -->
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gulliver · demandes</title>
+  <link rel="icon" href="../img/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../docs/docs.css">
+  <link rel="stylesheet" href="tableau.css">
+  <script src="../docs/theme.js"></script>
+</head>
+<body>
+  <header class="docs-head">
+    <img src="../img/gulliver-mark.svg" alt="">
+    <span class="brand">Gulliver</span>
+    <span class="what">Demandes</span>
+    <nav>
+      <a href="./">Tableau</a>
+      <a href="demandes.html" aria-current="page">Demandes</a>
+      <a href="../">← Retour à l’application</a>
+    </nav>
+  </header>
+  <main class="board">
+    <p class="state" id="state" role="status">Lecture…</p>
+    <div class="filters" id="filters" role="group" aria-label="Demandes affichées">
+      <button type="button" data-origin="" aria-pressed="true">Toutes</button>
+      <button type="button" data-origin="chat" aria-pressed="false">Discussions</button>
+      <button type="button" data-origin="api" aria-pressed="false">Autres programmes</button>
+      <button type="button" data-origin="background" aria-pressed="false">Travaux de fond</button>
+      <button type="button" data-origin="evaluation" aria-pressed="false">Évaluations</button>
+    </div>
+    <div id="exchanges"></div>
+    <details class="card">
+      <summary>Ce que montre cette page</summary>
+      <p>Les cent dernières demandes faites à Gulliver, par toutes les personnes et tous les programmes, discussions privées comprises, et ses réponses. Toute personne
+        du Wi-Fi de la maison peut les lire tant que la connexion par mot de passe est suspendue ; par Internet, personne.</p>
+      <p>Elles restent en mémoire, jamais sur le disque : un redémarrage les efface. Les
+        textes très longs sont coupés, et le raisonnement du modèle n’est pas gardé.</p>
+      <p>Les travaux de fond sont ceux que Gulliver fait seul : trouver un titre, résumer une longue discussion, retenir un fait. Les
+        recherches dans les documents, les réponses interrompues et le relais vers un modèle extérieur n’y sont pas.</p>
+    </details>
+  </main>
+  <script type="module" src="demandes.js"></script>
+</body>
+</html>

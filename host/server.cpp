@@ -1105,7 +1105,7 @@ namespace gulliver
         */
         void write_answer(service& svc, const httplib::Request& req, httplib::Response& res,
             const std::shared_ptr<event_channel>& ch, const std::string& model_name, bool chat, bool stream,
-            bool include_usage, const std::function<void()>& cancel, bool count_usage)
+            bool include_usage, const std::function<void()>& cancel, bool count_usage, const exchange_text& asked = {})
         {
             const std::string cid = std::string(chat ? "chatcmpl-" : "cmpl-") + random_hex(24);
             const long long created = static_cast<long long>(now_unix());
@@ -1152,7 +1152,11 @@ namespace gulliver
                     return;
                 }
                 if (count_usage)
-                    svc.record_usage(done, svc.resolve_model(model_name));
+                {
+                    exchange_text exchange = asked;
+                    exchange.answer = content;
+                    svc.record_usage(done, svc.resolve_model(model_name), exchange);
+                }
                 json out = json::object();
                 out["id"] = cid;
                 out["object"] = chat ? "chat.completion" : "text_completion";
@@ -1191,9 +1195,10 @@ namespace gulliver
             res.set_header("X-Accel-Buffering", "no");
             auto first = std::make_shared<bool>(true);
             auto tool_index = std::make_shared<int>(0);
+            auto exchange = std::make_shared<exchange_text>(asked);
             service* s = &svc;
             res.set_chunked_content_provider("text/event-stream",
-                [ch, cid, created, model_name, chat, include_usage, first, tool_index, s, cancel, count_usage](
+                [ch, cid, created, model_name, chat, include_usage, first, tool_index, s, cancel, count_usage, exchange](
                     size_t, httplib::DataSink& sink) {
                     auto chunk = [&](const json& delta, const json& finish, bool repetition) {
                         json c = json::object();
@@ -1249,6 +1254,7 @@ namespace gulliver
                     switch (e.first)
                     {
                     case GULLIVER_EVENT_CONTENT:
+                        if (exchange->answer.size() <= exchange_text::longest) exchange->answer += e.second;
                         delta["content"] = e.second;
                         return chunk(delta, json(), false);
                     case GULLIVER_EVENT_REASONING:
@@ -1272,7 +1278,7 @@ namespace gulliver
                     {
                         const json done = json::parse_or_null(e.second);
                         if (count_usage)
-                            s->record_usage(done, s->resolve_model(model_name));
+                            s->record_usage(done, s->resolve_model(model_name), *exchange);
                         const bool repetition = done["repetition"].as_bool(false);
                         if (!chunk(json::object(), done["finish_reason"], repetition)) return false;
                         if (include_usage)
@@ -1462,12 +1468,18 @@ namespace gulliver
                 send_error(res, 400, "invalid_request_error", error, overflow ? "context_length_exceeded" : "");
                 return;
             }
+            // La question, pour l'écran « Demandes », qui signale une discussion privée ("private", que la page pose).
+            exchange_text asked;
+            asked.origin = model_name == "gulliver-background" ? "background"
+                : model_name.compare(0, 9, "gulliver-") == 0 ? "chat" : "api";
+            asked.from_private = std::as_const(body)["private"].as_bool(false);
+            asked.question = last_question(request);
             // Le moteur garde sa propre copie de la requête : les documents construits ici disparaissent, avec leurs valeurs.
             body = json();
             request = json();
             release_values();
             write_answer(svc, req, res, ch, model_name, chat, stream, include_usage,
-                [&svc, id]() { svc.engine().cancel(id); }, true);
+                [&svc, id]() { svc.engine().cancel(id); }, true, asked);
         }
 
         // Indique si un texte des réglages du relais est court et ne contient aucun caractère de contrôle.
@@ -1764,11 +1776,14 @@ namespace gulliver
         bool background_chat(service& svc, const json& messages, int max_tokens, double temperature, std::string& text,
             background_failure& failure, const std::function<bool()>& stop = {}, std::string* finish = nullptr)
         {
+            exchange_text exchange;
+            exchange.origin = "background";
             json body = json::object();
             body["model"] = "gulliver-background";
             body["reasoning"] = false;
             body["max_tokens"] = static_cast<long long>(max_tokens);
             body["messages"] = messages;
+            exchange.question = last_question(body);
             body["presence_penalty"] = 0LL;
             if (temperature >= 0) body["temperature"] = temperature;
             json request;
@@ -1832,7 +1847,8 @@ namespace gulliver
                 failure.message = done["message"].as_string();
                 return false;
             }
-            svc.record_usage(done, svc.resolve_model("gulliver-background"));
+            exchange.answer = out;
+            svc.record_usage(done, svc.resolve_model("gulliver-background"), exchange);
             if (finish) *finish = done["finish_reason"].as_string();
             text = js_trim(out);
             return true;
@@ -2640,8 +2656,12 @@ namespace gulliver
             o["days"] = s->db().usage(30);
             send_json(res, 200, o);
         });
-        // Les dernières réponses, pour le tableau de bord (web/tableau/) : elles disent quand Gulliver a servi, donc
-        // jamais par Internet.
+        /*
+            Les dernières réponses, pour le tableau de bord (web/tableau/) : elles disent quand Gulliver a servi, donc
+            jamais par Internet.  Avec texts=1, les questions et les réponses de tous les profils et programmes (demande de
+            l'humain, 2026-12-31, qui accepte que toute la maison les lise tant que la connexion est suspendue) : la règle
+            de l'administration, qui les réservera à l'administrateur dès que les mots de passe reviendront.
+        */
         srv.Get("/gulliver/v1/requests", [s](const httplib::Request& req, httplib::Response& res) {
             if (is_remote(req))
             {
@@ -2649,7 +2669,9 @@ namespace gulliver
                     "home_only");
                 return;
             }
-            send_json(res, 200, s->recent_requests());
+            const bool texts = req.get_param_value("texts") == "1";
+            if (texts && !require_manager(*s, req, res)) return;
+            send_json(res, 200, s->recent_requests(texts));
         });
         srv.Get("/gulliver/v1/engines", [s](const httplib::Request&, httplib::Response& res) {
             send_json(res, 200, s->engines());
