@@ -491,6 +491,12 @@ namespace gulliver
         std::chrono::steady_clock::time_point counters_at_;
         json hardware_;
         std::deque<json> hardware_history_;
+        // La carte des experts (experts_map()), sous state_m_ : celle du modèle qui vient d'écrire.
+        json experts_map(bool tick);
+        json experts_;
+        std::map<std::string, long long> expert_sums_;
+        std::vector<double> expert_uses_, expert_recent_;
+        std::chrono::steady_clock::time_point experts_at_;
         // Le dernier membre : son fil s'arrête avant que le reste disparaisse.
         state_feed feed_{ [this](bool tick) { return state(tick, false).dump(); }, [this]() { return state_signature(); } };
     };

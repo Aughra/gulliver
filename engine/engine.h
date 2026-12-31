@@ -141,6 +141,8 @@ namespace gulliver
         void log(int level, const std::string& message);
         json model_info(const loaded_model& m) const;
         json stats(bool detail);
+        // Combien de fois chaque expert suivi a servi, pour le tableau de bord.
+        json experts();
 
         // Lecture seule : les accesseurs const de json n'insèrent jamais les clés qu'ils cherchent.
         const json settings_;

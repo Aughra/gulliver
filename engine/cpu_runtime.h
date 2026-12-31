@@ -142,6 +142,9 @@ namespace gulliver
             gpu_half_products_ = half_products;
         }
 
+        void watch_experts(bool on) override { watch_experts_ = on; }
+        const std::vector<uint32_t>& expert_uses() const override { return expert_uses_; }
+
         // Fait le contrôle du GPU maintenant, au chargement du modèle, plutôt qu'à sa première passe.
         void check_gpu() { if (gpu_) gpu_ready(); }
 
@@ -385,6 +388,9 @@ namespace gulliver
         void note_gpu(const std::string& reason = std::string());
         mutable std::mutex gpu_report_m_;
         gpu_usage gpu_report_;
+        // Les choix des étapes sur le GPU (watch_experts()).
+        bool watch_experts_ = false;
+        std::vector<uint32_t> expert_uses_;
         // Les produits en floats simple précision, les activations telles que données (qk_path::floats) : la
         // référence du contrôle du GPU, par rapport à laquelle les activations 8 bits différeraient.
         bool float_products_ = false;

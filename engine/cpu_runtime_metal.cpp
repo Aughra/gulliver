@@ -125,6 +125,8 @@ namespace gulliver
         metal_buffer mix, z, alpha, beta, lin_out, qg, attn_gate, segments, states;
         // Le mélange d'experts : logits du routeur, experts choisis et leurs poids, porte et branche up des experts,
         // leurs sorties ; l'expert partagé et sa porte.
+        // Les choix de chaque couche d'une étape, l'un après l'autre, quand un tableau de bord les suit (watch_experts()).
+        metal_buffer moe_trace;
         metal_buffer moe_logits, moe_ids, moe_w, moe_g, moe_u, moe_y, sh_g, sh_u, sh, sh_gate;
         // Mistral 5 : le courant que lisent les experts, leur entrée et leur somme dans l'espace réduit.
         metal_buffer shortcut, latent, mixed;
@@ -722,7 +724,7 @@ namespace gulliver
             for (const metal_buffer* b : { &g.vectors, &g.x, &g.xn, &g.q, &g.k, &g.v, &g.ctx, &g.gate, &g.up,
                      &g.hidden, &g.logits, &g.cs, &g.qtemp, &g.blocks, &g.rows, &g.lengths, &g.table, &g.partial,
                      &g.expanded[0], &g.expanded[1], &g.mix, &g.z, &g.alpha, &g.beta, &g.lin_out, &g.qg,
-                     &g.attn_gate, &g.segments, &g.moe_logits, &g.moe_ids, &g.moe_w, &g.moe_g, &g.moe_u, &g.moe_y,
+                     &g.attn_gate, &g.segments, &g.moe_logits, &g.moe_trace, &g.moe_ids, &g.moe_w, &g.moe_g, &g.moe_u, &g.moe_y,
                      &g.sh_g, &g.sh_u, &g.sh, &g.sh_gate, &g.tiles, &g.cs_swa, &g.out,
                      &g.hx, &g.hn, &g.hlo, &g.hmix, &g.inject, &g.iq, &g.ik, &g.ngram_in, &g.ngram_v, &g.gated,
                      &g.normed, &g.kept, &g.group_cs, &g.scores, &g.picked, &g.floats, &g.shortcut, &g.latent, &g.mixed,
@@ -1389,6 +1391,12 @@ namespace gulliver
             c = dev.begin();
         };
         auto at = [&](const metal_buffer& b, size_t offset) { return metal_view(b, offset); };
+        // Où la couche en cours range ses choix d'experts : au même endroit pour toutes, ou chacune le sien si on les suit.
+        metal_view moe_ids(g.moe_ids);
+        const bool traced = watch_experts_ && cfg_.is_moe() && step;
+        const size_t trace_row = static_cast<size_t>(step_limit() * cfg_.n_experts_used);
+        if (traced && !g.moe_trace.valid())
+            g.moe_trace = need(dev, static_cast<size_t>(cfg_.n_layers) * trace_row * sizeof(int));
         /*
             L'entrée du prochain produit d'un prompt est déjà dans g.xh, en demi-précision (chantier Vitesse,
             2026-11-22) : écrite par silu_mul_half, ou convertie pour le produit d'avant, qui lisait la même entrée
@@ -1574,7 +1582,7 @@ namespace gulliver
                 : static_cast<uint64_t>(W.row_bytes) * static_cast<uint64_t>(W.rows);
             if (step)
                 c->matvec_id(W.type, at(g.weights, g.weight(W)), W.rows, W.cols, expert_bytes, x,
-                    static_cast<unsigned>(x_stride), x_div, g.moe_ids, slots, y, static_cast<unsigned>(y_stride));
+                    static_cast<unsigned>(x_stride), x_div, moe_ids, slots, y, static_cast<unsigned>(y_stride));
             else
                 c->matmul_id(W.type, at(g.weights, g.weight(W)), W.rows, W.cols, expert_bytes,
                     static_cast<uint64_t>(W.row_bytes), x, static_cast<unsigned>(x_stride), x_div, g.moe_list,
@@ -1590,10 +1598,10 @@ namespace gulliver
             product(L.router, g.shortcut, d, g.moe_logits, E, 1.0f, 0.0f);
             xh_ready = false;
             product(L.latent_down, g.shortcut, d, g.latent, dl, 1.0f, 0.0f);
-            c->moe_route(g.moe_logits, static_cast<unsigned>(E), static_cast<unsigned>(K), true, g.moe_ids, g.moe_w, uT,
+            c->moe_route(g.moe_logits, static_cast<unsigned>(E), static_cast<unsigned>(K), true, moe_ids, g.moe_w, uT,
                 cfg_.router_bias_on_logits ? 2u : 1u, at(g.vectors, lv.expert_bias), nullptr);
             if (!step)
-                c->moe_group(g.moe_ids, slots, static_cast<unsigned>(E), uT, g.moe_list, g.moe_counts, g.moe_work,
+                c->moe_group(moe_ids, slots, static_cast<unsigned>(E), uT, g.moe_list, g.moe_counts, g.moe_work,
                     g.moe_dispatch, static_cast<unsigned>(de), ul);
             experts(L.e_up, g.latent, dl, static_cast<unsigned>(K), g.moe_u, de);
             c->clamped_square(g.moe_u, slots * static_cast<unsigned>(de));
@@ -1726,10 +1734,10 @@ namespace gulliver
             // Le maximum de chaque ligne attend dans sh_gate, que ce modèle n'emploie pas autrement.
             c->relu_square(g.sh_u, g.sh_gate, static_cast<unsigned>(ds), uT, true);
             product(L.sh_down, g.sh_u, ds, g.sh, d, 1.0f, 0.0f);
-            c->moe_route(g.moe_logits, static_cast<unsigned>(E), uK, true, g.moe_ids, g.moe_w, uT,
+            c->moe_route(g.moe_logits, static_cast<unsigned>(E), uK, true, moe_ids, g.moe_w, uT,
                 cfg_.router_bias_on_logits ? 2u : 1u, at(g.vectors, lv.expert_bias), nullptr);
             if (!step)
-                c->moe_group(g.moe_ids, slots, static_cast<unsigned>(E), uT, g.moe_list, g.moe_counts, g.moe_work,
+                c->moe_group(moe_ids, slots, static_cast<unsigned>(E), uT, g.moe_list, g.moe_counts, g.moe_work,
                     g.moe_dispatch, static_cast<unsigned>(de), ul);
             experts(L.e_up, g.latent, dl, uK, g.moe_u, de);
             c->relu_square(g.moe_u, g.moe_w, static_cast<unsigned>(de), slots, false);
@@ -1750,6 +1758,7 @@ namespace gulliver
                 (0,1 ms d'écriture pour 36 couches).  GULLIVER_NO_EARLY_FLUSH garde un seul envoi, pour les mesures.
             */
             if (step && li == 1 && !no_flush) c->flush();
+            if (traced) moe_ids = at(g.moe_trace, static_cast<size_t>(li) * trace_row * sizeof(int));
             if (narrowing && li == first_shared)
             {
                 narrow();
@@ -2231,12 +2240,12 @@ namespace gulliver
                     product(L.router, g.xn, d, g.moe_logits, E, 1.0f, 0.0f);
                 const metal_view expert_scale = at(g.vectors, lv.expert_scale);
                 c->moe_route(g.moe_logits, static_cast<unsigned>(E), static_cast<unsigned>(K),
-                    cfg_.expert_weights_norm || cfg_.expert_sigmoid, g.moe_ids, g.moe_w, uT, cfg_.expert_sigmoid,
+                    cfg_.expert_weights_norm || cfg_.expert_sigmoid, moe_ids, g.moe_w, uT, cfg_.expert_sigmoid,
                     at(g.vectors, lv.expert_bias), beside && !L.expert_scale.empty() ? &expert_scale : nullptr);
                 if (beside) c->rms_norm(g.x, at(g.vectors, lv.pre_experts_norm), g.xn, uT, d, d, d, eps);
                 // Un prompt range d'abord les cases de chaque expert, que ses produits groupés multiplient d'un coup.
                 if (!step)
-                    c->moe_group(g.moe_ids, slots, static_cast<unsigned>(E), uT, g.moe_list, g.moe_counts, g.moe_work,
+                    c->moe_group(moe_ids, slots, static_cast<unsigned>(E), uT, g.moe_list, g.moe_counts, g.moe_work,
                         g.moe_dispatch, static_cast<unsigned>(de), static_cast<unsigned>(d));
                 experts(L.e_gate, g.xn, d, static_cast<unsigned>(K), g.moe_g, de);
                 experts(L.e_up, g.xn, d, static_cast<unsigned>(K), g.moe_u, de);
@@ -2363,6 +2372,19 @@ namespace gulliver
                 g.logits, cfg_.vocab, logit);
         const auto t_encoded = std::chrono::steady_clock::now();
         c->finish();
+        if (traced)
+        {
+            const size_t E = static_cast<size_t>(cfg_.n_experts), chosen = static_cast<size_t>(T * cfg_.n_experts_used);
+            expert_uses_.resize(static_cast<size_t>(cfg_.n_layers) * E);
+            for (long li = 0; li < cfg_.n_layers; ++li)
+            {
+                if (!cfg_.moe_layer(li)) continue;
+                const int* ids = static_cast<const int*>(g.moe_trace.contents()) + static_cast<size_t>(li) * trace_row;
+                uint32_t* uses = expert_uses_.data() + static_cast<size_t>(li) * E;
+                for (size_t i = 0; i < chosen; ++i)
+                    if (static_cast<size_t>(ids[i]) < E) ++uses[ids[i]];
+            }
+        }
         if (timing && T == 1)
         {
             static double enc = 0, wall = 0, gpu = 0;

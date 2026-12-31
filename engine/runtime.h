@@ -158,6 +158,18 @@ namespace gulliver
         virtual size_t weight_bytes() const = 0;
 
         virtual std::string description() const = 0;
+
+        /*
+            Le tableau de bord : tant que on est vrai, les étapes d'écriture comptent les experts qu'elles choisissent.
+            expert_uses() donne ces comptes, experts rangés couche après couche, vide pour un modèle qui n'en tient pas ;
+            comme forward(), à n'appeler que du thread de l'ordonnanceur.
+        */
+        virtual void watch_experts(bool on) { (void)on; }
+        virtual const std::vector<uint32_t>& expert_uses() const
+        {
+            static const std::vector<uint32_t> none;
+            return none;
+        }
     };
 
 }

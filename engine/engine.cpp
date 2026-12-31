@@ -320,6 +320,9 @@ namespace gulliver
         };
         std::mutex live_m;
         std::vector<live_request> live;
+        // Une copie des comptes du runtime (expert_uses()), refaite cinq fois par seconde au plus.
+        std::vector<uint32_t> expert_uses;
+        double expert_uses_at = 0;
         std::atomic<bool> unloading{false};
         uint64_t stamp = 0;
         /*
@@ -3052,7 +3055,10 @@ namespace gulliver
 
     void engine::publish_live(loaded_model& m)
     {
-        if (now_seconds() > watched_until_.load(std::memory_order_relaxed)) return;
+        const double looked = now_seconds();
+        const bool watched = looked <= watched_until_.load(std::memory_order_relaxed);
+        if (m.cfg.is_moe()) m.runtime->watch_experts(watched);
+        if (!watched) return;
         std::vector<loaded_model::live_request> now;
         for (const auto& r : m.active)
         {
@@ -3072,6 +3078,12 @@ namespace gulliver
         }
         std::lock_guard<std::mutex> lock(m.live_m);
         m.live.swap(now);
+        // Sans demande active, les derniers comptes partent tout de suite : aucune étape ne viendrait les publier.
+        if (m.cfg.is_moe() && (m.active.empty() || looked - m.expert_uses_at >= 0.2))
+        {
+            m.expert_uses = m.runtime->expert_uses();
+            m.expert_uses_at = looked;
+        }
     }
 
     long engine::verify_draft(loaded_model& m, request_state& r)
@@ -3704,11 +3716,51 @@ namespace gulliver
         return s;
     }
 
+    json engine::experts()
+    {
+        // Au plus 640 experts par modèle, pris à pas égal dans toutes les couches qui en ont, comme Basalt.
+        const size_t most = 640;
+        json list = json::array(), out = json::object();
+        std::lock_guard<std::mutex> lock(mutex_);
+        for (const auto& kv : models_)
+        {
+            loaded_model& m = *kv.second;
+            if (!m.cfg.is_moe()) continue;
+            std::vector<long> with;
+            for (long li = 0; li < m.cfg.n_layers; ++li)
+                if (m.cfg.moe_layer(li)) with.push_back(li);
+            const size_t E = static_cast<size_t>(m.cfg.n_experts), total = with.size() * E, n = std::min(most, total);
+            json o = json::object(), layers = json::array(), numbers = json::array(), uses = json::array();
+            std::lock_guard<std::mutex> live(m.live_m);
+            unsigned long long sum = 0;
+            for (uint32_t u : m.expert_uses) sum += u;
+            for (size_t i = 0; i < n; ++i)
+            {
+                const size_t at = i * total / n, li = static_cast<size_t>(with[at / E]), e = at % E;
+                layers.push_back(static_cast<long long>(li));
+                numbers.push_back(static_cast<long long>(e));
+                const size_t k = li * E + e;
+                uses.push_back(static_cast<long long>(k < m.expert_uses.size() ? m.expert_uses[k] : 0));
+            }
+            o["model"] = kv.first;
+            o["total"] = static_cast<unsigned long long>(total);
+            o["layers"] = static_cast<unsigned long long>(with.size());
+            o["sum"] = sum;
+            o["layer"] = layers;
+            o["expert"] = numbers;
+            o["uses"] = uses;
+            list.push_back(o);
+        }
+        out["models"] = list;
+        return out;
+    }
+
     json engine::query(const json& req)
     {
         const std::string op = req["op"].as_string();
         if (op == "stats") return stats(req["detail"].as_bool(false));
         if (op == "describe") return describe();
+        if (op == "experts") return experts();
         if (op == "models")
         {
             json list = json::array();

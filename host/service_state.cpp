@@ -5,6 +5,8 @@
 #include "service.h"
 
 #include <algorithm>
+#include <cmath>
+#include <utility>
 
 #include "../common/system_info.h"
 #include "../common/version.h"
@@ -49,6 +51,54 @@ namespace gulliver
         for (const json& h : hardware_history_) list.push_back(h);
         out["history"] = list;
         return out;
+    }
+
+    json service::experts_map(bool tick)
+    {
+        // Appelée sous state_m_, à chaque seconde du flux.
+        if (!tick && !experts_.is_null()) return experts_;
+        json query = json::object();
+        query["op"] = "experts";
+        const json all = engine_.query(query)["models"];
+        if (all.size() == 0) return experts_ = json();
+        // Le modèle suivi reste, sauf si un autre vient d'écrire et pas lui.
+        const json* chosen = nullptr;
+        for (const auto& m : all.elements())
+            if (m["model"].as_string() == std::as_const(experts_)["model"].as_string()) chosen = &m;
+        if (!chosen) chosen = &all[size_t{0}];
+        const auto wrote = [&](const json& m) { return m["sum"].as_int(0) != expert_sums_[m["model"].as_string()]; };
+        if (!wrote(*chosen))
+            for (const auto& m : all.elements())
+                if (wrote(m)) chosen = &m;
+        for (const auto& m : all.elements()) expert_sums_[m["model"].as_string()] = m["sum"].as_int(0);
+
+        json o = json::object();
+        for (const char* k : { "model", "total", "layers", "layer", "expert" }) o[k] = (*chosen)[k];
+        const json& uses = (*chosen)["uses"];
+        const size_t n = uses.size();
+        const auto now = std::chrono::steady_clock::now();
+        const double gap = std::max(1e-3, std::chrono::duration<double>(now - experts_at_).count());
+        const bool same = expert_uses_.size() == n && o["model"].as_string() == std::as_const(experts_)["model"].as_string();
+        if (!same)
+        {
+            expert_uses_.assign(n, 0);
+            expert_recent_.assign(n, 0);
+        }
+        json recent = json::array(), routed = json::array();
+        for (size_t i = 0; i < n; ++i)
+        {
+            const double u = uses[i].as_double(0);
+            // Un compte qui recule est celui d'un modèle rechargé.
+            const double more = !same ? 0 : u >= expert_uses_[i] ? u - expert_uses_[i] : u;
+            expert_uses_[i] = u;
+            expert_recent_[i] = expert_recent_[i] * std::pow(0.85, gap) + more;
+            recent.push_back(std::round(100 * expert_recent_[i]) / 100);
+            routed.push_back(std::round(10 * more / gap) / 10);
+        }
+        experts_at_ = now;
+        o["recent"] = recent;
+        o["routed"] = routed;
+        return experts_ = o;
     }
 
     std::string service::state_signature()
@@ -159,6 +209,8 @@ namespace gulliver
         totals["generated_tokens"] = usage_generated_.load();
         o["totals"] = totals;
         o["hardware"] = hardware_state(tick);
+        const json experts = running ? experts_map(tick) : json();
+        if (!experts.is_null()) o["experts_map"] = experts;
         const json book = book_.list(false);
         o["best"] = book["best"];
         // Quand Gulliver a servi, et pour quoi : jamais par Internet.

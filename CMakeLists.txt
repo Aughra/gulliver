@@ -485,7 +485,7 @@ if (GULLIVER_TESTS AND GULLIVER_PROGRAMS)
    gulliver_output_dir(test_memory ${CMAKE_BINARY_DIR}/tests)
    # test_model_file : fichiers de modèle abîmés ; test_engine_api : l'interface C d'une bibliothèque de moteur.
    # perplexity_runtime : la justesse comparée à llama-perplexity (fork pour macOS).
-   foreach (t test_qkernels test_runtime test_tokenizer engine_chat bench_runtime perplexity_runtime test_model_file
+   foreach (t test_qkernels test_runtime test_tokenizer engine_chat bench_runtime perplexity_runtime test_expert_uses test_model_file
          test_engine_api)
       if (t STREQUAL "engine_chat" OR t STREQUAL "test_engine_api")
          add_executable(${t} tests/${t}.cpp)
