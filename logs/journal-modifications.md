@@ -3,7 +3,7 @@
 - **Quoi** : un bouton « Tableau » dans la barre du haut, sur chaque vue, téléphone compris. Le clic sur les vitesses reste.
 - **Fichiers** : `web/js/thread.js`, `web/js/status.js`, `web/css/app.css`, scénario `tableau`, manuel, notes de version.
 - **Pourquoi** : demande de l'humain ; le clic sur les vitesses ne se devine pas, et la colonne de gauche est fermée sur un téléphone.
-- **Étapes** : scénarios de la page repassés, `test_openapi`, service relancé une fois libre. Test complet non repassé : seule la page change.
+- **Étapes** : scénarios de la page repassés, `test_openapi`. Le bouton est servi sans relance ; le service, utilisé à ce moment, affiche encore 9.39.0. Test complet non repassé : seule la page change.
 
 ## 2026-12-31 — Montrer ce que fait le moteur sur un tableau de bord (9.39.0)
 
