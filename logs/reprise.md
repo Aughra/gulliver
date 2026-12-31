@@ -4,7 +4,8 @@
 
 ## État actuel
 
-- **2026-12-31 : 9.41.0, tableau complet d'après Basalt**, étapes 1 à 4 de `docs/plan-monitoring.md`. Test complet sans échec, épisode 104 écrit.
+- **2026-12-31 : 9.41.0, tableau complet d'après Basalt**, étapes 1 à 4 de `docs/plan-monitoring.md`. En service, vérifié par une vraie question.
+  Test complet sans échec, épisode 104 écrit.
   **À refaire au calme** : la vitesse tableau fermé puis ouvert (essai jeté, le Mac était occupé).
   **Reste l'étape 5, la carte des experts** : codée et juste, à l'étiquette `archive/carte-experts-2026-12-31`, test compris. À faire
   après la mesure du lundi 4 janvier : mesurer la vitesse au calme (`test_expert_uses`, puis tableau fermé et ouvert ; perte
