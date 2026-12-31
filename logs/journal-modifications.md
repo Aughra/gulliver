@@ -1,3 +1,10 @@
+## 2026-12-31 — Proposer le plan du tableau complet
+
+- **Quoi** : plan pour reprendre la page de surveillance de Basalt, dont papy cyber a retrouvé l'origine. Aucun code.
+- **Fichiers** : `docs/plan-monitoring.md`, `logs/reprise.md`.
+- **Pourquoi** : l'écran d'origine montre plus que le tableau actuel (flux unique, cinq onglets, carte des experts).
+- **Étapes** : documentation de Basalt lue en entier ; comparée à ce que le Mac sait mesurer ; trois passes notées dans le plan.
+
 ## 2026-12-31 — Lire les dernières demandes et leurs réponses (9.40.0)
 
 - **Quoi** : écran « Demandes » en haut du tableau de bord : les cent dernières questions et réponses, tous profils et programmes, discussions privées comprises, gardées en mémoire seulement. `GET /gulliver/v1/requests?texts=1`.

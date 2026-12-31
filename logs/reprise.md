@@ -4,6 +4,7 @@
 
 ## État actuel
 
+- **2026-12-31 : plan du tableau complet, d'après Basalt** (`docs/plan-monitoring.md`), **en attente du « go »**. Rien n'est codé.
 - **2026-12-31 : 9.40.0, écran « Demandes »** (`/tableau/demandes.html`) : textes des cent dernières demandes, discussions privées comprises,
   choix de l'humain. Tests sans échec. **Pas encore en service** : compiler `build/macos-gulliver` puis relancer, avec son accord.
   Avant la relance, ne pas compiler ce dossier : la page neuve y serait servie par l'ancien programme, sans les textes.
