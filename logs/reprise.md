@@ -6,10 +6,10 @@
 
 - **2026-12-31 : 9.41.0, tableau complet d'après Basalt**, étapes 1 à 4 de `docs/plan-monitoring.md`. En service, vérifié par une vraie question.
   Test complet sans échec, épisode 104 écrit.
-  **À refaire au calme** : la vitesse tableau fermé puis ouvert (essai jeté, le Mac était occupé).
+  **Vitesse mesurée au calme** : tableau fermé 63,16 jetons/s, ouvert 63,04 (médianes, Realtime1), soit 0,2 % de perte ; critère tenu.
   **Reste l'étape 5, la carte des experts** : codée et juste, à l'étiquette `archive/carte-experts-2026-12-31`, test compris. À faire
-  après la mesure du lundi 4 janvier : mesurer la vitesse au calme (`test_expert_uses`, puis tableau fermé et ouvert ; perte
-  permise 1 %), passer `tools/justesse_moteurs.sh`, puis garder ou retirer.
+  après la mesure du lundi 4 janvier : l'appliquer, mesurer tableau fermé puis ouvert dans le service (perte permise 1 %), passer
+  `tools/justesse_moteurs.sh`, puis garder ou retirer. Déjà mesuré hors du service : de -0,04 à +0,21 % par étape sur quatre modèles.
 - **2026-12-31 : 9.40.0, écran « Demandes »** (`/tableau/demandes.html`) : textes des cent dernières demandes, discussions privées comprises,
   choix de l'humain. Tests sans échec. Mise en service avec la 9.41.0.
 - **2026-12-31 : 9.39.1, tableau de bord du moteur** (`/tableau/`, bouton « Tableau » en haut de la page, plan : `docs/plan-tableau-de-bord.md`). Test complet et page sans échec,

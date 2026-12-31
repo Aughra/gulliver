@@ -1,3 +1,10 @@
+## 2026-12-31 — Mesurer la vitesse du tableau au calme
+
+- **Quoi** : mesure de vitesse du tableau fermé puis ouvert, et du comptage des experts. Aucun code changé.
+- **Fichiers** : `docs/plan-monitoring.md`, `logs/reprise.md`.
+- **Pourquoi** : le premier essai était à jeter, le Mac était occupé. papy cyber a arrêté Unity et « Eux ».
+- **Étapes** : charge 1,06 avant et 0,89 après, `powermode` 0, puce de 41 à 59 °C. Service 9.41.0, Realtime1, 400 jetons, ordre ABBA trois fois, page ouverte dans un Chrome sans fenêtre. Fermé : médiane 63,16 jetons/s (63,07 à 63,23) ; ouvert : 63,04 (62,23 à 63,21), soit -0,2 %. Comptage des experts avec `test_expert_uses`, hors du service : de -0,04 à +0,21 % par étape sur quatre modèles, Realtime1 compris ; logits identiques bit à bit, comptes exacts. Sa mise en service attend toujours la mesure du lundi 4 janvier.
+
 ## 2026-12-31 — Compléter le tableau de bord d'après Basalt (9.41.0)
 
 - **Quoi** : étapes 1 à 4 de `docs/plan-monitoring.md`. Le service pousse un instantané par seconde à huit pages au plus ; cinq onglets (Demandes, Chiffres, Places, Matériel, Journal) ; écran « Demandes » à quatre vues, avec les demandes en cours et en erreur, la recherche et le clavier.

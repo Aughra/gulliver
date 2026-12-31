@@ -148,3 +148,7 @@ Test C++ du publieur (huit abonnés, neuvième refusé, départ d'une page, arr�
   elle demande la session de l'administrateur alors que le reste du tableau n'en demande pas.
 - **Puissance** : lisible sans droits d'administrateur, pour tout le Mac ; elle est dans l'onglet Matériel.
 - **Version de macOS** : pas affichée, elle est déjà dans les réglages du Mac.
+- **Critère 4, sans la carte des experts** : tenu. Realtime1, 400 jetons, six essais de chaque en alternance, Mac au calme : médiane
+  63,16 jetons/s fermé, 63,04 ouvert (-0,2 % ; moyennes -0,3 %).
+- **Carte des experts, hors du service** : temps médian d'une étape avec le comptage, +0,03 % (Realtime1), +0,02 % (Qwen3.6 11B
+  Niwaki), -0,04 % (LFM2.5 8B), +0,21 % (granite 1B) ; logits identiques bit à bit. Reste à la mesurer dans le service.
