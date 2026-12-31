@@ -4,6 +4,7 @@
 
 ## État actuel
 
+- **2026-12-31 : plan du tableau de bord écrit, attend le « go » de l'humain** (`docs/plan-tableau-de-bord.md`). Rien n'est codé.
 - **2026-12-31 : 9.38.3, la mesure du lundi interroge le service en marche** au lieu d'ouvrir une seconde copie de 20 Go. Essayée en
   entier, prête pour le 4 janvier. Le service tourne encore en 9.38.2 : seul le banc a changé, pas de relance.
   Conseil donné à l'humain : Realtime1 pour tout faire, Gemma 4 26B pour les documents, LFM2.5 24B pour aller vite (le conseil
