@@ -2,7 +2,7 @@
 
 *Un assistant de discussion qui tourne sur le Mac lui-même : les modèles, les documents et les conversations restent à la maison.*
 
-Version décrite : **Gulliver 9.39.0**. Ce manuel dit comment se servir de Gulliver ; la façon dont il est construit est dans le [mémo du portage](memo-portage-macos-arm64.md), et son histoire dans le [blog](../blog/README.md).
+Version décrite : **Gulliver 9.39.1**. Ce manuel dit comment se servir de Gulliver ; la façon dont il est construit est dans le [mémo du portage](memo-portage-macos-arm64.md), et son histoire dans le [blog](../blog/README.md).
 
 ---
 
@@ -37,7 +37,7 @@ Gulliver est un service qui tourne sur le Mac (Apple Silicon) et une page web po
 | Choisir et télécharger des modèles | Paramètres, onglet « Modèles » |
 | Mesurer la sécurité d'un modèle | Paramètres, onglet « Évaluation » |
 | Régler le moteur et le service | Paramètres, onglet « Service » |
-| Voir ce que fait le moteur : vitesses, mémoire, dernières réponses | le tableau de bord, d'un clic sur « Lecture » ou « Écriture » sous la zone de saisie |
+| Voir ce que fait le moteur : vitesses, mémoire, dernières réponses | le bouton « Tableau », en haut de la page |
 
 Chaque profil a ses discussions, ses projets, sa mémoire, ses documents et ses modèles préférés ; un profil ne voit jamais ceux d'un autre.
 
@@ -130,7 +130,7 @@ Les réponses sont mises en forme (titres, listes, tableaux, code coloré) par l
 
 ### Le tableau de bord
 
-Un clic sur « Lecture » ou « Écriture », sous la zone de saisie, ouvre le tableau de bord (page `/tableau/`), comme on regarde les compteurs d'une voiture :
+Le bouton « Tableau », en haut de la page, ouvre le tableau de bord (page `/tableau/`) dans un nouvel onglet ; un clic sur « Lecture » ou « Écriture », en bas de la colonne de gauche, aussi. On le regarde comme les compteurs d'une voiture :
 
 - **Écriture** et **Lecture** : les jetons (morceaux de mots) par seconde, avec la courbe des cinq dernières minutes depuis l'ouverture de la page. Au repos, le chiffre pâle est la vitesse de la dernière réponse assez longue pour être mesurée.
 - **Mémoire et puce** : la place prise par les modèles et par les discussions, ce qui reste libre, la température.

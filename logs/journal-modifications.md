@@ -1,3 +1,10 @@
+## 2026-12-31 — Ouvrir le tableau de bord par un vrai bouton (9.39.1)
+
+- **Quoi** : un bouton « Tableau » dans la barre du haut, sur chaque vue, téléphone compris. Le clic sur les vitesses reste.
+- **Fichiers** : `web/js/thread.js`, `web/js/status.js`, `web/css/app.css`, scénario `tableau`, manuel, notes de version.
+- **Pourquoi** : demande de l'humain ; le clic sur les vitesses ne se devine pas, et la colonne de gauche est fermée sur un téléphone.
+- **Étapes** : scénarios de la page repassés, `test_openapi`, service relancé une fois libre. Test complet non repassé : seule la page change.
+
 ## 2026-12-31 — Montrer ce que fait le moteur sur un tableau de bord (9.39.0)
 
 - **Quoi** : page `/tableau/`, ouverte par un clic sur « Lecture » ou « Écriture » : vitesses en direct, mémoire, une barre par réponse, dernière réponse, totaux. Le service garde les cent dernières réponses en mémoire, en nombres seulement (`GET /gulliver/v1/requests`, refusée par Internet).

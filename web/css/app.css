@@ -200,6 +200,8 @@ a { color: var(--blue); }
   border: 1px solid var(--border); background: var(--bg-elevated); color: var(--text-soft); font-size: 13px;
   white-space: nowrap;
 }
+a.chip.board-link { flex: none; text-decoration: none; font-weight: 600; }
+a.chip.board-link:hover { background: var(--bg-hover); color: var(--text); }
 .chip:hover { border-color: var(--border-strong); color: var(--text); }
 .chip svg { width: 14px; height: 14px; }
 .chip .swatch { width: 9px; height: 9px; border-radius: 50%; }

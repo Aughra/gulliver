@@ -85,17 +85,23 @@ function menuButton() {
   }, 'icon-button topbar-menu');
 }
 
+// Le tableau de bord du moteur (web/tableau/), sur chaque vue, téléphone compris.
+function boardButton() {
+  return h('a', { class: 'chip board-link', href: 'tableau/', target: '_blank', rel: 'noopener',
+    title: 'Le tableau de bord du moteur : vitesses, mémoire, dernières réponses' }, 'Tableau');
+}
+
 export function renderTopbar() {
   const bar = ui.topbar;
   bar.replaceChildren();
   bar.append(iconButton('sidebar', t('collapse'), toggleSidebar));
   if (state.view === 'project') {
     const p = projectById(state.projectId);
-    bar.append(h('div', { class: 'title' }, p ? p.name : ''), menuButton());
+    bar.append(h('div', { class: 'title' }, p ? p.name : ''), boardButton(), menuButton());
     return;
   }
   if (state.view === 'licenses') {
-    bar.append(h('div', { class: 'title' }, t('licensesTitle')), menuButton());
+    bar.append(h('div', { class: 'title' }, t('licensesTitle')), boardButton(), menuButton());
     return;
   }
   const c = state.current;
@@ -132,6 +138,7 @@ export function renderTopbar() {
       }, h('span', { class: 'swatch', style: { background: p.color } }), p.name));
     }
   }
+  bar.append(boardButton());
   // Le fork n'a plus de sélecteur de fonction : le modèle se choisit dans les paramètres (onglet Modèles).
   if (c && c.messages.length) bar.append(iconButton('more', '…', (e) => conversationMenu(c, e.currentTarget)));
   bar.append(menuButton());

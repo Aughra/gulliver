@@ -4,7 +4,7 @@
 
 ## État actuel
 
-- **2026-12-31 : 9.39.0, tableau de bord du moteur** (`/tableau/`, plan : `docs/plan-tableau-de-bord.md`). Test complet et page sans échec,
+- **2026-12-31 : 9.39.1, tableau de bord du moteur** (`/tableau/`, bouton « Tableau » en haut de la page, plan : `docs/plan-tableau-de-bord.md`). Test complet et page sans échec,
   épisode 103 écrit. Décidé seul : les recherches dans les documents ne sont pas dans la liste des réponses. En service, vérifié par une
   vraie question.
 - **2026-12-31 : 9.38.3, la mesure du lundi interroge le service en marche** au lieu d'ouvrir une seconde copie de 20 Go. Essayée en

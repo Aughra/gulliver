@@ -556,7 +556,7 @@ function speedHelp() {
       'rouge quand il la juge « chaude » : c’est alors qu’il commence à freiner. Mesuré sur le Mac mini surélevé : ' +
       '23 °C au repos, 43 °C au plus après une minute de calcul continu sur le GPU. Un clic sur la case ouvre la ' +
       'courbe des sept derniers jours (un relevé toutes les cinq minutes).',
-    'Un clic sur Lecture ou Écriture ouvre le tableau de bord : les vitesses en courbe, la mémoire et les dernières réponses.'
+    'Un clic sur Lecture ou Écriture, ou le bouton « Tableau » en haut de la page, ouvre le tableau de bord : les vitesses en courbe, la mémoire et les dernières réponses.'
   ];
 }
 

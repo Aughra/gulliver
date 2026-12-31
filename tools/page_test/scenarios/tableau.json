@@ -1,4 +1,6 @@
 [
+ {"name":"the button of the top bar","eval":"const b=[...document.querySelectorAll('.topbar a')].find(a=>a.innerText.trim()==='Tableau'); return !!b && b.getAttribute('href')==='tableau/' && b.getBoundingClientRect().width>40","expect":true},
+ {"shot":"bouton-tableau.png"},
  {"name":"the speed line leads to the board","until":"return [...document.querySelectorAll('.speed-line a.gauge')].filter(a=>a.getAttribute('href')==='tableau/').length===2","timeout":15000},
  {"name":"ask","eval":"const a=document.querySelector('.composer .md-field');a.value='Quelle est la capitale du Japon ? Un mot.';a.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('button.send').click(); return true"},
  {"name":"answer","until":"const m=[...document.querySelectorAll('.message.assistant')]; return m.length && !document.querySelector('.message.assistant.live') && /Tokyo/.test(m[0].innerText)","timeout":60000},
