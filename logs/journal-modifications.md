@@ -1,3 +1,10 @@
+## 2026-12-31 — Élargir le texte d'aide du tableau de bord (9.39.2)
+
+- **Quoi** : « Ce que montre cette page » prend la largeur des cases au-dessus, sans gras.
+- **Fichiers** : `web/tableau/index.html`, `web/tableau/tableau.css`, manuel et notes de version.
+- **Pourquoi** : demande de l'humain, le texte était trop étroit.
+- **Étapes** : page regardée à la largeur d'un ordinateur et d'un téléphone. Fichiers servis sans relance ; le service affiche 9.39.1 jusqu'à la prochaine.
+
 ## 2026-12-31 — Ouvrir le tableau de bord par un vrai bouton (9.39.1)
 
 - **Quoi** : un bouton « Tableau » dans la barre du haut, sur chaque vue, téléphone compris. Le clic sur les vitesses reste.

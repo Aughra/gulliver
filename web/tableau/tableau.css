@@ -42,7 +42,7 @@ dt { color: var(--faint); }
 dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 details.card { margin-bottom: 14px; }
 details summary { cursor: pointer; font-weight: 600; font-size: 14px; }
-.board details p { margin: 10px 0 0; max-width: 75ch; }
+.board details p { margin: 10px 0 0; }
 .scroll { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 13.5px; font-variant-numeric: tabular-nums; }
 th, td { padding: 5px 10px; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--line); }
