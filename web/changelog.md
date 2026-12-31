@@ -2,6 +2,29 @@
 
 Gulliver, le service de chat local pour macOS sur puce Apple, dérivé d'Albireo Community Edition (Cydral Technology) et maintenu par papy cyber. Les numéros suivent la gestion sémantique des versions : majeur pour une rupture, mineur pour une fonction nouvelle, correctif pour une correction. Les versions sont présentées de la plus récente à la plus ancienne. (Les sections antérieures à la 6.0.0 nomment le service « Albireo », son nom avant le renommage.)
 
+## 9.41.0
+
+### Nouveautés
+
+- **Tableau de bord complet**, d'après l'organisation de la page de Basalt : vitesses et mémoire toujours visibles, et cinq onglets
+  (Demandes, Chiffres, Places, Matériel, Journal), ouverts aussi par les touches `1` à `5` et `L`.
+- État de la réponse en cours : lecture, réflexion, réponse ou appel d'un outil.
+- Puissance de tout le Mac, charge du GPU et du processeur, lecture du disque.
+- Journal du service suivi en direct.
+- Estimation du coût qu'une API payante aurait facturé, d'après des prix à saisir.
+- **Écran « Demandes »** : demandes en cours, en erreur et interrompues, recherche, clavier, et quatre vues (Lire, Outils, Requête,
+  Réponse).
+
+### Changements
+
+- Le service envoie les chiffres à la page (`GET /gulliver/v1/state/stream`), huit pages au plus ; il ne calcule rien sans page
+  ouverte. `GET /gulliver/v1/state` en donne une lecture, sans les demandes par Internet.
+- `GET /gulliver/v1/requests?texts=1` ne donne plus que le début des questions ; `GET /gulliver/v1/requests/{id}` donne la demande
+  entière.
+- `GET /gulliver/v1/logs/stream` suit le journal, avec la même règle d'accès que `GET /gulliver/v1/logs`.
+
+---
+
 ## 9.40.0
 
 ### Nouveautés

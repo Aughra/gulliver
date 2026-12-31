@@ -618,6 +618,7 @@ namespace gulliver
             stopping_ = true;
         }
         cv_.notify_all();
+        feed_.stop();
         {
             std::lock_guard<std::mutex> lock(retire_m_);
         }
@@ -1114,6 +1115,7 @@ namespace gulliver
             bool finished = false, failed = false;
         };
         auto a = std::make_shared<answer>();
+        const auto kept = book_.open(model, "evaluation", false, request);
         uint64_t id = 0;
         int code = GULLIVER_OK;
         std::string error;
@@ -1131,10 +1133,12 @@ namespace gulliver
                 }
             }, id, error, &code))
         {
+            kept->fail(std::string(), error);
             if (stop || stopping_) return { state::stopped, std::string() };
             if (code == GULLIVER_E_BUSY || !starting_phase().empty() || model_loading(model)) return { state::retry, error };
             return { state::failed, error };
         }
+        kept->engine_id(id);
         std::unique_lock<std::mutex> lock(a->m);
         while (!a->finished)
         {
@@ -1146,15 +1150,14 @@ namespace gulliver
             }
             a->cv.wait_for(lock, std::chrono::milliseconds(200));
         }
+        if (a->failed) kept->fail(std::string(), a->message);
         if (a->failed) return { state::failed, a->message.empty() ? std::string("the engine failed") : a->message };
         const json done = a->done;
         std::string text = std::move(a->text);
         lock.unlock();
-        exchange_text exchange;
-        exchange.origin = "evaluation";
-        exchange.question = last_question(request);
-        exchange.answer = text;
-        record_usage(done, model, exchange);
+        kept->event(GULLIVER_EVENT_CONTENT, text);
+        kept->done(done);
+        record_usage(done);
         return { state::ok, std::move(text) };
     }
 
@@ -2422,73 +2425,11 @@ namespace gulliver
         return out;
     }
 
-    std::string last_question(const json& request)
-    {
-        if (request["prompt"].is_string()) return request["prompt"].as_string();
-        std::string out;
-        for (const auto& m : request["messages"].elements())
-        {
-            if (m["role"].as_string() != "user") continue;
-            const json& content = m["content"];
-            if (content.is_string())
-            {
-                out = content.as_string();
-                continue;
-            }
-            out.clear();
-            for (const auto& part : content.elements())
-            {
-                if (!out.empty()) out += "\n";
-                out += part["type"].as_string() == "text" ? part["text"].as_string() : std::string("[image ou son]");
-            }
-        }
-        return out;
-    }
-
-    // Un texte d'au plus exchange_text::longest octets, coupé entre deux caractères.
-    static std::string shortened(const std::string& s)
-    {
-        if (s.size() <= exchange_text::longest) return s;
-        size_t end = exchange_text::longest;
-        while (end > 0 && (static_cast<unsigned char>(s[end]) & 0xC0) == 0x80) --end;
-        return s.substr(0, end) + "…";
-    }
-
-    void service::record_usage(const json& done, const std::string& chat_model, const exchange_text& text)
+    void service::record_usage(const json& done)
     {
         const json& usage = done["usage"];
         const long prompt_tokens = static_cast<long>(usage["prompt_tokens"].as_int(0));
         const long generated_tokens = static_cast<long>(usage["completion_tokens"].as_int(0));
-        if (!chat_model.empty())
-        {
-            const json& timings = done["timings"];
-            const long cached = static_cast<long>(usage["cached_tokens"].as_int(0));
-            const double read = timings["prompt_per_second"].as_double(0);
-            const double write = timings["generation_per_second"].as_double(0);
-            json r = json::object();
-            r["t"] = static_cast<long long>(now_unix());
-            r["model"] = chat_model;
-            r["origin"] = text.origin;
-            r["prompt_tokens"] = prompt_tokens;
-            r["cached_tokens"] = cached;
-            r["generated_tokens"] = generated_tokens;
-            r["queued_ms"] = timings["queued_ms"].as_double(0);
-            r["prompt_ms"] = timings["prompt_ms"].as_double(0);
-            r["generation_ms"] = timings["generation_ms"].as_double(0);
-            r["prompt_per_second"] = read;
-            r["generation_per_second"] = write;
-            exchange_text kept;
-            kept.from_private = text.from_private;
-            kept.question = shortened(text.question);
-            kept.answer = shortened(text.answer);
-            std::lock_guard<std::mutex> lock(recent_m_);
-            r["id"] = ++recent_id_;
-            recent_.emplace_front(std::move(r), std::move(kept));
-            if (recent_.size() > 100) recent_.pop_back();
-            // Les seuils des moyennes du moteur (engine.cpp) : une réponse de deux mots donne une vitesse trompeuse.
-            if (prompt_tokens - cached >= 64) best_read_ = std::max(best_read_, read);
-            if (generated_tokens >= 8) best_write_ = std::max(best_write_, write);
-        }
         usage_prompt_ += prompt_tokens;
         usage_generated_ += generated_tokens;
         ++usage_requests_;
@@ -2500,29 +2441,6 @@ namespace gulliver
         {
             log_warning(std::string("usage: ") + e.what());
         }
-    }
-
-    json service::recent_requests(bool texts)
-    {
-        json o = json::object(), best = json::object(), list = json::array();
-        std::lock_guard<std::mutex> lock(recent_m_);
-        for (const auto& kept : recent_)
-        {
-            json r = kept.first;
-            if (texts)
-            {
-                r["private"] = kept.second.from_private;
-                r["question"] = kept.second.question;
-                r["answer"] = kept.second.answer;
-            }
-            list.push_back(r);
-        }
-        best["prompt_per_second"] = best_read_;
-        best["generation_per_second"] = best_write_;
-        o["started_at"] = static_cast<long long>(started_at_);
-        o["best"] = best;
-        o["requests"] = list;
-        return o;
     }
 
     json service::status()

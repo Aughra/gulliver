@@ -13,7 +13,9 @@
 #include <algorithm>
 #include <chrono>
 #include <ctime>
+#include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <deque>
 #include <fstream>
 #include <mutex>
@@ -157,6 +159,81 @@ namespace gulliver
             IOObjectRelease(it);
             return use;
         }
+    }
+
+    namespace
+    {
+        // Les octets lus sur tous les disques, que macOS compte dans les statistiques d'IOBlockStorageDriver.
+        unsigned long long disk_bytes_read()
+        {
+            io_iterator_t it;
+            if (IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("IOBlockStorageDriver"), &it) != KERN_SUCCESS)
+                return 0;
+            unsigned long long total = 0;
+            io_object_t o;
+            while ((o = IOIteratorNext(it)))
+            {
+                CFTypeRef stats = IORegistryEntryCreateCFProperty(o, CFSTR("Statistics"), kCFAllocatorDefault, 0);
+                if (stats && CFGetTypeID(stats) == CFDictionaryGetTypeID())
+                {
+                    const auto v = static_cast<CFNumberRef>(CFDictionaryGetValue(static_cast<CFDictionaryRef>(stats),
+                        CFSTR("Bytes (Read)")));
+                    long long x = 0;
+                    if (v && CFNumberGetValue(v, kCFNumberLongLongType, &x) && x > 0) total += static_cast<unsigned long long>(x);
+                }
+                if (stats) CFRelease(stats);
+                IOObjectRelease(o);
+            }
+            IOObjectRelease(it);
+            return total;
+        }
+
+        // La demande et la réponse du pilote AppleSMC, dont Apple ne publie pas la forme (80 octets).
+        struct smc_message
+        {
+            uint32_t key = 0;
+            uint8_t version[8] = {};        // six octets et deux d'alignement
+            uint8_t limits[16] = {};
+            uint32_t size = 0, type = 0;
+            uint8_t attributes[4] = {};     // un octet et trois d'alignement
+            uint8_t result = 0, status = 0, command = 0;
+            uint32_t index = 0;
+            uint8_t bytes[32] = {};
+        };
+        static_assert(sizeof(smc_message) == 80);
+
+        // La puissance de tout le Mac en watts (clé « PSTR », un float), sans droits d'administrateur ; -1 sans elle.
+        double system_watts()
+        {
+            static const io_connect_t smc = [] {
+                io_connect_t c = 0;
+                const io_service_t s = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSMC"));
+                if (!s) return io_connect_t(0);
+                if (IOServiceOpen(s, mach_task_self(), 0, &c) != KERN_SUCCESS) c = 0;
+                IOObjectRelease(s);
+                return c;
+            }();
+            if (!smc) return -1;
+            smc_message in, out;
+            in.key = 'P' << 24 | 'S' << 16 | 'T' << 8 | 'R';
+            in.size = 4;
+            in.command = 5;     // lire une clé
+            size_t n = sizeof(out);
+            if (IOConnectCallStructMethod(smc, 2, &in, sizeof(in), &out, &n) != KERN_SUCCESS || out.result != 0) return -1;
+            float watts = 0;
+            std::memcpy(&watts, out.bytes, sizeof(watts));
+            return watts > 0 && watts < 1000 ? watts : -1;
+        }
+    }
+
+    machine_counters read_machine_counters()
+    {
+        machine_counters c;
+        cpu_ticks(c.cpu_busy, c.cpu_total);
+        c.disk_read = disk_bytes_read();
+        c.gpu = gpu_use();
+        c.watts = system_watts();
+        return c;
     }
 
     void start_thermal_history(const std::string& file)

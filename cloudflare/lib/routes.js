@@ -29,7 +29,7 @@ const ALLOWED = [
   [['GET'], /^\/gulliver\/v1\/documents-history$/, 'données'],
 
   // Les lectures dont la page a besoin pour s'afficher (le secret du relais y est masqué par le service).
-  [['GET'], /^\/gulliver\/v1\/(status|speed|usage|pseudalis|models|settings|relay|engines|licenses)$/, 'lecture'],
+  [['GET'], /^\/gulliver\/v1\/(status|speed|state|usage|pseudalis|models|settings|relay|engines|licenses)$/, 'lecture'],
   [['GET'], /^\/gulliver\/v1\/settings\/profiles$/, 'lecture'],
   [['GET'], /^\/gulliver\/v1\/licenses\/[^/]+$/, 'lecture'],
   [['GET'], /^\/gulliver\/v1\/carnet(\/file)?$/, 'lecture'],

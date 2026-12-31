@@ -457,6 +457,14 @@ namespace gulliver
                 || req.remote_addr == "::ffff:127.0.0.1";
         }
 
+        // Refuse par Internet ce qui ne se lit qu'à la maison.
+        bool at_home(const httplib::Request& req, httplib::Response& res)
+        {
+            if (!is_remote(req)) return true;
+            send_error(res, 403, "invalid_request_error", "this is not served through the Internet", "home_only");
+            return false;
+        }
+
         bool require_manager(service& svc, const httplib::Request& req, httplib::Response& res)
         {
             if (!is_remote(req) && !from_home_network(svc, req)) return true;
@@ -1105,7 +1113,8 @@ namespace gulliver
         */
         void write_answer(service& svc, const httplib::Request& req, httplib::Response& res,
             const std::shared_ptr<event_channel>& ch, const std::string& model_name, bool chat, bool stream,
-            bool include_usage, const std::function<void()>& cancel, bool count_usage, const exchange_text& asked = {})
+            bool include_usage, const std::function<void()>& cancel, bool count_usage,
+            const std::shared_ptr<request_book::ticket>& kept = nullptr)
         {
             const std::string cid = std::string(chat ? "chatcmpl-" : "cmpl-") + random_hex(24);
             const long long created = static_cast<long long>(now_unix());
@@ -1122,6 +1131,7 @@ namespace gulliver
                     std::pair<int, std::string> e;
                     if (ch->pop(e, 1000))
                     {
+                        if (kept) kept->event(e.first, e.second);
                         if (e.first == GULLIVER_EVENT_CONTENT) content += e.second;
                         else if (e.first == GULLIVER_EVENT_REASONING) reasoning += e.second;
                         else if (e.first == GULLIVER_EVENT_TOOL_CALL)
@@ -1144,6 +1154,7 @@ namespace gulliver
                         refusée comme une image du moteur.
                     */
                     const std::string code = done["code"].as_string();
+                    if (kept) kept->fail(code, done["message"].as_string());
                     const int status = code.compare(0, 6, "relay_") == 0 ? 502
                         : code == "pseudonymization_failed" || code == "offline" ? 503
                         : code == "image_input_not_supported" ? 400 : 500;
@@ -1151,12 +1162,8 @@ namespace gulliver
                         done["message"].as_string(), code);
                     return;
                 }
-                if (count_usage)
-                {
-                    exchange_text exchange = asked;
-                    exchange.answer = content;
-                    svc.record_usage(done, svc.resolve_model(model_name), exchange);
-                }
+                if (kept) kept->done(done);
+                if (count_usage) svc.record_usage(done);
                 json out = json::object();
                 out["id"] = cid;
                 out["object"] = chat ? "chat.completion" : "text_completion";
@@ -1195,10 +1202,9 @@ namespace gulliver
             res.set_header("X-Accel-Buffering", "no");
             auto first = std::make_shared<bool>(true);
             auto tool_index = std::make_shared<int>(0);
-            auto exchange = std::make_shared<exchange_text>(asked);
             service* s = &svc;
             res.set_chunked_content_provider("text/event-stream",
-                [ch, cid, created, model_name, chat, include_usage, first, tool_index, s, cancel, count_usage, exchange](
+                [ch, cid, created, model_name, chat, include_usage, first, tool_index, s, cancel, count_usage, kept](
                     size_t, httplib::DataSink& sink) {
                     auto chunk = [&](const json& delta, const json& finish, bool repetition) {
                         json c = json::object();
@@ -1242,6 +1248,7 @@ namespace gulliver
                         static const char ping[] = ": keep-alive\n\n";
                         return sink.write(ping, sizeof(ping) - 1);
                     }
+                    if (kept) kept->event(e.first, e.second);
                     if (*first && chat)
                     {
                         *first = false;
@@ -1254,7 +1261,6 @@ namespace gulliver
                     switch (e.first)
                     {
                     case GULLIVER_EVENT_CONTENT:
-                        if (exchange->answer.size() <= exchange_text::longest) exchange->answer += e.second;
                         delta["content"] = e.second;
                         return chunk(delta, json(), false);
                     case GULLIVER_EVENT_REASONING:
@@ -1277,8 +1283,8 @@ namespace gulliver
                     case GULLIVER_EVENT_DONE:
                     {
                         const json done = json::parse_or_null(e.second);
-                        if (count_usage)
-                            s->record_usage(done, s->resolve_model(model_name), *exchange);
+                        if (kept) kept->done(done);
+                        if (count_usage) s->record_usage(done);
                         const bool repetition = done["repetition"].as_bool(false);
                         if (!chunk(json::object(), done["finish_reason"], repetition)) return false;
                         if (include_usage)
@@ -1302,6 +1308,7 @@ namespace gulliver
                     default:
                     {
                         const json err = json::parse_or_null(e.second);
+                        if (kept) kept->fail(err["code"].as_string(), err["message"].as_string());
                         json body = json::object();
                         json inner = json::object();
                         inner["message"] = err["message"];
@@ -1453,9 +1460,14 @@ namespace gulliver
             auto ch = std::make_shared<event_channel>();
             uint64_t id = 0;
             auto sink = [ch](int kind, const std::string& data) { ch->push(kind, data); };
+            // Le registre des demandes, qui signale une discussion privée ("private", que la page pose).
+            const auto kept = svc.book().open(request["model"].as_string(), model_name == "gulliver-background" ? "background"
+                    : model_name.compare(0, 9, "gulliver-") == 0 ? "chat" : "api",
+                std::as_const(body)["private"].as_bool(false), request);
             int code = GULLIVER_OK;
             if (!svc.engine().submit(request, sink, id, error, &code))
             {
+                kept->fail(code == GULLIVER_E_BUSY ? "engine_busy" : "refused", error);
                 if (code == GULLIVER_E_BUSY)
                 {
                     // Refusée pour un temps, les images en file d'attente pour le modèle occupant la mémoire qui
@@ -1468,18 +1480,13 @@ namespace gulliver
                 send_error(res, 400, "invalid_request_error", error, overflow ? "context_length_exceeded" : "");
                 return;
             }
-            // La question, pour l'écran « Demandes », qui signale une discussion privée ("private", que la page pose).
-            exchange_text asked;
-            asked.origin = model_name == "gulliver-background" ? "background"
-                : model_name.compare(0, 9, "gulliver-") == 0 ? "chat" : "api";
-            asked.from_private = std::as_const(body)["private"].as_bool(false);
-            asked.question = last_question(request);
+            kept->engine_id(id);
             // Le moteur garde sa propre copie de la requête : les documents construits ici disparaissent, avec leurs valeurs.
             body = json();
             request = json();
             release_values();
             write_answer(svc, req, res, ch, model_name, chat, stream, include_usage,
-                [&svc, id]() { svc.engine().cancel(id); }, true, asked);
+                [&svc, id]() { svc.engine().cancel(id); }, true, kept);
         }
 
         // Indique si un texte des réglages du relais est court et ne contient aucun caractère de contrôle.
@@ -1776,14 +1783,11 @@ namespace gulliver
         bool background_chat(service& svc, const json& messages, int max_tokens, double temperature, std::string& text,
             background_failure& failure, const std::function<bool()>& stop = {}, std::string* finish = nullptr)
         {
-            exchange_text exchange;
-            exchange.origin = "background";
             json body = json::object();
             body["model"] = "gulliver-background";
             body["reasoning"] = false;
             body["max_tokens"] = static_cast<long long>(max_tokens);
             body["messages"] = messages;
-            exchange.question = last_question(body);
             body["presence_penalty"] = 0LL;
             if (temperature >= 0) body["temperature"] = temperature;
             json request;
@@ -1806,13 +1810,16 @@ namespace gulliver
             auto ch = std::make_shared<event_channel>();
             uint64_t id = 0;
             int code = GULLIVER_OK;
+            const auto kept = svc.book().open(std::as_const(request)["model"].as_string(), "background", false, request);
             if (!svc.engine().submit(request, [ch](int kind, const std::string& data) { ch->push(kind, data); }, id,
                     failure.message, &code))
             {
+                kept->fail(code == GULLIVER_E_BUSY ? "engine_busy" : "refused", failure.message);
                 failure.status = code == GULLIVER_E_BUSY ? 503 : 400;
                 failure.code = code == GULLIVER_E_BUSY ? "engine_busy" : "";
                 return false;
             }
+            kept->engine_id(id);
             std::string out;
             std::pair<int, std::string> e;
             // Dix minutes au plus, comme backgroundTimeout de la page.
@@ -1836,6 +1843,7 @@ namespace gulliver
                     return false;
                 }
                 if (!ch->pop(e, 1000)) continue;
+                kept->event(e.first, e.second);
                 if (e.first == GULLIVER_EVENT_CONTENT) out += e.second;
                 else if (e.first == GULLIVER_EVENT_DONE || e.first == GULLIVER_EVENT_ERROR) break;
             }
@@ -1845,10 +1853,11 @@ namespace gulliver
                 failure.status = 500;
                 failure.code = done["code"].as_string();
                 failure.message = done["message"].as_string();
+                kept->fail(failure.code, failure.message);
                 return false;
             }
-            exchange.answer = out;
-            svc.record_usage(done, svc.resolve_model("gulliver-background"), exchange);
+            kept->done(done);
+            svc.record_usage(done);
             if (finish) *finish = done["finish_reason"].as_string();
             text = js_trim(out);
             return true;
@@ -2657,21 +2666,45 @@ namespace gulliver
             send_json(res, 200, o);
         });
         /*
-            Les dernières réponses, pour le tableau de bord (web/tableau/) : elles disent quand Gulliver a servi, donc
-            jamais par Internet.  Avec texts=1, les questions et les réponses de tous les profils et programmes (demande de
-            l'humain, 2026-12-31, qui accepte que toute la maison les lise tant que la connexion est suspendue) : la règle
-            de l'administration, qui les réservera à l'administrateur dès que les mots de passe reviendront.
+            Le tableau de bord (web/tableau/, docs/plan-monitoring.md).  Ce qui dit quand Gulliver a servi ne sort pas de la
+            maison : par Internet, state perd les demandes, et les autres routes sont refusées.  Les textes des demandes,
+            de tous les profils et programmes, suivent la règle de l'administration (demande de l'humain, 2026-12-31, qui
+            accepte que toute la maison les lise tant que la connexion est suspendue) : ils se réserveront à
+            l'administrateur dès que les mots de passe reviendront.
         */
-        srv.Get("/gulliver/v1/requests", [s](const httplib::Request& req, httplib::Response& res) {
-            if (is_remote(req))
+        srv.Get("/gulliver/v1/state", [s](const httplib::Request& req, httplib::Response& res) {
+            send_json(res, 200, s->state(false, is_remote(req)));
+        });
+        srv.Get("/gulliver/v1/state/stream", [s](const httplib::Request& req, httplib::Response& res) {
+            if (!at_home(req, res)) return;
+            if (!s->feed().subscribe())
             {
-                send_error(res, 403, "invalid_request_error", "the recent requests are not served through the Internet",
-                    "home_only");
+                send_error(res, 503, "server_error", "too many pages follow the state", "too_many_pages");
+                res.set_header("Retry-After", "30");
                 return;
             }
+            res.set_header("X-Accel-Buffering", "no");
+            auto seen = std::make_shared<uint64_t>(0);
+            res.set_chunked_content_provider("text/event-stream",
+                [s, seen](size_t, httplib::DataSink& sink) {
+                    const auto text = s->feed().next(*seen, std::chrono::seconds(5));
+                    if (s->stopping() || !sink.is_writable()) return false;
+                    const std::string line = text ? "data: " + *text + "\n\n" : std::string(": keep-alive\n\n");
+                    return sink.write(line.data(), line.size());
+                },
+                [s](bool) { s->feed().unsubscribe(); });
+        });
+        srv.Get("/gulliver/v1/requests", [s](const httplib::Request& req, httplib::Response& res) {
+            if (!at_home(req, res)) return;
             const bool texts = req.get_param_value("texts") == "1";
             if (texts && !require_manager(*s, req, res)) return;
-            send_json(res, 200, s->recent_requests(texts));
+            send_json(res, 200, s->book().list(texts));
+        });
+        srv.Get(R"(/gulliver/v1/requests/(\d{1,12}))", [s](const httplib::Request& req, httplib::Response& res) {
+            if (!at_home(req, res) || !require_manager(*s, req, res)) return;
+            const json o = s->book().detail(std::stoll(req.matches[1].str()));
+            if (o.is_null()) send_error(res, 404, "invalid_request_error", "this request is not kept", "not_found");
+            else send_json(res, 200, o);
         });
         srv.Get("/gulliver/v1/engines", [s](const httplib::Request&, httplib::Response& res) {
             send_json(res, 200, s->engines());
@@ -5808,6 +5841,42 @@ namespace gulliver
             // Une mesure déjà en cours refuse la seconde avec 409.
             const json r = s->benchmark_engines();
             send_json(res, r["code"].as_string() == "benchmark_running" ? 409 : 200, r);
+        });
+        // Le journal au fil de l'eau : {lines, lost}, d'abord les lignes en mémoire, puis chaque nouvelle ligne.
+        srv.Get("/gulliver/v1/logs/stream", [s](const httplib::Request& req, httplib::Response& res) {
+            if (!require_manager(*s, req, res)) return;
+            static std::atomic<int> pages{0};
+            if (++pages > state_feed::most)
+            {
+                --pages;
+                send_error(res, 503, "server_error", "too many pages follow the log", "too_many_pages");
+                res.set_header("Retry-After", "30");
+                return;
+            }
+            res.set_header("X-Accel-Buffering", "no");
+            auto seen = std::make_shared<uint64_t>(0);
+            auto quiet = std::make_shared<int>(0);
+            res.set_chunked_content_provider("text/event-stream",
+                [s, seen, quiet](size_t, httplib::DataSink& sink) {
+                    std::deque<std::string> lines;
+                    uint64_t lost = 0;
+                    const bool first = *seen == 0;
+                    // Une attente courte, pour que l'arrêt du service n'attende pas une ligne.
+                    log_file::instance().since(*seen, std::chrono::milliseconds(500), lines, lost);
+                    if (s->stopping() || !sink.is_writable()) return false;
+                    std::string text = ": keep-alive\n\n";
+                    if (!lines.empty())
+                    {
+                        json o = json::object(), list = json::array();
+                        for (const auto& l : lines) list.push_back(l);
+                        o["lines"] = list;
+                        o["lost"] = static_cast<unsigned long long>(first ? 0 : lost);
+                        text = "data: " + o.dump() + "\n\n";
+                    }
+                    else if (++*quiet % 20 != 0) return true;
+                    return sink.write(text.data(), text.size());
+                },
+                [](bool) { --pages; });
         });
         srv.Get("/gulliver/v1/logs", [s](const httplib::Request& req, httplib::Response& res) {
             if (!require_manager(*s, req, res)) return;

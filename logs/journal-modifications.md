@@ -1,3 +1,11 @@
+## 2026-12-31 — Compléter le tableau de bord d'après Basalt (9.41.0)
+
+- **Quoi** : étapes 1 à 4 de `docs/plan-monitoring.md`. Le service pousse un instantané par seconde à huit pages au plus ; cinq onglets (Demandes, Chiffres, Places, Matériel, Journal) ; écran « Demandes » à quatre vues, avec les demandes en cours et en erreur, la recherche et le clavier.
+- **Fichiers** : `host/state_feed.*`, `host/request_book.*`, `host/service_state.cpp` (neufs), `host/server.cpp`, `host/service.*`, `host/thermal.*`, `common/log.*`, `engine/engine.*`, `engine/chat_format.*`, `web/tableau/`, `web/openapi.json`, `cloudflare/`, `tests/test_state_feed.cpp`, scénarios `tableau` et `demandes`, manuel, sécurité, différences, notes de version, épisode 104.
+- **Pourquoi** : papy cyber a retrouvé l'origine de l'écran et donné son « go » pour tout le plan et la relance.
+- **Étapes** : `/requests?texts=1` ne donne plus que le début des questions, `/requests/{id}` donne la demande entière. Par Internet : `/state` seul, sans les demandes. La puissance de tout le Mac se lit sans droits d'administrateur. Pied de page du plan retiré (voir ses écarts). Vérifié : test complet sans échec, huit scénarios de la page rejoués, passerelle 7 sur 7, `test_openapi`. Deux vérifications de page dépendaient du moment ou de la réponse exacte du petit modèle : rendues stables, puis trois passages sans échec. **Vitesse pas mesurée** : de 29,7 à 132 jetons/s tableau fermé, le Mac était occupé ; à refaire au calme.
+- **Carte des experts (étape 5)** : codée, hors de cette version. Essayée sur trois familles de modèles : logits identiques bit à bit, comptes exacts. Vitesse pas encore mesurable, le Mac était occupé par Unity. Gardée à l'étiquette `archive/carte-experts-2026-12-31` jusqu'à la mesure du lundi 4 janvier.
+
 ## 2026-12-31 — Proposer le plan du tableau complet
 
 - **Quoi** : plan pour reprendre la page de surveillance de Basalt, dont papy cyber a retrouvé l'origine. Aucun code.

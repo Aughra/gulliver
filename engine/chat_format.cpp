@@ -1155,6 +1155,7 @@ namespace gulliver
             }
 
             bool in_reasoning() const override { return state_ == state::reasoning; }
+            bool in_tool_call() const override { return state_ == state::call; }
 
             void finish(std::vector<output_event>& events) override
             {
@@ -2532,6 +2533,7 @@ namespace gulliver
             }
 
             bool in_reasoning() const override { return state_ == state::analysis; }
+            bool in_tool_call() const override { return state_ == state::tools; }
 
         private:
             enum class state { outside, name, analysis, answer, tools, other };

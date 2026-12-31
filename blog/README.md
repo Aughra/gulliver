@@ -107,5 +107,6 @@ Dlib Transformer Extensions sur macOS : le portage raconté épisode par épisod
 101. [La bibliothèque d'à côté](101-la-bibliotheque-d-a-cote.md)
 102. [La copie ramassée trop tôt](102-la-copie-ramassee-trop-tot.md)
 103. [Des compteurs sous le capot](103-des-compteurs-sous-le-capot.md)
+104. [La radio du moteur](104-la-radio-du-moteur.md)
 
 Pseudalis a eu son propre carnet, clos à son épisode 8, quand il a été fusionné dans Gulliver : [le blog de Pseudalis](pseudalis/README.md).

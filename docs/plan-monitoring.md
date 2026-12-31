@@ -1,6 +1,6 @@
 # Plan : le tableau complet, d'après la page de Basalt
 
-> État : proposé, en attente du « go » de papy cyber. Suite de `docs/plan-tableau-de-bord.md` (9.39.0 à 9.40.0).
+> État : « go » donné le 31 décembre 2026. Étapes 1 à 4 livrées en 9.41.0 ; l'étape 5 attend la mesure du lundi 4 janvier 2027. Suite de `docs/plan-tableau-de-bord.md` (9.39.0 à 9.40.0).
 > Source lue en entier : `docs/running.md` et `docs/console.md` de Basalt (licence MIT). On reprend l'organisation et le modèle de
 > données, en citant Basalt ; le code est écrit pour Gulliver, aucun fichier n'est copié.
 
@@ -141,3 +141,10 @@ Test C++ du publieur (huit abonnés, neuvième refusé, départ d'une page, arr�
 - **Passe 3, changer** : la carte des experts passe en dernier, car elle seule touche à la vitesse et peut être abandonnée sans rien
   casser ; le comptage se fait par recopie des choix du GPU, et non par un calcul de plus ; la puissance passe de « prévue » à
   « si l'essai marche ».
+
+## Écarts au plan, notés en codant
+
+- **Pied de page** : retiré. Totaux et coût sont dans l'onglet Chiffres ; la dernière ligne du journal reste dans son onglet, car
+  elle demande la session de l'administrateur alors que le reste du tableau n'en demande pas.
+- **Puissance** : lisible sans droits d'administrateur, pour tout le Mac ; elle est dans l'onglet Matériel.
+- **Version de macOS** : pas affichée, elle est déjà dans les réglages du Mac.

@@ -309,6 +309,17 @@ namespace gulliver
         std::vector<cache_entry> idle;
         std::vector<std::shared_ptr<request_state>> active;
         std::deque<std::shared_ptr<request_state>> waiting;
+        // Les demandes actives telles que les voit stats() (engine::publish_live()).
+        struct live_request
+        {
+            uint64_t id = 0;
+            const char* phase = "";
+            bool ahead = false;
+            long prompt = 0, prompt_done = 0, cached = 0, generated = 0;
+            clock_type::time_point started;
+        };
+        std::mutex live_m;
+        std::vector<live_request> live;
         std::atomic<bool> unloading{false};
         uint64_t stamp = 0;
         /*
@@ -1740,6 +1751,8 @@ namespace gulliver
         j["prompt_tokens_per_second"] = std::round(10.0 * m.prompt_rate.load(std::memory_order_relaxed)) / 10.0;
         j["generation_tokens_per_second"] = std::round(10.0 * m.generation_rate.load(std::memory_order_relaxed)) / 10.0;
         j["experts"] = m.cfg.n_experts;
+        j["experts_used"] = m.cfg.n_experts_used;
+        j["layers"] = m.cfg.n_layers;
         j["embedding"] = m.cfg.is_embedding();
         if (m.cfg.is_embedding()) j["dimensions"] = m.cfg.d_model;
         j["description"] = gulliver::describe(m.cfg);
@@ -2327,6 +2340,7 @@ namespace gulliver
             r->seq = -1;
         }
         m.active.clear();
+        publish_live(m);
     }
 
     void engine::trim_idle(const std::vector<std::shared_ptr<loaded_model>>& models)
@@ -2643,6 +2657,7 @@ namespace gulliver
         {
             m.n_active = 0;
             m.n_warming = 0;
+            publish_live(m);
             return false;
         }
         if (m.vision_job) advance_encoding(m);
@@ -3031,7 +3046,32 @@ namespace gulliver
         m.n_active = static_cast<long>(m.active.size()) - warming;
         m.n_warming = warming;
         m.n_idle = static_cast<long>(m.idle.size());
+        publish_live(m);
         return true;
+    }
+
+    void engine::publish_live(loaded_model& m)
+    {
+        if (now_seconds() > watched_until_.load(std::memory_order_relaxed)) return;
+        std::vector<loaded_model::live_request> now;
+        for (const auto& r : m.active)
+        {
+            if (r->job || r->ph == request_state::phase::done) continue;
+            loaded_model::live_request l;
+            l.id = r->id;
+            l.ahead = r->warm;
+            l.phase = r->ph != request_state::phase::decode ? "reading"
+                : !r->parser ? "answering" : r->parser->in_tool_call() ? "tool"
+                : r->parser->in_reasoning() ? "thinking" : "answering";
+            l.prompt = static_cast<long>(r->prompt.size());
+            l.prompt_done = std::min<long>(l.prompt, static_cast<long>(r->kv_tokens.size()));
+            l.cached = r->cached;
+            l.generated = r->generated;
+            l.started = r->started;
+            now.push_back(l);
+        }
+        std::lock_guard<std::mutex> lock(m.live_m);
+        m.live.swap(now);
     }
 
     long engine::verify_draft(loaded_model& m, request_state& r)
@@ -3552,8 +3592,11 @@ namespace gulliver
 
     // Interrogations
 
-    json engine::stats()
+    json engine::stats(bool detail)
     {
+        const double looked = now_seconds();
+        const bool watched = looked <= watched_until_.load(std::memory_order_relaxed);
+        if (detail) watched_until_.store(looked + 3, std::memory_order_relaxed);
         json s = json::object();
         s["variant"] = GULLIVER_ENGINE_VARIANT;
         s["version"] = GULLIVER_VERSION;
@@ -3622,6 +3665,35 @@ namespace gulliver
             j["warmed_total"] = static_cast<unsigned long long>(m.warmed.load());
             j["drafted_total"] = static_cast<unsigned long long>(m.drafted.load());
             j["draft_kept_total"] = static_cast<unsigned long long>(m.draft_kept.load());
+            if (detail)
+            {
+                const auto when = clock_type::now();
+                json list = json::array();
+                auto add = [&](uint64_t id, const char* phase, bool ahead, long prompt, long prompt_done, long cached, long written,
+                               clock_type::time_point since) {
+                    json r = json::object();
+                    r["engine_id"] = static_cast<unsigned long long>(id);
+                    r["phase"] = phase;
+                    r["ahead"] = ahead;
+                    r["prompt_tokens"] = prompt;
+                    r["prompt_done"] = prompt_done;
+                    r["cached_tokens"] = cached;
+                    r["generated_tokens"] = written;
+                    r["elapsed_ms"] = 1000.0 * seconds_since(since, when);
+                    list.push_back(r);
+                };
+                {
+                    std::lock_guard<std::mutex> live(kv.second->live_m);
+                    // Personne ne regardait : ce qui reste date de la dernière fois.
+                    if (!watched) kv.second->live.clear();
+                    for (const auto& l : m.live)
+                        add(l.id, l.phase, l.ahead, l.prompt, l.prompt_done, l.cached, l.generated, l.started);
+                }
+                for (const auto& r : m.waiting)
+                    if (!r->job && !r->warm) add(r->id, "queued", false, static_cast<long>(r->prompt.size()), 0, 0, 0, r->submitted);
+                j["requests"] = list;
+                j["max_sequences"] = m.max_sequences;
+            }
             active += m.n_active.load();
             waiting += queued;
             models.push_back(j);
@@ -3635,7 +3707,7 @@ namespace gulliver
     json engine::query(const json& req)
     {
         const std::string op = req["op"].as_string();
-        if (op == "stats") return stats();
+        if (op == "stats") return stats(req["detail"].as_bool(false));
         if (op == "describe") return describe();
         if (op == "models")
         {

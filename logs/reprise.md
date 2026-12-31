@@ -4,10 +4,13 @@
 
 ## État actuel
 
-- **2026-12-31 : plan du tableau complet, d'après Basalt** (`docs/plan-monitoring.md`), **en attente du « go »**. Rien n'est codé.
+- **2026-12-31 : 9.41.0, tableau complet d'après Basalt**, étapes 1 à 4 de `docs/plan-monitoring.md`. Test complet sans échec, épisode 104 écrit.
+  **À refaire au calme** : la vitesse tableau fermé puis ouvert (essai jeté, le Mac était occupé).
+  **Reste l'étape 5, la carte des experts** : codée et juste, à l'étiquette `archive/carte-experts-2026-12-31`, test compris. À faire
+  après la mesure du lundi 4 janvier : mesurer la vitesse au calme (`test_expert_uses`, puis tableau fermé et ouvert ; perte
+  permise 1 %), passer `tools/justesse_moteurs.sh`, puis garder ou retirer.
 - **2026-12-31 : 9.40.0, écran « Demandes »** (`/tableau/demandes.html`) : textes des cent dernières demandes, discussions privées comprises,
-  choix de l'humain. Tests sans échec. **Pas encore en service** : compiler `build/macos-gulliver` puis relancer, avec son accord.
-  Avant la relance, ne pas compiler ce dossier : la page neuve y serait servie par l'ancien programme, sans les textes.
+  choix de l'humain. Tests sans échec. Mise en service avec la 9.41.0.
 - **2026-12-31 : 9.39.1, tableau de bord du moteur** (`/tableau/`, bouton « Tableau » en haut de la page, plan : `docs/plan-tableau-de-bord.md`). Test complet et page sans échec,
   épisode 103 écrit. Décidé seul : les recherches dans les documents ne sont pas dans la liste des réponses. En service, vérifié par une
   vraie question. Le service relancé en 9.39.1 sert déjà la page de la 9.39.2 (texte élargi).

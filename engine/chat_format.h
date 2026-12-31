@@ -90,6 +90,8 @@ namespace gulliver
 
         // Indique si le texte fourni jusqu'ici laisse le modèle à l'intérieur de son raisonnement.
         virtual bool in_reasoning() const { return false; }
+        // Indique si le modèle est en train d'écrire un appel d'outil.
+        virtual bool in_tool_call() const { return false; }
     };
 
     class chat_format

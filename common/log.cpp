@@ -3,6 +3,7 @@
 
 #include "log.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <ctime>
@@ -73,6 +74,8 @@ namespace gulliver
 
         std::lock_guard<std::mutex> lock(m_);
         recent_.push_back(line);
+        ++written_;
+        news_.notify_all();
         while (recent_.size() > 500) recent_.pop_front();
         if (console_)
         {
@@ -93,6 +96,18 @@ namespace gulliver
     {
         std::lock_guard<std::mutex> lock(m_);
         return recent_;
+    }
+
+    void log_file::since(uint64_t& seen, std::chrono::milliseconds timeout, std::deque<std::string>& lines, uint64_t& lost) const
+    {
+        std::unique_lock<std::mutex> lock(m_);
+        news_.wait_for(lock, timeout, [&]() { return written_ > seen; });
+        lines.clear();
+        lost = 0;
+        const uint64_t first = written_ - recent_.size();
+        if (seen < first) lost = first - seen;
+        for (uint64_t i = std::max(seen, first); i < written_; ++i) lines.push_back(recent_[static_cast<size_t>(i - first)]);
+        seen = written_;
     }
 
 }

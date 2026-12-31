@@ -140,7 +140,7 @@ namespace gulliver
         void fail(request_state& r, const std::string& code, const std::string& message);
         void log(int level, const std::string& message);
         json model_info(const loaded_model& m) const;
-        json stats();
+        json stats(bool detail);
 
         // Lecture seule : les accesseurs const de json n'insèrent jamais les clés qu'ils cherchent.
         const json settings_;
@@ -165,6 +165,13 @@ namespace gulliver
         uint64_t next_id_ = 1;
         bool stop_ = false;
         std::thread worker_;
+
+        /*
+            Le détail des demandes en cours, pour le tableau de bord (stats avec "detail") : le thread des passes ne le
+            publie que pendant les trois secondes qui suivent une lecture, et ne fait rien sans lecteur.
+        */
+        void publish_live(loaded_model& m);
+        std::atomic<double> watched_until_{0.0};
 
         // Débit sur le passé récent, pour les statistiques.
         std::deque<std::pair<double, long>> generated_window_;

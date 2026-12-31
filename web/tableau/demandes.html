@@ -1,7 +1,7 @@
 <!doctype html>
 <!-- Copyright (C) 2026  papy cyber
      License: Boost Software License   See LICENSE.txt for the full license. -->
-<!-- Les dernières demandes et leurs réponses : GET /gulliver/v1/requests?texts=1. -->
+<!-- Les dernières demandes et leurs réponses : GET /gulliver/v1/requests?texts=1 et /gulliver/v1/requests/{id}. -->
 <html lang="fr">
 <head>
   <meta charset="utf-8">
@@ -25,22 +25,46 @@
   </header>
   <main class="board">
     <p class="state" id="state" role="status">Lecture…</p>
-    <div class="filters" id="filters" role="group" aria-label="Demandes affichées">
-      <button type="button" data-origin="" aria-pressed="true">Toutes</button>
-      <button type="button" data-origin="chat" aria-pressed="false">Discussions</button>
-      <button type="button" data-origin="api" aria-pressed="false">Autres programmes</button>
-      <button type="button" data-origin="background" aria-pressed="false">Travaux de fond</button>
-      <button type="button" data-origin="evaluation" aria-pressed="false">Évaluations</button>
+    <div class="filters">
+      <span class="group" id="filters" role="group" aria-label="Demandes affichées">
+        <button type="button" data-show="" aria-pressed="true">Toutes</button>
+        <button type="button" data-show="active" aria-pressed="false">En cours</button>
+        <button type="button" data-show="error" aria-pressed="false">En erreur</button>
+      </span>
+      <select id="origin" class="search" aria-label="Origine">
+        <option value="">Toutes les origines</option>
+        <option value="chat">Discussions</option>
+        <option value="api">Autres programmes</option>
+        <option value="background">Travaux de fond</option>
+        <option value="evaluation">Évaluations</option>
+      </select>
+      <input type="search" id="search" class="search" placeholder="Chercher une demande" aria-label="Chercher une demande">
     </div>
-    <div id="exchanges"></div>
-    <details class="card">
+    <div class="monitor">
+      <div class="list" id="list" role="listbox" aria-label="Demandes" tabindex="0"></div>
+      <section class="card reader" id="reader" hidden>
+        <h2 id="title"></h2>
+        <p class="faint" id="facts"></p>
+        <div class="tabs" id="views" role="tablist">
+          <button type="button" role="tab" data-view="read" aria-selected="true"><kbd>1</kbd> Lire</button>
+          <button type="button" role="tab" data-view="tools" aria-selected="false"><kbd>2</kbd> Outils</button>
+          <button type="button" role="tab" data-view="request" aria-selected="false"><kbd>3</kbd> Requête</button>
+          <button type="button" role="tab" data-view="response" aria-selected="false"><kbd>4</kbd> Réponse</button>
+          <button type="button" id="copy" class="copy">Copier</button>
+        </div>
+        <div id="view"></div>
+      </section>
+    </div>
+    <details class="card help">
       <summary>Ce que montre cette page</summary>
-      <p>Les cent dernières demandes faites à Gulliver, par toutes les personnes et tous les programmes, discussions privées comprises, et ses réponses. Toute personne
-        du Wi-Fi de la maison peut les lire tant que la connexion par mot de passe est suspendue ; par Internet, personne.</p>
-      <p>Elles restent en mémoire, jamais sur le disque : un redémarrage les efface. Les
-        textes très longs sont coupés, et le raisonnement du modèle n’est pas gardé.</p>
-      <p>Les travaux de fond sont ceux que Gulliver fait seul : trouver un titre, résumer une longue discussion, retenir un fait. Les
-        recherches dans les documents, les réponses interrompues et le relais vers un modèle extérieur n’y sont pas.</p>
+      <p>Les demandes en cours et les cent dernières, faites par toutes les personnes et tous les programmes, discussions privées comprises, avec tout ce que
+        le modèle a reçu : consignes, notes de mémoire, extraits de documents. Toute personne du Wi-Fi de la maison peut les lire tant que la connexion
+        par mot de passe est suspendue ; par Internet, personne.</p>
+      <p>Elles restent en mémoire, jamais sur le disque : un redémarrage les efface. Les textes très longs sont coupés, les images et les sons remplacés
+        par leur taille.</p>
+      <p>Les travaux de fond sont ceux que Gulliver fait seul : trouver un titre, résumer une longue discussion, retenir un fait. Les recherches dans
+        les documents et le relais vers un modèle extérieur n’y sont pas.</p>
+      <p>Au clavier : J et K passent d’une demande à l’autre, 1 à 4 changent de vue, C copie la vue, / va à la recherche.</p>
     </details>
   </main>
   <script type="module" src="demandes.js"></script>

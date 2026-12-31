@@ -2,7 +2,7 @@
  "openapi": "3.0.3",
  "info": {
   "title": "Interface locale d'Gulliver Community Edition",
-  "version": "9.40.0",
+  "version": "9.41.0",
   "description": "L'interface du service Gulliver, servie sur https://localhost (port 8443 sauf changement dans l'onglet « Service » de l'application web) et, une fois l'accès réseau activé, en HTTP simple sur chaque adresse du Mac, à son port réseau (8444 par défaut). Les routes sous /v1 suivent l'interface d'OpenAI, pour que ses bibliothèques clientes fonctionnent avec base_url https://localhost:8443/v1 et n'importe quelle clé d'API. Les fonctions gulliver-general, gulliver-code et gulliver-security désignent les modèles activés pour chaque fonction, gulliver-background le modèle livré avec Gulliver, que l'application web utilise pour son travail en arrière-plan, et gulliver-embedding le modèle d'embedding de la recherche dans les documents.\n\nUne version personnelle pour macOS. Les données d'un profil demandent sa session (en-tête X-Gulliver-Session, ouverte par /gulliver/v1/login puis /gulliver/v1/login/code). Les actions qui changent le service (modèles, réglages, redémarrage, mesures, journal) sont libres depuis le Mac lui-même ; depuis le port réseau, elles demandent la session de l'administrateur (401 session_required, 403 admin_required) ; par la passerelle de Cloudflare, elles sont refusées. Les autres routes (discussion, état, catalogue) sont ouvertes.\n\nLes requêtes portent des corps JSON de 64 Mo et 524 288 valeurs au plus, avec leur longueur : un corps sans longueur est refusé avec 411, un plus long avec 413, un autre type avec 415. GET, HEAD, DELETE et OPTIONS ne prennent pas de corps (400). Tant que les corps JSON lus en même temps occupent les valeurs de leur budget, une route qui en lit un répond 503 avec le code busy et un Retry-After de 2 secondes. Une réponse en cours d'écriture dont le modèle n'a plus de mémoire pour ses clés et valeurs se termine par le code d'erreur out_of_memory.\n\nAvant toute route, le serveur refuse, en texte simple, un corps de plus de 8 Mo pendant que quatre corps de cette taille sont en cours de lecture (503, avec un en-tête Retry-After).",
   "license": {
    "name": "Boost Software License 1.0",
@@ -4018,20 +4018,30 @@
     "tags": [
      "Service"
     ],
-    "summary": "Les dernières réponses du moteur",
-    "description": "Les cent dernières réponses depuis le démarrage du service, de la plus récente à la plus ancienne, et les meilleures vitesses, pour la page /tableau/. Sans texts, que des nombres, le modèle et l'origine. Avec texts=1, la dernière question et la réponse de chacune, tous profils et programmes confondus, discussions privées comprises : depuis le Mac, ou avec la session de l'administrateur depuis la maison. Gardées en mémoire seulement. Les calculs de vecteurs et le relais n'y sont pas. Jamais par Internet.",
+    "summary": "Les demandes en cours et les cent dernières",
+    "description": "Les demandes en cours et les cent dernières depuis le démarrage du service, de la plus récente à la plus ancienne, et les meilleures vitesses. Sans texts, ni question ni réponse. Avec texts=1, le début de la dernière question de chacune, tous profils et programmes confondus, discussions privées comprises : depuis le Mac, ou avec la session de l'administrateur depuis la maison. Le reste d'une demande se lit par /gulliver/v1/requests/{id}. Gardées en mémoire seulement. Les calculs de vecteurs et le relais n'y sont pas. Jamais par Internet.",
+    "parameters": [
+     {
+      "name": "texts",
+      "in": "query",
+      "description": "1 pour recevoir le début des questions.",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "0",
+        "1"
+       ]
+      }
+     }
+    ],
     "responses": {
      "200": {
-      "description": "Les réponses",
+      "description": "Les demandes",
       "content": {
        "application/json": {
         "schema": {
          "type": "object",
          "properties": {
-          "started_at": {
-           "type": "integer",
-           "description": "Le démarrage du service, en secondes Unix."
-          },
           "best": {
            "type": "object",
            "properties": {
@@ -4050,12 +4060,48 @@
            "items": {
             "type": "object",
             "properties": {
-             "t": {
+             "id": {
               "type": "integer",
-              "description": "La fin de la réponse, en secondes Unix."
+              "description": "Le numéro de la demande depuis le démarrage."
+             },
+             "state": {
+              "type": "string",
+              "enum": [
+               "active",
+               "done",
+               "error",
+               "cancelled"
+              ],
+              "description": "En cours, finie, en erreur ou interrompue."
+             },
+             "started": {
+              "type": "number",
+              "description": "Le début de la demande, en secondes Unix."
+             },
+             "t": {
+              "type": "number",
+              "description": "Sa fin, en secondes Unix ; son début tant qu'elle est en cours."
              },
              "model": {
               "type": "string"
+             },
+             "origin": {
+              "type": "string",
+              "enum": [
+               "chat",
+               "background",
+               "evaluation",
+               "api"
+              ],
+              "description": "Une discussion de la page, un travail de fond (titre, résumé, mémoire), une évaluation, ou un autre programme."
+             },
+             "private": {
+              "type": "boolean",
+              "description": "Une discussion privée."
+             },
+             "finish_reason": {
+              "type": "string",
+              "description": "Pourquoi la réponse s'est arrêtée."
              },
              "prompt_tokens": {
               "type": "integer",
@@ -4089,31 +4135,9 @@
               "type": "number",
               "description": "Les jetons écrits par seconde."
              },
-             "id": {
-              "type": "integer",
-              "description": "Le numéro de la réponse depuis le démarrage."
-             },
-             "origin": {
-              "type": "string",
-              "enum": [
-               "chat",
-               "background",
-               "evaluation",
-               "api"
-              ],
-              "description": "Une discussion de la page, un travail de fond (titre, résumé, mémoire), une évaluation, ou un autre programme."
-             },
-             "private": {
-              "type": "boolean",
-              "description": "Avec texts=1 : une discussion privée."
-             },
              "question": {
               "type": "string",
-              "description": "Avec texts=1 : la dernière question, coupée à 20 000 octets."
-             },
-             "answer": {
-              "type": "string",
-              "description": "Avec texts=1 : la réponse, coupée à 20 000 octets, sans le raisonnement."
+              "description": "Avec texts=1 : le début de la dernière question, 400 octets au plus."
              }
             }
            }
@@ -4123,27 +4147,335 @@
        }
       }
      },
-     "403": {
-      "description": "Par Internet (home_only), ou avec texts=1 sans être administrateur (admin_required)"
-     },
      "401": {
-      "description": "Avec texts=1, depuis la maison sans session (session_required)"
-     }
-    },
-    "parameters": [
-     {
-      "name": "texts",
-      "in": "query",
-      "description": "1 pour recevoir les textes.",
-      "schema": {
-       "type": "string",
-       "enum": [
-        "0",
-        "1"
-       ]
+      "description": "Avec texts=1, depuis la maison sans session (code session_required)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Par Internet (code home_only), ou avec texts=1 sans être administrateur (code admin_required)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
       }
      }
-    ]
+    }
+   }
+  },
+  "/gulliver/v1/requests/{id}": {
+   "get": {
+    "tags": [
+     "Service"
+    ],
+    "summary": "Une demande entière",
+    "description": "Ce que le modèle a reçu et ce qu'il a écrit, même pendant qu'il écrit : la requête avec ses consignes et ses outils, la réflexion, la réponse, les appels d'outils et l'erreur. Les textes sont coupés à 20 000 octets, la requête à 256 Kio, les images et les sons remplacés par leur taille. Depuis le Mac, ou avec la session de l'administrateur depuis la maison ; jamais par Internet.",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer"
+      },
+      "description": "Un numéro donné par /gulliver/v1/requests."
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "La demande",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "id": {
+           "type": "integer",
+           "description": "Le numéro de la demande depuis le démarrage."
+          },
+          "state": {
+           "type": "string",
+           "enum": [
+            "active",
+            "done",
+            "error",
+            "cancelled"
+           ],
+           "description": "En cours, finie, en erreur ou interrompue."
+          },
+          "started": {
+           "type": "number",
+           "description": "Le début de la demande, en secondes Unix."
+          },
+          "t": {
+           "type": "number",
+           "description": "Sa fin, en secondes Unix ; son début tant qu'elle est en cours."
+          },
+          "model": {
+           "type": "string"
+          },
+          "origin": {
+           "type": "string",
+           "enum": [
+            "chat",
+            "background",
+            "evaluation",
+            "api"
+           ],
+           "description": "Une discussion de la page, un travail de fond (titre, résumé, mémoire), une évaluation, ou un autre programme."
+          },
+          "private": {
+           "type": "boolean",
+           "description": "Une discussion privée."
+          },
+          "finish_reason": {
+           "type": "string",
+           "description": "Pourquoi la réponse s'est arrêtée."
+          },
+          "prompt_tokens": {
+           "type": "integer",
+           "description": "Les jetons du prompt, ceux du cache compris."
+          },
+          "cached_tokens": {
+           "type": "integer",
+           "description": "Les jetons repris du cache."
+          },
+          "generated_tokens": {
+           "type": "integer",
+           "description": "Les jetons écrits."
+          },
+          "queued_ms": {
+           "type": "number",
+           "description": "L'attente avant le calcul."
+          },
+          "prompt_ms": {
+           "type": "number",
+           "description": "Le temps de lecture."
+          },
+          "generation_ms": {
+           "type": "number",
+           "description": "Le temps d'écriture."
+          },
+          "prompt_per_second": {
+           "type": "number",
+           "description": "Les jetons calculés par seconde, sans ceux du cache."
+          },
+          "generation_per_second": {
+           "type": "number",
+           "description": "Les jetons écrits par seconde."
+          },
+          "question": {
+           "type": "string",
+           "description": "La dernière question."
+          },
+          "thinking": {
+           "type": "string",
+           "description": "La réflexion."
+          },
+          "answer": {
+           "type": "string",
+           "description": "La réponse."
+          },
+          "tool_calls": {
+           "type": "array",
+           "items": {
+            "type": "object"
+           }
+          },
+          "request": {
+           "type": "object",
+           "description": "La requête reçue."
+          },
+          "done": {
+           "type": "object",
+           "description": "La fin donnée par le moteur : usage et timings."
+          },
+          "error_code": {
+           "type": "string"
+          },
+          "error_message": {
+           "type": "string"
+          }
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Depuis la maison sans session (code session_required)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Par Internet (code home_only), ou sans être administrateur (code admin_required)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Une demande inconnue, ou qui n'est plus gardée",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/gulliver/v1/state": {
+   "get": {
+    "tags": [
+     "Service"
+    ],
+    "summary": "L'instantané du tableau de bord",
+    "description": "Ce que fait le moteur en ce moment, pour la page /tableau/ : l'état, les modèles chargés, les vitesses, les conversations gardées, les totaux et le matériel, avec sa dernière minute. Aucun texte. Par Internet, sans les demandes, la file ni les places.",
+    "responses": {
+     "200": {
+      "description": "L'instantané",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "time": {
+           "type": "number",
+           "description": "L'heure de l'instantané, en secondes Unix."
+          },
+          "started_at": {
+           "type": "integer",
+           "description": "Le démarrage du service."
+          },
+          "version": {
+           "type": "string"
+          },
+          "state": {
+           "type": "string"
+          },
+          "models": {
+           "type": "array",
+           "items": {
+            "type": "object"
+           }
+          },
+          "loading": {
+           "type": "object"
+          },
+          "live": {
+           "type": "object",
+           "description": "phase, read et write (jetons par seconde sur cinq secondes), active, reading, waiting."
+          },
+          "cache": {
+           "type": "object",
+           "description": "conversations, bytes et budget."
+          },
+          "totals": {
+           "type": "object",
+           "description": "Les demandes et les jetons depuis le démarrage."
+          },
+          "hardware": {
+           "type": "object",
+           "description": "Processeur, GPU, puissance du Mac, température, mémoire, disque, et history : les 60 derniers relevés. Une mesure que le Mac ne donne pas manque."
+          },
+          "best": {
+           "type": "object",
+           "properties": {
+            "prompt_per_second": {
+             "type": "number",
+             "description": "La meilleure lecture, sur 64 jetons calculés au moins."
+            },
+            "generation_per_second": {
+             "type": "number",
+             "description": "La meilleure écriture, sur 8 jetons au moins."
+            }
+           }
+          },
+          "queue": {
+           "type": "array",
+           "items": {
+            "type": "object"
+           },
+           "description": "Les demandes en attente."
+          },
+          "slots": {
+           "type": "array",
+           "items": {
+            "type": "object"
+           },
+           "description": "Les places prises : la phase (reading, thinking, answering, tool), et les jetons lus et écrits."
+          },
+          "requests": {
+           "type": "array",
+           "items": {
+            "type": "object"
+           },
+           "description": "Comme /gulliver/v1/requests, sans texte."
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/gulliver/v1/state/stream": {
+   "get": {
+    "tags": [
+     "Service"
+    ],
+    "summary": "L'instantané, poussé à chaque seconde",
+    "description": "Le contenu de /gulliver/v1/state en événements (text/event-stream) : un par seconde, et un à chaque changement. Huit pages au plus en même temps ; sans page, rien n'est calculé. Jamais par Internet.",
+    "responses": {
+     "200": {
+      "description": "Les instantanés",
+      "content": {
+       "text/event-stream": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Par Internet (code home_only)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "Huit pages suivent déjà l'état (code too_many_pages)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
    }
   },
   "/gulliver/v1/thermal/history": {
@@ -5651,6 +5983,57 @@
      },
      "403": {
       "description": "Depuis le port réseau, réservé à l'administrateur ; toujours refusé par la passerelle (code admin_required)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/gulliver/v1/logs/stream": {
+   "get": {
+    "tags": [
+     "Administration"
+    ],
+    "summary": "Le journal, ligne après ligne",
+    "description": "Les lignes en mémoire, puis les nouvelles à mesure, en événements (text/event-stream) : {lines, lost}, lost comptant celles qu'une page trop lente a manquées. Huit pages au plus.",
+    "responses": {
+     "200": {
+      "description": "Les lignes",
+      "content": {
+       "text/event-stream": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Depuis le port réseau, sans session valable (code session_required)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Depuis le port réseau, réservé à l'administrateur ; toujours refusé par la passerelle (code admin_required)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "Huit pages suivent déjà le journal (code too_many_pages)",
       "content": {
        "application/json": {
         "schema": {

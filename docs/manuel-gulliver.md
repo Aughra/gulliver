@@ -2,7 +2,7 @@
 
 *Un assistant de discussion qui tourne sur le Mac lui-même : les modèles, les documents et les conversations restent à la maison.*
 
-Version décrite : **Gulliver 9.40.0**. Ce manuel dit comment se servir de Gulliver ; la façon dont il est construit est dans le [mémo du portage](memo-portage-macos-arm64.md), et son histoire dans le [blog](../blog/README.md).
+Version décrite : **Gulliver 9.41.0**. Ce manuel dit comment se servir de Gulliver ; la façon dont il est construit est dans le [mémo du portage](memo-portage-macos-arm64.md), et son histoire dans le [blog](../blog/README.md).
 
 ---
 
@@ -130,16 +130,32 @@ Les réponses sont mises en forme (titres, listes, tableaux, code coloré) par l
 
 ### Le tableau de bord
 
-Le bouton « Tableau », en haut de la page, ouvre le tableau de bord (page `/tableau/`) dans un nouvel onglet ; un clic sur « Lecture » ou « Écriture », en bas de la colonne de gauche, aussi. On le regarde comme les compteurs d'une voiture :
+Le bouton « Tableau », en haut de la page, ouvre le tableau de bord (page `/tableau/`) dans un nouvel onglet ; un clic sur « Lecture » ou « Écriture », en bas de la colonne de gauche, aussi. On le regarde comme les compteurs d'une voiture. En haut, toujours visibles :
 
-- **Écriture** et **Lecture** : les jetons (morceaux de mots) par seconde, avec la courbe des cinq dernières minutes depuis l'ouverture de la page. Au repos, le chiffre pâle est la vitesse de la dernière réponse assez longue pour être mesurée.
-- **Mémoire et puce** : la place prise par les modèles et par les discussions, ce qui reste libre, la température.
-- **Jetons par réponse** : une barre par réponse. Le vert vient du cache, un marque-page qui évite de relire ; le bleu a été lu, l'orange écrit. Le survol donne les chiffres.
-- **Dernière réponse** et **Totaux** (depuis le démarrage, du jour, et des derniers jours servis).
+- **« Lit », « Réfléchit », « Répond » ou « Appelle un outil »**, quand une seule demande est en cours.
+- **Écriture** et **Lecture** : les jetons (morceaux de mots) par seconde, avec la courbe de la dernière minute depuis l'ouverture de la page. Au repos, le chiffre pâle est la vitesse de la dernière réponse assez longue pour être mesurée. Le survol donne le record.
+- **Mémoire** : un nid d'abeilles dont chaque case vaut la même quantité de mémoire du Mac : modèles, conversations gardées, autres programmes, place libre. Sans modèle chargé, un simple dessin.
 
-Les vitesses se relisent chaque seconde, le reste toutes les cinq secondes, et rien quand l'onglet est caché. Gulliver garde les cent dernières réponses en mémoire ; un redémarrage les efface, pas les totaux par jour. Par Internet, le détail des réponses n'est pas donné.
+En dessous, cinq onglets, ouverts d'un clic ou par les touches `1` à `5` (`L` ouvre aussi le journal) :
 
-**L'écran « Demandes »**, d'un clic en haut du tableau, montre les cent dernières demandes et leurs réponses, la plus récente en premier : celles de tous les profils et de tous les programmes, discussions privées comprises. Appuyer sur une ligne montre les textes ; des boutons trient par origine. Les textes de plus de 20 000 octets sont coupés. N'y sont pas : le raisonnement du modèle, les réponses interrompues, les recherches dans les documents et le relais.
+| Onglet | Ce qu'il montre |
+|---|---|
+| Demandes | La file d'attente, puis les demandes en cours et les cent dernières. Un clic sur l'heure ouvre la question et la réponse. |
+| Chiffres | Une barre par réponse (vert : repris du cache, un marque-page qui évite de relire ; bleu : lu ; orange : écrit), la dernière demande, les records, les totaux, et ce qu'une API payante aurait facturé, d'après deux prix à taper, gardés dans ce navigateur. |
+| Places | Une case par conversation que le modèle traite en ce moment, et les places libres. |
+| Matériel | GPU, processeur, puissance de tout le Mac, température, mémoire et lecture du disque, sur la dernière minute. |
+| Journal | Les lignes du service à mesure qu'elles s'écrivent, toutes ou seulement les avertissements. |
+
+Le service envoie les chiffres chaque seconde, à huit pages au plus en même temps ; une neuvième les relit toutes les cinq secondes. Onglet caché, rien ne circule. Gulliver garde les cent dernières demandes en mémoire ; un redémarrage les efface, pas les totaux par jour. Par Internet, ni les demandes, ni les places, ni le journal ne sont donnés.
+
+**L'écran « Demandes »**, d'un clic en haut du tableau, montre les demandes en cours et les cent dernières, de tous les profils et de tous les programmes, discussions privées comprises. La liste se trie par état et par origine, et se fouille par mots. Une demande ouverte a quatre vues :
+
+- **Lire** : la question, la réflexion, les appels d'outils et la réponse, qui s'écrit sous les yeux si elle est en cours ;
+- **Outils** : ceux que le modèle pouvait appeler ;
+- **Requête** : tout ce que le modèle a reçu, consignes et notes de mémoire comprises ;
+- **Réponse** : la réponse brute et ses mesures.
+
+Au clavier : `J` et `K` passent d'une demande à l'autre, `1` à `4` changent de vue, `C` copie, `/` cherche. Par le Wi-Fi en `http`, le navigateur interdit la copie : sélectionner le texte. Les textes de plus de 20 000 octets sont coupés, les images et les sons remplacés par leur taille. N'y sont pas : les recherches dans les documents et le relais.
 
 **Qui peut les lire** : tant que la connexion par mot de passe est suspendue, toute personne du Wi-Fi de la maison, extraits de documents et de mails compris. Quand elle reviendra, l'administrateur seul. Par Internet, personne.
 

@@ -124,6 +124,10 @@ fi
 if [ -x "$BUILD/tests/test_chat_format" ]; then step "chat format" "all checks passed" "$BUILD/tests/test_chat_format"
 else skip "chat format" "no $BUILD/tests/test_chat_format"
 fi
+# Le flux du tableau de bord et le registre des demandes (9.41.0).
+if [ -x "$BUILD/tests/test_state_feed" ]; then step "state feed" "all checks passed" "$BUILD/tests/test_state_feed"
+else skip "state feed" "no $BUILD/tests/test_state_feed"
+fi
 # web/openapi.json, écrit à la main depuis 7.16.0, contre les routes de host/server.cpp.
 if [ -x "$BUILD/tests/test_openapi" ]; then step "openapi" "all checks passed" "$BUILD/tests/test_openapi" "$HERE/.."
 else skip "openapi" "no $BUILD/tests/test_openapi"

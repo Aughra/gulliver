@@ -24,6 +24,16 @@ namespace gulliver
     !*/
     chip_thermal read_chip_thermal();
 
+    // Les compteurs du Mac, pour le tableau de bord : le processeur et le disque se mesurent entre deux lectures.
+    struct machine_counters
+    {
+        unsigned long long cpu_busy = 0, cpu_total = 0;     // les tics de tous les cœurs
+        unsigned long long disk_read = 0;                   // les octets lus sur les disques depuis le démarrage du Mac
+        int gpu = -1;                                       // l'utilisation du GPU en %, -1 inconnue
+        double watts = -1;                                  // la puissance de tout le Mac (sonde PSTR), -1 inconnue
+    };
+    machine_counters read_machine_counters();
+
     struct thermal_sample
     {
         long long time = 0;     // secondes depuis 1970

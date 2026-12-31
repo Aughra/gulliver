@@ -1,7 +1,7 @@
 <!doctype html>
 <!-- Copyright (C) 2026  papy cyber
      License: Boost Software License   See LICENSE.txt for the full license. -->
-<!-- Le tableau de bord du moteur : GET /gulliver/v1/speed, /status, /usage et /requests. -->
+<!-- Le tableau de bord du moteur : GET /gulliver/v1/state/stream (docs/plan-monitoring.md). -->
 <html lang="fr">
 <head>
   <meta charset="utf-8">
@@ -25,61 +25,100 @@
     </nav>
   </header>
   <main class="board">
-    <p class="state" id="state" role="status">Lecture…</p>
-    <div class="row">
+    <p class="state"><b class="phase" id="phase" hidden></b> <span id="state" role="status">Lecture…</span></p>
+    <div class="row band">
       <section class="card">
         <h2>Écriture</h2>
-        <p class="big"><b id="write">–</b> <span>jetons/s</span></p>
+        <p class="big" id="write-box" tabindex="0"><b id="write">–</b> <span>jetons/s</span></p>
         <p class="faint" id="write-note"></p>
         <div class="chart" id="chart-write"></div>
       </section>
       <section class="card">
         <h2>Lecture</h2>
-        <p class="big"><b id="read">–</b> <span>jetons/s</span></p>
+        <p class="big" id="read-box" tabindex="0"><b id="read">–</b> <span>jetons/s</span></p>
         <p class="faint" id="read-note"></p>
         <div class="chart" id="chart-read"></div>
       </section>
       <section class="card">
-        <h2>Mémoire et puce</h2>
-        <p class="big"><b id="memory">–</b> <span>Go pris par les modèles</span></p>
-        <dl id="machine"></dl>
+        <h2 id="map-title">Mémoire</h2>
+        <p class="faint" id="map-note"></p>
+        <div class="map"><canvas id="map" role="img" aria-label="Modèles en mémoire"></canvas></div>
+        <p class="legend" id="map-legend"></p>
       </section>
     </div>
-    <div class="row">
-      <section class="card wide">
-        <h2>Jetons par réponse</h2>
-        <p class="legend" id="legend"><span class="key cached"></span> repris du cache <span class="key read"></span> lus
-          <span class="key write"></span> écrits</p>
-        <div class="chart" id="chart-requests"></div>
-      </section>
-      <section class="card">
-        <h2>Dernière réponse</h2>
-        <dl id="last"></dl>
-      </section>
-      <section class="card">
-        <h2>Totaux</h2>
-        <dl id="totals"></dl>
-      </section>
+    <div class="tabs" role="tablist" id="tabs">
+      <button type="button" role="tab" data-tab="req" aria-controls="tab-req"><kbd>1</kbd> Demandes</button>
+      <button type="button" role="tab" data-tab="stats" aria-controls="tab-stats"><kbd>2</kbd> Chiffres</button>
+      <button type="button" role="tab" data-tab="slots" aria-controls="tab-slots"><kbd>3</kbd> Places</button>
+      <button type="button" role="tab" data-tab="hw" aria-controls="tab-hw"><kbd>4</kbd> Matériel</button>
+      <button type="button" role="tab" data-tab="logs" aria-controls="tab-logs"><kbd>5</kbd> Journal</button>
     </div>
-    <details class="card" id="list">
-      <summary>Les dernières réponses, en chiffres</summary>
-      <div class="scroll"><table>
-        <thead><tr><th>Fin</th><th>Modèle</th><th>Cache</th><th>Lus</th><th>Écrits</th><th>Attente</th><th>Lecture</th><th>Écriture</th></tr></thead>
-        <tbody id="rows"></tbody>
-      </table></div>
-    </details>
-    <details class="card">
+    <section id="tab-req" role="tabpanel">
+      <div class="card" id="queue-card" hidden>
+        <h2>En attente</h2>
+        <div class="scroll"><table>
+          <thead><tr><th>Modèle</th><th>Origine</th><th>Question</th><th>Attend depuis</th></tr></thead>
+          <tbody id="queue"></tbody>
+        </table></div>
+      </div>
+      <div class="card">
+        <h2>Demandes récentes</h2>
+        <p class="faint" id="rows-empty"></p>
+        <div class="scroll" id="rows-box"><table class="requests">
+          <thead><tr><th>Heure</th><th>Modèle</th><th>Origine</th><th>État</th><th>Durée</th><th>Question</th><th>Du cache</th><th>Lecture</th>
+            <th>Premier jeton</th><th>Réponse</th><th>Écriture</th></tr></thead>
+          <tbody id="rows"></tbody>
+        </table></div>
+      </div>
+    </section>
+    <section id="tab-stats" role="tabpanel" hidden>
+      <div class="row">
+        <section class="card">
+          <h2>Jetons par demande</h2>
+          <p class="legend" id="legend"><span class="key cached"></span> repris du cache <span class="key read"></span> lus
+            <span class="key write"></span> écrits</p>
+          <div class="chart" id="chart-requests"></div>
+        </section>
+        <section class="card"><h2>Dernière demande</h2><dl id="last"></dl></section>
+      </div>
+      <div class="row">
+        <section class="card"><h2>Records depuis le démarrage</h2><dl id="best"></dl></section>
+        <section class="card"><h2>Conversations gardées</h2><dl id="cache"></dl></section>
+        <section class="card"><h2>Totaux</h2><dl id="totals"></dl></section>
+      </div>
+      <section class="card">
+        <h2>Ce qu’une API payante aurait facturé</h2>
+        <p class="cost"><label>Un million de jetons lus <input id="price-in" type="number" min="0" step="0.01" inputmode="decimal"> €</label>
+          <label>Un million de jetons écrits <input id="price-out" type="number" min="0" step="0.01" inputmode="decimal"> €</label></p>
+        <dl id="cost"></dl>
+        <p class="faint">Une estimation aux prix tapés ci-dessus, gardés dans ce navigateur. Ni le Mac ni son électricité n’y sont comptés.</p>
+      </section>
+    </section>
+    <section id="tab-slots" role="tabpanel" hidden><div id="slots"></div></section>
+    <section id="tab-hw" role="tabpanel" hidden>
+      <div class="row small" id="hardware"></div>
+      <section class="card"><h2>Modèles en mémoire</h2><dl id="models"></dl></section>
+    </section>
+    <section id="tab-logs" role="tabpanel" hidden>
+      <div class="filters" role="group" aria-label="Lignes affichées">
+        <button type="button" data-log="all" aria-pressed="true">Toutes les lignes</button>
+        <button type="button" data-log="warnings" aria-pressed="false">Avertissements</button>
+      </div>
+      <p class="faint" id="log-state"></p>
+      <div class="card log" id="log" tabindex="0" aria-label="Journal du service"></div>
+    </section>
+    <details class="card help">
       <summary>Ce que montre cette page</summary>
-      <p>Un jeton est un morceau de mot. Lire, c’est parcourir la question, la discussion et les documents ;
-        écrire, c’est rédiger la réponse, un jeton après l’autre. Le cache est un marque-page : ce que le moteur
-        a déjà lu n’est pas relu.</p>
-      <p>Les deux courbes commencent à l’ouverture de la page et gardent cinq minutes. Au repos, le grand chiffre garde
-        la vitesse de la dernière réponse assez longue pour être mesurée, en plus pâle.</p>
-      <p>Gulliver retient les cent dernières réponses, en mémoire seulement ; leurs textes sont sur la page « Demandes ».
-        Un redémarrage les efface ; les totaux par jour restent. Les recherches dans les documents
-        comptent dans les totaux, pas dans les barres.</p>
-      <p>Ces vitesses au repos, et les meilleures, ne comptent que les lectures d’au moins 64 jetons et les réponses d’au moins 8 : une
-        réponse de deux mots donnerait un chiffre trompeur.</p>
+      <p>Un jeton est un morceau de mot. Lire, c’est parcourir la question, la discussion et les documents ; écrire, c’est rédiger la réponse, un
+        jeton après l’autre. Le cache est un marque-page : ce que le moteur a déjà lu n’est pas relu.</p>
+      <p>Les deux courbes montrent la dernière minute. Au repos, le grand chiffre garde, en plus pâle, la vitesse de la dernière réponse assez longue
+        pour être mesurée : au moins 64 jetons lus, ou 8 écrits.</p>
+      <p id="about-experts" hidden>Certains modèles sont faits d’experts, de petits spécialistes dont quelques-uns seulement travaillent à chaque jeton. Leur carte en montre
+        640 au plus, pris dans toutes les couches : plus une case brille, plus son expert vient de servir. Sur un Mac, ils sont tous dans la même mémoire.</p>
+      <p>Une place est une conversation que le modèle peut traiter en même temps que les autres. La puissance est celle de tout le Mac.</p>
+      <p>Gulliver retient les cent dernières demandes, en mémoire seulement ; un redémarrage les efface, pas les totaux par jour. Les recherches
+        dans les documents comptent dans les totaux, pas dans la liste.</p>
+      <p>Les touches 1 à 5 changent d’onglet, L ouvre le journal. L’organisation de cette page est reprise de Basalt, le moteur de Jesús Gulfo.</p>
     </details>
   </main>
   <div class="tip" id="tip" hidden></div>

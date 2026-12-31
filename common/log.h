@@ -3,6 +3,8 @@
 #ifndef GULLIVER_COMMON_LOG_H_
 #define GULLIVER_COMMON_LOG_H_
 
+#include <chrono>
+#include <condition_variable>
 #include <cstdint>
 #include <deque>
 #include <mutex>
@@ -40,6 +42,12 @@ namespace gulliver
 
         void write(log_level level, const std::string& message);
         std::deque<std::string> recent() const;
+        /*!
+            ensures
+                - Attend au plus timeout une ligne après la ligne seen, puis rend dans lines celles encore en mémoire et
+                  avance seen ; lost reçoit le nombre de lignes déjà oubliées entre-temps.
+        !*/
+        void since(uint64_t& seen, std::chrono::milliseconds timeout, std::deque<std::string>& lines, uint64_t& lost) const;
 
     private:
         log_file(const log_file&) = delete;
@@ -50,6 +58,8 @@ namespace gulliver
         bool console_ = false;
         log_level level_ = log_level::info;
         std::deque<std::string> recent_;
+        uint64_t written_ = 0;   // les lignes écrites depuis le démarrage
+        mutable std::condition_variable news_;
     };
 
     inline void log_debug(const std::string& m) { log_file::instance().write(log_level::debug, m); }
