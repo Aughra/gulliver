@@ -35,7 +35,7 @@ test("l'administration est refusée", () => {
     ['DELETE', '/gulliver/v1/documents'], ['POST', '/gulliver/v1/une-route-future'], ['GET', '/gulliver/v1'],
     ['POST', '/gulliver/v1/profiles'], ['PUT', '/gulliver/v1/profiles/abc'], ['DELETE', '/gulliver/v1/profiles/abc'],
     ['POST', '/gulliver/v1/setup'], ['POST', '/gulliver/v1/session/switch'],
-    ['GET', '/gulliver/v1/campaigns'], ['POST', '/gulliver/v1/campaigns'], ['GET', '/gulliver/v1/campaigns/x'],
+    ['GET', '/gulliver/v1/requests'], ['GET', '/gulliver/v1/campaigns'], ['POST', '/gulliver/v1/campaigns'], ['GET', '/gulliver/v1/campaigns/x'],
     ['DELETE', '/gulliver/v1/campaigns/x'], ['POST', '/gulliver/v1/campaigns/x/stop'],
     ['GET', '/gulliver/v1/campaigns/x/report'], ['POST', '/gulliver/v1/evaluators/run'],
   ]) assert.equal(allowed(m, p), null, m + ' ' + p);
@@ -77,6 +77,7 @@ test("chaque route de l'interface du service est classée", () => {
     'POST /gulliver/v1/settings/profiles', 'DELETE /gulliver/v1/settings/profiles',
     'POST /gulliver/v1/profiles', 'PUT /gulliver/v1/profiles/{id}', 'DELETE /gulliver/v1/profiles/{id}',
     'POST /gulliver/v1/setup', 'POST /gulliver/v1/session/switch',
+    'GET /gulliver/v1/requests',
     'GET /gulliver/v1/campaigns', 'POST /gulliver/v1/campaigns', 'GET /gulliver/v1/campaigns/{id}',
     'DELETE /gulliver/v1/campaigns/{id}', 'POST /gulliver/v1/campaigns/{id}/stop',
     'GET /gulliver/v1/campaigns/{id}/report', 'POST /gulliver/v1/evaluators/run',

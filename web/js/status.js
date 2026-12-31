@@ -555,7 +555,8 @@ function speedHelp() {
       'que bien plus haut, vers 95 à 105 °C. La case passe en orange quand macOS juge la machine « assez chaude », en ' +
       'rouge quand il la juge « chaude » : c’est alors qu’il commence à freiner. Mesuré sur le Mac mini surélevé : ' +
       '23 °C au repos, 43 °C au plus après une minute de calcul continu sur le GPU. Un clic sur la case ouvre la ' +
-      'courbe des dernières 24 heures (un relevé toutes les cinq minutes).'
+      'courbe des sept derniers jours (un relevé toutes les cinq minutes).',
+    'Un clic sur Lecture ou Écriture ouvre le tableau de bord : les vitesses en courbe, la mémoire et les dernières réponses.'
   ];
 }
 
@@ -604,10 +605,12 @@ async function pollSpeed() {
   if (write > 0.05) lastSpeed.write = write;
   const value = (now, last) => now > 0.05 ? formatDecimal(now, now >= 100 ? 0 : 1) : last > 0 ? formatDecimal(last, last >= 100 ? 0 : 1) : '–';
   ui.speedLine.classList.toggle('live', live);
+  // Un clic ouvre le tableau de bord (web/tableau/).
+  const board = { href: 'tableau/', target: '_blank', rel: 'noopener', title: 'Ouvrir le tableau de bord du moteur' };
   ui.speedLine.replaceChildren(
-    h('span', { class: 'gauge' + (read > 0.05 ? ' on' : '') }, h('span', { class: 'label' }, 'Lecture'),
+    h('a', { class: 'gauge' + (read > 0.05 ? ' on' : ''), ...board }, h('span', { class: 'label' }, 'Lecture'),
       h('b', null, value(read, lastSpeed.read)), h('span', { class: 'unit' }, 'jetons/s')),
-    h('span', { class: 'gauge' + (write > 0.05 ? ' on' : '') }, h('span', { class: 'label' }, 'Écriture'),
+    h('a', { class: 'gauge' + (write > 0.05 ? ' on' : ''), ...board }, h('span', { class: 'label' }, 'Écriture'),
       h('b', null, value(write, lastSpeed.write)), h('span', { class: 'unit' }, 'jetons/s')),
     chipGauge(s),
     helpButton('Le débit', speedHelp));

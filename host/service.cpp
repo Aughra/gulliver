@@ -1110,7 +1110,7 @@ namespace gulliver
             std::mutex m;
             std::condition_variable cv;
             std::string text, message;
-            json usage;
+            json done;
             bool finished = false, failed = false;
         };
         auto a = std::make_shared<answer>();
@@ -1126,7 +1126,7 @@ namespace gulliver
                     a->failed = kind == GULLIVER_EVENT_ERROR;
                     const json end = json::parse_or_null(data);
                     if (a->failed) a->message = end["message"].as_string();
-                    else a->usage = end["usage"];
+                    else a->done = end;
                     a->cv.notify_all();
                 }
             }, id, error, &code))
@@ -1147,10 +1147,10 @@ namespace gulliver
             a->cv.wait_for(lock, std::chrono::milliseconds(200));
         }
         if (a->failed) return { state::failed, a->message.empty() ? std::string("the engine failed") : a->message };
-        const json usage = a->usage;
+        const json done = a->done;
         std::string text = std::move(a->text);
         lock.unlock();
-        record_usage(static_cast<long>(usage["prompt_tokens"].as_int(0)), static_cast<long>(usage["completion_tokens"].as_int(0)));
+        record_usage(done, model);
         return { state::ok, std::move(text) };
     }
 
@@ -2418,8 +2418,35 @@ namespace gulliver
         return out;
     }
 
-    void service::record_usage(long prompt_tokens, long generated_tokens)
+    void service::record_usage(const json& done, const std::string& chat_model)
     {
+        const json& usage = done["usage"];
+        const long prompt_tokens = static_cast<long>(usage["prompt_tokens"].as_int(0));
+        const long generated_tokens = static_cast<long>(usage["completion_tokens"].as_int(0));
+        if (!chat_model.empty())
+        {
+            const json& timings = done["timings"];
+            const long cached = static_cast<long>(usage["cached_tokens"].as_int(0));
+            const double read = timings["prompt_per_second"].as_double(0);
+            const double write = timings["generation_per_second"].as_double(0);
+            json r = json::object();
+            r["t"] = static_cast<long long>(now_unix());
+            r["model"] = chat_model;
+            r["prompt_tokens"] = prompt_tokens;
+            r["cached_tokens"] = cached;
+            r["generated_tokens"] = generated_tokens;
+            r["queued_ms"] = timings["queued_ms"].as_double(0);
+            r["prompt_ms"] = timings["prompt_ms"].as_double(0);
+            r["generation_ms"] = timings["generation_ms"].as_double(0);
+            r["prompt_per_second"] = read;
+            r["generation_per_second"] = write;
+            std::lock_guard<std::mutex> lock(recent_m_);
+            recent_.push_front(std::move(r));
+            if (recent_.size() > 100) recent_.pop_back();
+            // Les seuils des moyennes du moteur (engine.cpp) : une réponse de deux mots donne une vitesse trompeuse.
+            if (prompt_tokens - cached >= 64) best_read_ = std::max(best_read_, read);
+            if (generated_tokens >= 8) best_write_ = std::max(best_write_, write);
+        }
         usage_prompt_ += prompt_tokens;
         usage_generated_ += generated_tokens;
         ++usage_requests_;
@@ -2431,6 +2458,19 @@ namespace gulliver
         {
             log_warning(std::string("usage: ") + e.what());
         }
+    }
+
+    json service::recent_requests()
+    {
+        json o = json::object(), best = json::object(), list = json::array();
+        std::lock_guard<std::mutex> lock(recent_m_);
+        for (const json& r : recent_) list.push_back(r);
+        best["prompt_per_second"] = best_read_;
+        best["generation_per_second"] = best_write_;
+        o["started_at"] = static_cast<long long>(started_at_);
+        o["best"] = best;
+        o["requests"] = list;
+        return o;
     }
 
     json service::status()

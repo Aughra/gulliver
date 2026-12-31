@@ -1,3 +1,11 @@
+## 2026-12-31 — Montrer ce que fait le moteur sur un tableau de bord (9.39.0)
+
+- **Quoi** : page `/tableau/`, ouverte par un clic sur « Lecture » ou « Écriture » : vitesses en direct, mémoire, une barre par réponse, dernière réponse, totaux. Le service garde les cent dernières réponses en mémoire, en nombres seulement (`GET /gulliver/v1/requests`, refusée par Internet).
+- **Fichiers** : `web/tableau/`, `web/js/status.js`, `web/css/app.css`, `host/service.*`, `host/server.cpp`, `web/openapi.json`, `cloudflare/test/routes.test.mjs`, `tools/page_test/` (scénario `tableau`), manuel, sécurité, différences, notes de version, épisode 103, `docs/plan-tableau-de-bord.md`.
+- **Pourquoi** : demande de l'humain, d'après la console de Basalt vue sur un forum ; Basalt ne vise que les NVIDIA RTX 50.
+- **Étapes** : `record_usage` reçoit la fin de réponse entière du moteur. Les calculs de vecteurs ne sont pas dans la liste : l'indexation en fait des milliers. Premier essai : le chiffre au repos était la fin d'une moyenne glissante (8,2 au lieu de 162), corrigé. Écriture page fermée puis ouverte (2B, six mesures chacune) : 160,7 et 161,7 jetons/s ; une quatrième paire a baissé des deux côtés (124 à 161 fermée, 126 à 129 ouverte), cause non cherchée. Page : 71, 35, 10 et 11 vérifications ; passerelle 7 sur 7 ; test complet sans échec.
+- **Vu au passage** : `regress` compte les discussions de la barre latérale : il échoue s'il passe après un autre scénario. L'ordre par défaut est bon.
+
 ## 2026-12-31 — Mesurer par le service en marche, sans seconde copie du modèle (9.38.3)
 
 - **Quoi** : quand le service a déjà chargé le modèle de référence, `bench_service` l'interroge lui-même, une fois libre, sans l'arrêter ni changer ses réglages. Sinon il garde son service d'essai. Le temps de chargement n'est plus mesuré dans le premier cas.

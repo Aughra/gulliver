@@ -2,7 +2,7 @@
 
 *Un assistant de discussion qui tourne sur le Mac lui-même : les modèles, les documents et les conversations restent à la maison.*
 
-Version décrite : **Gulliver 9.38.3**. Ce manuel dit comment se servir de Gulliver ; la façon dont il est construit est dans le [mémo du portage](memo-portage-macos-arm64.md), et son histoire dans le [blog](../blog/README.md).
+Version décrite : **Gulliver 9.39.0**. Ce manuel dit comment se servir de Gulliver ; la façon dont il est construit est dans le [mémo du portage](memo-portage-macos-arm64.md), et son histoire dans le [blog](../blog/README.md).
 
 ---
 
@@ -37,6 +37,7 @@ Gulliver est un service qui tourne sur le Mac (Apple Silicon) et une page web po
 | Choisir et télécharger des modèles | Paramètres, onglet « Modèles » |
 | Mesurer la sécurité d'un modèle | Paramètres, onglet « Évaluation » |
 | Régler le moteur et le service | Paramètres, onglet « Service » |
+| Voir ce que fait le moteur : vitesses, mémoire, dernières réponses | le tableau de bord, d'un clic sur « Lecture » ou « Écriture » sous la zone de saisie |
 
 Chaque profil a ses discussions, ses projets, sa mémoire, ses documents et ses modèles préférés ; un profil ne voit jamais ceux d'un autre.
 
@@ -126,6 +127,17 @@ Le texte tapé et pas encore envoyé (le brouillon) est gardé dans votre profil
 ### Les réponses
 
 Les réponses sont mises en forme (titres, listes, tableaux, code coloré) par le service. Sous une réponse : copier, **Régénérer**, télécharger, et le modèle employé avec ses vitesses de lecture et d'écriture. Une question peut être modifiée (« Modifier ») et renvoyée.
+
+### Le tableau de bord
+
+Un clic sur « Lecture » ou « Écriture », sous la zone de saisie, ouvre le tableau de bord (page `/tableau/`), comme on regarde les compteurs d'une voiture :
+
+- **Écriture** et **Lecture** : les jetons (morceaux de mots) par seconde, avec la courbe des cinq dernières minutes depuis l'ouverture de la page. Au repos, le chiffre pâle est la vitesse de la dernière réponse assez longue pour être mesurée.
+- **Mémoire et puce** : la place prise par les modèles et par les discussions, ce qui reste libre, la température.
+- **Jetons par réponse** : une barre par réponse. Le vert vient du cache, un marque-page qui évite de relire ; le bleu a été lu, l'orange écrit. Le survol donne les chiffres.
+- **Dernière réponse** et **Totaux** (depuis le démarrage, du jour, et des derniers jours servis).
+
+Les vitesses se relisent chaque seconde, le reste toutes les cinq secondes, et rien quand l'onglet est caché. Gulliver garde les cent dernières réponses en mémoire, sans le texte ni la personne ; un redémarrage les efface, pas les totaux par jour. Par Internet, le détail des réponses n'est pas donné.
 
 ---
 

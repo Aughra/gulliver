@@ -3,6 +3,7 @@
 #ifndef GULLIVER_HOST_SERVICE_H_
 #define GULLIVER_HOST_SERVICE_H_
 
+#include <deque>
 #include <atomic>
 #include <condition_variable>
 #include <functional>
@@ -297,8 +298,18 @@ namespace gulliver
         // met fin aux requêtes en cours.
         void apply_network_settings(const host_settings& s);
 
-        // Compte l'utilisation d'une requête terminée.
-        void record_usage(long prompt_tokens, long generated_tokens);
+        /*
+            Compte l'utilisation d'une requête terminée, dont done est l'événement de fin du moteur.  Avec chat_model,
+            l'identifiant du modèle qui a répondu, la requête rejoint aussi celles que rend recent_requests() ; les
+            calculs de vecteurs, bien plus nombreux, n'y sont pas : ils en chasseraient les réponses.
+        */
+        void record_usage(const json& done, const std::string& chat_model = std::string());
+
+        /*
+            Les cent dernières réponses, de la plus récente à la plus ancienne, et les meilleures vitesses depuis le
+            démarrage, pour le tableau de bord (web/tableau/).  Que des nombres et le modèle : ni texte, ni profil.
+        */
+        json recent_requests();
 
         /*
             Mesure chaque moteur utilisable sur cette machine avec le modèle général actif (ou
@@ -462,6 +473,10 @@ namespace gulliver
         std::atomic<long long> usage_prompt_{0};
         std::atomic<long long> usage_generated_{0};
         std::atomic<long long> usage_requests_{0};
+        // Les dernières réponses (recent_requests()), la plus récente en tête, et les meilleures vitesses.
+        std::mutex recent_m_;
+        std::deque<json> recent_;
+        double best_read_ = 0, best_write_ = 0;
     };
 
     /*

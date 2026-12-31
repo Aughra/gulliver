@@ -1,0 +1,86 @@
+<!doctype html>
+<!-- Copyright (C) 2026  papy cyber
+     License: Boost Software License   See LICENSE.txt for the full license. -->
+<!-- Le tableau de bord du moteur : GET /gulliver/v1/speed, /status, /usage et /requests. -->
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gulliver · tableau de bord</title>
+  <link rel="icon" href="../img/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../docs/docs.css">
+  <link rel="stylesheet" href="tableau.css">
+  <script src="../docs/theme.js"></script>
+</head>
+<body>
+  <header class="docs-head">
+    <img src="../img/gulliver-mark.svg" alt="">
+    <span class="brand">Gulliver</span>
+    <span class="what">Tableau de bord</span>
+    <nav>
+      <a href="../temperature/">Température</a>
+      <a href="../">← Retour à l’application</a>
+    </nav>
+  </header>
+  <main class="board">
+    <p class="state" id="state" role="status">Lecture…</p>
+    <div class="row">
+      <section class="card">
+        <h2>Écriture</h2>
+        <p class="big"><b id="write">–</b> <span>jetons/s</span></p>
+        <p class="faint" id="write-note"></p>
+        <div class="chart" id="chart-write"></div>
+      </section>
+      <section class="card">
+        <h2>Lecture</h2>
+        <p class="big"><b id="read">–</b> <span>jetons/s</span></p>
+        <p class="faint" id="read-note"></p>
+        <div class="chart" id="chart-read"></div>
+      </section>
+      <section class="card">
+        <h2>Mémoire et puce</h2>
+        <p class="big"><b id="memory">–</b> <span>Go pris par les modèles</span></p>
+        <dl id="machine"></dl>
+      </section>
+    </div>
+    <div class="row">
+      <section class="card wide">
+        <h2>Jetons par réponse</h2>
+        <p class="legend" id="legend"><span class="key cached"></span> repris du cache <span class="key read"></span> lus
+          <span class="key write"></span> écrits</p>
+        <div class="chart" id="chart-requests"></div>
+      </section>
+      <section class="card">
+        <h2>Dernière réponse</h2>
+        <dl id="last"></dl>
+      </section>
+      <section class="card">
+        <h2>Totaux</h2>
+        <dl id="totals"></dl>
+      </section>
+    </div>
+    <details class="card" id="list">
+      <summary>Les dernières réponses, en chiffres</summary>
+      <div class="scroll"><table>
+        <thead><tr><th>Fin</th><th>Modèle</th><th>Cache</th><th>Lus</th><th>Écrits</th><th>Attente</th><th>Lecture</th><th>Écriture</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table></div>
+    </details>
+    <details class="card">
+      <summary>Ce que montre cette page</summary>
+      <p>Un jeton est un morceau de mot. <b>Lire</b>, c’est parcourir la question, la discussion et les documents ;
+        <b>écrire</b>, c’est rédiger la réponse, un jeton après l’autre. Le <b>cache</b> est un marque-page : ce que le moteur
+        a déjà lu n’est pas relu.</p>
+      <p>Les deux courbes commencent à l’ouverture de la page et gardent cinq minutes. Au repos, le grand chiffre garde
+        la vitesse de la dernière réponse assez longue pour être mesurée, en plus pâle.</p>
+      <p>Gulliver retient les cent dernières réponses, en mémoire seulement : des nombres et le nom du modèle, jamais le
+        texte ni la personne. Un redémarrage les efface ; les totaux par jour restent. Les recherches dans les documents
+        comptent dans les totaux, pas dans les barres.</p>
+      <p>Ces vitesses au repos, et les meilleures, ne comptent que les lectures d’au moins 64 jetons et les réponses d’au moins 8 : une
+        réponse de deux mots donnerait un chiffre trompeur.</p>
+    </details>
+  </main>
+  <div class="tip" id="tip" hidden></div>
+  <script type="module" src="tableau.js"></script>
+</body>
+</html>

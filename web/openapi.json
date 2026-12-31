@@ -2,7 +2,7 @@
  "openapi": "3.0.3",
  "info": {
   "title": "Interface locale d'Gulliver Community Edition",
-  "version": "9.38.3",
+  "version": "9.39.0",
   "description": "L'interface du service Gulliver, servie sur https://localhost (port 8443 sauf changement dans l'onglet « Service » de l'application web) et, une fois l'accès réseau activé, en HTTP simple sur chaque adresse du Mac, à son port réseau (8444 par défaut). Les routes sous /v1 suivent l'interface d'OpenAI, pour que ses bibliothèques clientes fonctionnent avec base_url https://localhost:8443/v1 et n'importe quelle clé d'API. Les fonctions gulliver-general, gulliver-code et gulliver-security désignent les modèles activés pour chaque fonction, gulliver-background le modèle livré avec Gulliver, que l'application web utilise pour son travail en arrière-plan, et gulliver-embedding le modèle d'embedding de la recherche dans les documents.\n\nUne version personnelle pour macOS. Les données d'un profil demandent sa session (en-tête X-Gulliver-Session, ouverte par /gulliver/v1/login puis /gulliver/v1/login/code). Les actions qui changent le service (modèles, réglages, redémarrage, mesures, journal) sont libres depuis le Mac lui-même ; depuis le port réseau, elles demandent la session de l'administrateur (401 session_required, 403 admin_required) ; par la passerelle de Cloudflare, elles sont refusées. Les autres routes (discussion, état, catalogue) sont ouvertes.\n\nLes requêtes portent des corps JSON de 64 Mo et 524 288 valeurs au plus, avec leur longueur : un corps sans longueur est refusé avec 411, un plus long avec 413, un autre type avec 415. GET, HEAD, DELETE et OPTIONS ne prennent pas de corps (400). Tant que les corps JSON lus en même temps occupent les valeurs de leur budget, une route qui en lit un répond 503 avec le code busy et un Retry-After de 2 secondes. Une réponse en cours d'écriture dont le modèle n'a plus de mémoire pour ses clés et valeurs se termine par le code d'erreur out_of_memory.\n\nAvant toute route, le serveur refuse, en texte simple, un corps de plus de 8 Mo pendant que quatre corps de cette taille sont en cours de lecture (503, avec un en-tête Retry-After).",
   "license": {
    "name": "Boost Software License 1.0",
@@ -4013,13 +4013,103 @@
     }
    }
   },
+  "/gulliver/v1/requests": {
+   "get": {
+    "tags": [
+     "Service"
+    ],
+    "summary": "Les dernières réponses du moteur",
+    "description": "Les cent dernières réponses depuis le démarrage du service, de la plus récente à la plus ancienne, et les meilleures vitesses, pour la page /tableau/. Que des nombres et le modèle : ni texte, ni profil. Les calculs de vecteurs n'y sont pas. Jamais par Internet.",
+    "responses": {
+     "200": {
+      "description": "Les réponses",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "started_at": {
+           "type": "integer",
+           "description": "Le démarrage du service, en secondes Unix."
+          },
+          "best": {
+           "type": "object",
+           "properties": {
+            "prompt_per_second": {
+             "type": "number",
+             "description": "La meilleure lecture, sur 64 jetons calculés au moins."
+            },
+            "generation_per_second": {
+             "type": "number",
+             "description": "La meilleure écriture, sur 8 jetons au moins."
+            }
+           }
+          },
+          "requests": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "t": {
+              "type": "integer",
+              "description": "La fin de la réponse, en secondes Unix."
+             },
+             "model": {
+              "type": "string"
+             },
+             "prompt_tokens": {
+              "type": "integer",
+              "description": "Les jetons du prompt, ceux du cache compris."
+             },
+             "cached_tokens": {
+              "type": "integer",
+              "description": "Les jetons repris du cache."
+             },
+             "generated_tokens": {
+              "type": "integer",
+              "description": "Les jetons écrits."
+             },
+             "queued_ms": {
+              "type": "number",
+              "description": "L'attente avant le calcul."
+             },
+             "prompt_ms": {
+              "type": "number",
+              "description": "Le temps de lecture."
+             },
+             "generation_ms": {
+              "type": "number",
+              "description": "Le temps d'écriture."
+             },
+             "prompt_per_second": {
+              "type": "number",
+              "description": "Les jetons calculés par seconde, sans ceux du cache."
+             },
+             "generation_per_second": {
+              "type": "number",
+              "description": "Les jetons écrits par seconde."
+             }
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Par Internet (home_only)"
+     }
+    }
+   }
+  },
   "/gulliver/v1/thermal/history": {
    "get": {
     "tags": [
      "Service"
     ],
     "summary": "L'historique de la température et de la charge de la puce",
-    "description": "Les relevés de la température de la puce du Mac, pris toutes les cinq minutes depuis le démarrage du service et gardés 24 heures : la sonde la plus chaude, la moyenne des sondes et l'état thermique de macOS, et l'utilisation moyenne du processeur et du GPU sur chaque période de cinq minutes, sur les « minutes » dernières minutes (60 par défaut, 1 440 au plus). La page /temperature/ en trace la courbe.",
+    "description": "Les relevés de la température de la puce du Mac, pris toutes les cinq minutes et gardés sept jours : la sonde la plus chaude, la moyenne des sondes et l'état thermique de macOS, et l'utilisation moyenne du processeur et du GPU sur chaque période de cinq minutes, sur les « minutes » dernières minutes (60 par défaut, 10 080 au plus). La page /temperature/ en trace la courbe.",
     "parameters": [
      {
       "name": "minutes",
@@ -4027,7 +4117,7 @@
       "schema": {
        "type": "integer",
        "minimum": 1,
-       "maximum": 1440
+       "maximum": 10080
       }
      }
     ],

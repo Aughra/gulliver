@@ -1,6 +1,7 @@
 # Plan : le tableau de bord de Gulliver
 
-> État : attend le « go » de papy cyber. Rien n'est codé.
+> État : réalisé en 9.39.0. Un changement en route : les recherches dans les documents ne sont pas dans la liste des réponses,
+> car l'indexation en fait des milliers, qui en chasseraient les réponses. Elles restent dans les totaux.
 
 ## But
 

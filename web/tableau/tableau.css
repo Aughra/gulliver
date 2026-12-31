@@ -1,0 +1,53 @@
+/* Copyright (C) 2026  papy cyber
+   License: Boost Software License   See LICENSE.txt for the full license. */
+
+/* Le tableau de bord du moteur.  Les couleurs des trois sortes de jetons sont vérifiées pour les daltoniens, en clair et
+   en sombre ; docs.css donne le reste. */
+:root { --c-read: #257de0; --c-write: #f47230; --c-cached: #00b894; }
+:root.dark { --c-read: #338ced; --c-write: #e76624; --c-cached: #00a888; }
+.board { max-width: 1240px; margin: 0 auto; padding: 16px 16px 60px; }
+.board p { margin: 0; }
+.faint, .state { color: var(--faint); font-size: 13.5px; }
+.board .state { margin-bottom: 12px; }
+.state.down { color: var(--text); font-weight: 600; }
+.row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 14px; margin-bottom: 14px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; min-width: 0; }
+.card h2 { margin: 0 0 4px; font-size: 13px; font-weight: 600; color: var(--faint); }
+.big { color: var(--faint); font-size: 14px; }
+.big b { color: var(--text); font-size: 40px; line-height: 1.15; font-weight: 700; }
+.big b.idle { opacity: 0.55; }
+.chart { height: 150px; margin-top: 8px; }
+.chart svg { display: block; width: 100%; height: 100%; }
+#chart-requests { height: 200px; }
+.chart .grid { stroke: var(--line); stroke-width: 1; }
+.chart .cross { stroke: var(--faint); stroke-width: 1; }
+.chart text { fill: var(--faint); font: 11px var(--font); }
+.chart .line { fill: none; stroke-width: 2; stroke-linejoin: round; }
+.chart .line.read { stroke: var(--c-read); }
+.chart .line.write { stroke: var(--c-write); }
+.chart .area { opacity: 0.12; }
+.chart .read:not(.line) { fill: var(--c-read); }
+.chart .write:not(.line) { fill: var(--c-write); }
+.chart .cached { fill: var(--c-cached); }
+.chart .hit { fill: transparent; }
+.chart .hit:hover, .chart .hit:focus { fill: var(--line); outline: none; }
+.legend { color: var(--faint); font-size: 13px; }
+.legend .key { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-left: 10px; }
+.legend .key:first-child { margin-left: 0; }
+.key.read { background: var(--c-read); }
+.key.write { background: var(--c-write); }
+.key.cached { background: var(--c-cached); }
+dl { display: grid; grid-template-columns: auto 1fr; gap: 5px 14px; margin: 8px 0 0; font-size: 14px; }
+dt { color: var(--faint); }
+dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+details.card { margin-bottom: 14px; }
+details summary { cursor: pointer; font-weight: 600; font-size: 14px; }
+.board details p { margin: 10px 0 0; max-width: 75ch; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+th, td { padding: 5px 10px; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--line); }
+th { color: var(--faint); font-weight: 600; }
+th:nth-child(2), td:nth-child(2) { text-align: left; }
+.tip { position: fixed; z-index: 20; pointer-events: none; background: var(--card); color: var(--text); font-size: 13px;
+  border: 1px solid var(--line); border-radius: 9px; padding: 6px 10px; box-shadow: 0 4px 18px rgba(0, 0, 0, 0.18);
+  white-space: pre-line; max-width: 260px; }

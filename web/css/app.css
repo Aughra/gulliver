@@ -939,8 +939,8 @@ mark { background: var(--mark); color: inherit; border-radius: 3px; padding: 0 1
 .speed-line .gauge.on b { color: var(--blue-strong); }
 :root[data-theme="dark"] .speed-line .gauge.on b { color: var(--blue); }
 /* La température de la puce : orange quand macOS la juge assez chaude, rouge quand il commence à freiner. */
-.speed-line a.gauge.chip { text-decoration: none; cursor: pointer; }
-.speed-line a.gauge.chip:hover { background: var(--bg-active); }
+.speed-line a.gauge { text-decoration: none; cursor: pointer; }
+.speed-line a.gauge:hover { background: var(--bg-active); }
 /* Une colonne étroite (le panneau latéral) : les unités des débits et le mot « Puce » s'effacent, le survol et le
    « ? » les donnent. */
 @container (max-width: 340px) {

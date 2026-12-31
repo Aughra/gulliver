@@ -1152,8 +1152,7 @@ namespace gulliver
                     return;
                 }
                 if (count_usage)
-                    svc.record_usage(static_cast<long>(done["usage"]["prompt_tokens"].as_int(0)),
-                        static_cast<long>(done["usage"]["completion_tokens"].as_int(0)));
+                    svc.record_usage(done, svc.resolve_model(model_name));
                 json out = json::object();
                 out["id"] = cid;
                 out["object"] = chat ? "chat.completion" : "text_completion";
@@ -1273,8 +1272,7 @@ namespace gulliver
                     {
                         const json done = json::parse_or_null(e.second);
                         if (count_usage)
-                            s->record_usage(static_cast<long>(done["usage"]["prompt_tokens"].as_int(0)),
-                                static_cast<long>(done["usage"]["completion_tokens"].as_int(0)));
+                            s->record_usage(done, s->resolve_model(model_name));
                         const bool repetition = done["repetition"].as_bool(false);
                         if (!chunk(json::object(), done["finish_reason"], repetition)) return false;
                         if (include_usage)
@@ -1741,7 +1739,7 @@ namespace gulliver
                 const std::string bytes = base64_decode(d["embedding"].as_string());
                 vectors[idx].assign(bytes.begin(), bytes.end());
             }
-            svc.record_usage(static_cast<long>(done["usage"]["prompt_tokens"].as_int(0)), 0);
+            svc.record_usage(done);
             return true;
         }
 
@@ -1834,8 +1832,7 @@ namespace gulliver
                 failure.message = done["message"].as_string();
                 return false;
             }
-            svc.record_usage(static_cast<long>(done["usage"]["prompt_tokens"].as_int(0)),
-                static_cast<long>(done["usage"]["completion_tokens"].as_int(0)));
+            svc.record_usage(done, svc.resolve_model("gulliver-background"));
             if (finish) *finish = done["finish_reason"].as_string();
             text = js_trim(out);
             return true;
@@ -1925,7 +1922,7 @@ namespace gulliver
                 }
                 data.push_back(item);
             }
-            svc.record_usage(static_cast<long>(done["usage"]["prompt_tokens"].as_int(0)), 0);
+            svc.record_usage(done);
             json out = json::object();
             out["object"] = "list";
             out["data"] = data;
@@ -2642,6 +2639,17 @@ namespace gulliver
             json o = json::object();
             o["days"] = s->db().usage(30);
             send_json(res, 200, o);
+        });
+        // Les dernières réponses, pour le tableau de bord (web/tableau/) : elles disent quand Gulliver a servi, donc
+        // jamais par Internet.
+        srv.Get("/gulliver/v1/requests", [s](const httplib::Request& req, httplib::Response& res) {
+            if (is_remote(req))
+            {
+                send_error(res, 403, "invalid_request_error", "the recent requests are not served through the Internet",
+                    "home_only");
+                return;
+            }
+            send_json(res, 200, s->recent_requests());
         });
         srv.Get("/gulliver/v1/engines", [s](const httplib::Request&, httplib::Response& res) {
             send_json(res, 200, s->engines());
