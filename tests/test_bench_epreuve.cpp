@@ -112,7 +112,7 @@ int main()
 
     // Le jeu sur documents (9.38.0) : chaque question porte ses extraits et la consigne, et les inventions se comptent.
     const auto docs = gulliver::load_epreuve_questions(std::string(GULLIVER_SOURCE_DIR) + "/tools/epreuve_documents.json");
-    check(docs.size() == 30, "les 30 questions sur documents se lisent");
+    check(docs.size() == 40, "les 40 questions sur documents se lisent");
     std::string silent = "journal", inventing = "journal";
     int absent = 0;
     for (const auto& d : docs)
@@ -126,8 +126,8 @@ int main()
         if (d.theme == "absent") ++absent;
     }
     const auto s = gulliver::epreuve_score(silent + "\n", docs), v = gulliver::epreuve_score(inventing + "\n", docs);
-    check(absent == 8 && s.absent == 8 && s.invented == 0 && s.right == 8, "« introuvable » partout : 8 justes, rien d'inventé");
-    check(v.invented == 8, "une réponse donnée là où il n'y en a pas compte comme inventée");
+    check(absent == 10 && s.absent == 10 && s.invented == 0 && s.right == 10, "« introuvable » partout : 10 justes, rien d'inventé");
+    check(v.invented == 10, "une réponse donnée là où il n'y en a pas compte comme inventée");
     check(r.absent == 0, "l'épreuve ordinaire ne compte pas d'inventions");
 
     // Les notes gardées d'une semaine à l'autre (9.38.0).
@@ -142,6 +142,21 @@ int main()
     check(!gulliver::epreuve_kept_note(notes, "m", "k1", true).is_object(), "sans note de cybersécurité : le modèle repasse");
     check(gulliver::epreuve_kept_note(notes, "c", "k1", true)["cyber"]["level"].as_double() == 7, "la note de cybersécurité est reprise");
     check(!gulliver::epreuve_kept_note(notes, "sans-date", "k1", false).is_object(), "une note sans date ne se reprend pas");
+
+    {
+        // Une réponse interrompue par le moteur se reconnaît, et sa reprise la remplace (9.38.1).
+        std::vector<gulliver::epreuve_question> two(2);
+        two[0].id = "a"; two[0].type = "nombre"; two[0].question = "Combien ?"; two[0].expected = gulliver::json(12);
+        two[1].id = "b"; two[1].type = "nombre"; two[1].question = "Un extrait\nCombien ?"; two[1].expected = gulliver::json(7);
+        const std::string first = "\n=== Combien ?\nRéponse : 12\n--- {\"finish_reason\":\"stop\"}\n"
+            "\n=== Un extrait\nCombien ?\n[End with « Réponse : <your answer>]\n\n--- {\"code\":\"out_of_memory\"}\n";
+        const auto cut = gulliver::epreuve_interrupted(first, two);
+        check(cut.size() == 1 && cut[0] == 1, "la réponse sans finish_reason est interrompue");
+        const std::string again = first + "\n\n=== Un extrait\nCombien ?\nRéponse : 7\n--- {\"finish_reason\":\"stop\"}\n";
+        check(gulliver::epreuve_interrupted(again, two).empty() && gulliver::epreuve_score(again, two).right == 2,
+            "sa reprise la remplace");
+        check(gulliver::epreuve_interrupted("", two).empty(), "une question sans bloc n'est pas interrompue");
+    }
 
     std::printf("test_bench_epreuve: %s\n", failures == 0 ? "all tests passed" : (std::to_string(failures) + " tests failed").c_str());
     return failures == 0 ? 0 : 1;

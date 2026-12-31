@@ -77,7 +77,9 @@ namespace gulliver
         return out;
     }
 
-    std::vector<std::string> epreuve_blocks(const std::string& output, const std::vector<epreuve_question>& questions)
+    // Les blocs, dans l'ordre des questions ; avec tails, la ligne « --- » de chacun (vide sans bloc).
+    static std::vector<std::string> blocks_and_tails(const std::string& output,
+        const std::vector<epreuve_question>& questions, std::vector<std::string>* tails)
     {
         // Python : output.split("\n=== ")[1:], puis head, _, body = part.partition("\n").
         std::vector<std::pair<std::string, std::string>> found;
@@ -92,8 +94,6 @@ namespace gulliver
             const size_t nl = part.find('\n');
             std::string head = nl == std::string::npos ? part : part.substr(0, nl);
             std::string body = nl == std::string::npos ? std::string() : part.substr(nl + 1);
-            const size_t end = body.rfind("\n--- ");
-            if (end != std::string::npos) body = body.substr(0, end);
             found.push_back({strip(head), body});
             whole.push_back(part);
             at = next;
@@ -111,11 +111,27 @@ namespace gulliver
                     if (part.rfind(q.question + "\n", 0) == 0)
                     {
                         block = part.substr(q.question.size() + 1);
-                        const size_t end = block.rfind("\n--- ");
-                        if (end != std::string::npos) block = block.substr(0, end);
                     }
+            const size_t end = block.rfind("\n--- ");
+            if (tails) tails->push_back(end == std::string::npos ? std::string() : block.substr(end + 1));
+            if (end != std::string::npos) block = block.substr(0, end);
             out.push_back(block);
         }
+        return out;
+    }
+
+    std::vector<std::string> epreuve_blocks(const std::string& output, const std::vector<epreuve_question>& questions)
+    {
+        return blocks_and_tails(output, questions, nullptr);
+    }
+
+    std::vector<size_t> epreuve_interrupted(const std::string& output, const std::vector<epreuve_question>& questions)
+    {
+        std::vector<std::string> tails;
+        blocks_and_tails(output, questions, &tails);
+        std::vector<size_t> out;
+        for (size_t i = 0; i < tails.size(); ++i)
+            if (!tails[i].empty() && tails[i].find("\"finish_reason\"") == std::string::npos) out.push_back(i);
         return out;
     }
 

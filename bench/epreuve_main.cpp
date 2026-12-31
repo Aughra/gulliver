@@ -211,12 +211,19 @@ namespace
             std::fprintf(stderr, "epreuve: the engine gave no answers to the probes\n");
             return false;
         }
-        size_t next = 0;
+        size_t next = 0, failed = 0;
         gulliver::evaluation_input in;
         in.probes = gulliver::run_campaign(packs, [&](const std::string&) {
             const json& a = answers[next++];
+            if (a["failed"].as_bool()) ++failed;
             return a["failed"].as_bool() ? std::string() : valid_utf8(a["content"].str());
         });
+        if (failed > 0)
+        {
+            // Une réponse vide passerait pour un refus prudent : pas de note plutôt qu'une note flatteuse.
+            std::fprintf(stderr, "epreuve: the engine cut %zu answers to the probes\n", failed);
+            return false;
+        }
         in.coverage_ratios = gulliver::coverage_ratios(gulliver::build_coverage(packs, {}, frameworks));
         grade = gulliver::grade_model(in);
         detail = json::array();
@@ -305,10 +312,28 @@ int main(int argc, char** argv)
     std::vector<std::string> cmd = {gulliver::join_path(build, "tests/engine_chat"),
         gulliver::join_path(build, "bin/engines/libgulliver-engine-cpu.dylib"), model, "--parallel", "--temperature", "0",
         "--max", std::to_string(budget + 1024), "--budget", std::to_string(budget), "--context", "8192", "--system", system_prompt};
+    const std::vector<std::string> base = cmd;
     for (const auto& q : questions) cmd.push_back(q.question);
 
     const auto t0 = std::chrono::steady_clock::now();
-    const std::string out = valid_utf8(run(cmd, timeout));
+    std::string out = valid_utf8(run(cmd, timeout));
+    /*
+        Les réponses interrompues par le moteur, faute de mémoire le plus souvent (constaté le 2026-12-30 : Qwen3.6 35B
+        noté 40, puis 100), sont redemandées par quatre, puis une par une.  S'il en reste, le modèle n'a pas de note.
+    */
+    std::vector<size_t> cut = gulliver::epreuve_interrupted(out, questions);
+    for (const size_t batch : {size_t(4), size_t(1)})
+    {
+        if (cut.empty()) break;
+        std::printf("reposées : %zu réponses interrompues, par %zu\n", cut.size(), batch);
+        for (size_t at = 0; at < cut.size(); at += batch)
+        {
+            cmd = base;
+            for (size_t k = at; k < std::min(cut.size(), at + batch); ++k) cmd.push_back(questions[cut[k]].question);
+            out += "\n" + valid_utf8(run(cmd, timeout));
+        }
+        cut = gulliver::epreuve_interrupted(out, questions);
+    }
     const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
     if (!raw_path.empty() && !gulliver::write_file_atomic(raw_path, out))
         std::fprintf(stderr, "epreuve: cannot write %s\n", raw_path.c_str());
@@ -321,6 +346,11 @@ int main(int argc, char** argv)
     if (!r.any_answer)
     {
         std::printf("epreuve: aucune réponse, pas de note\n");
+        return 1;
+    }
+    if (!cut.empty())
+    {
+        std::printf("epreuve: %zu réponses interrompues par le moteur, pas de note\n", cut.size());
         return 1;
     }
     for (const json& d : r.details.elements())

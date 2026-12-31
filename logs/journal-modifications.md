@@ -1,3 +1,10 @@
+## 2026-12-31 — Reposer les réponses interrompues, et 40 questions sur documents (9.38.1)
+
+- **Quoi** : une réponse interrompue par le moteur est reposée par 4, puis seule ; s'il en reste, le modèle n'a pas de note. L'épreuve sur documents passe de 30 à 40 questions, dont dix plus dures. Une question refusait « cinq » écrit en lettres.
+- **Fichiers** : `bench/epreuve_core.*`, `bench/epreuve_main.cpp`, `bench/conseil_core.cpp`, `tests/test_bench_epreuve.cpp`, `tools/epreuve_documents.json`, `web/openapi.json`, manuel, notes de version, `docs/mesures/tests-de-vitesse.md`, épisode 102.
+- **Pourquoi** : Qwen3.6 35B avait eu 40 puis 100 aux questions sur documents. Cause probable, non prouvée : la garde de mémoire du moteur quand 30 à 40 longues réponses s'écrivent ensemble. Neuf modèles sur onze avaient tout juste : l'épreuve ne classait plus.
+- **Étapes** : épreuve ordinaire repassée à 47 modèles déjà notés : 45 notes identiques, LFM2.5 24B de 78 à 98, Qwen3.6 27B de 98 à 100. Sur documents : 100 pour Gemma 4 26B et 12B, Qwen3.6 35B, Riemann 27B ; 98 pour LFM2.5 24B, Qwen3-VL 8B Thinking, SWE-at-Scale, Qwen3.5 4B et Realtime1 (une invention sur 10) ; Marlin 4B 95 ; Granite 4.2 8B 90. Conseil : Realtime1 pour tout faire, inchangé ; Gemma 4 26B pour les documents, nouveau. Marlin-4B contre Qwen3.5-4B : épreuve 88 contre 92 en 33 s contre 136 s, sondes de cybersécurité 9 échecs chacun ; gardé comme petit modèle rapide. Notes rangées pour lundi (51, et 11 sur documents), reprise vérifiée. Test complet et page sans échec.
+
 ## 2026-12-30 — Ne garder dans CLAUDE.md que ce qui est propre au projet
 
 - **Quoi** : les règles déjà présentes dans les consignes communes de l'humain sont retirées de `CLAUDE.md` ; il reste l'état, les règles et les commandes du projet.

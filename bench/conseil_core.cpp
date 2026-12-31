@@ -271,7 +271,7 @@ namespace gulliver
 
             if (!d.docs_order.empty() && d.docs_order.front() != general)
                 d.advice.push_back({ "documents", d.docs_order.front(),
-                    "Pour les questions sur vos documents et vos mails : la meilleure note à l'épreuve de 30 questions "
+                    "Pour les questions sur vos documents et vos mails : la meilleure note à l'épreuve de 40 questions "
                     "en français posées avec des extraits, passée par les meilleurs modèles de la semaine." });
 
             std::set<std::string> keep = opt.keep;
@@ -692,7 +692,7 @@ namespace gulliver
             line();
             line("### Les questions sur des documents en français");
             line();
-            line("30 questions figées, posées avec des extraits (guide de la CNIL, mails et notes inventés), aux meilleurs "
+            line("40 questions figées, posées avec des extraits (guide de la CNIL, mails et notes inventés), aux meilleurs "
                  "modèles de l'épreuve et à celui du service. « Inventées » : les réponses données alors que les extraits "
                  "n'en contiennent pas. La recherche des extraits n'est pas notée ici.");
             line();

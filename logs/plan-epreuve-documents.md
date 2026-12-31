@@ -49,3 +49,10 @@ meilleurs de la semaine, à partir du fichier `.raw`.
 - Au-delà de 5 modèles sous 50 d'un coup, aucun ne part à ce titre : une panne de la mesure est plus probable.
 - Ce soir, l'ancien programme ne retire que le dernier. Après compilation : refaire `conseil.json` depuis le `.raw`, lancer
   `retrait_modeles … --essai`, vérifier la liste (attendus : drama-3, DT-OCR, Infinity-Parser3), puis le lancer pour de bon.
+
+## Ajout : réponses interrompues et questions plus dures (2026-12-31, 9.38.1)
+
+- Une réponse sans `finish_reason` est interrompue : reposée par 4, puis par 1 ; s'il en reste, pas de note.
+- 40 questions au lieu de 30, dont 8 plus dures et 2 sans réponse de plus. Réponses fausses relues une à une : ce sont bien des erreurs
+  des modèles, le jeu est figé.
+- Notes rangées depuis le second passage, et reprise vérifiée.

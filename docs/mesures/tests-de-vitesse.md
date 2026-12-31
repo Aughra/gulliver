@@ -31,7 +31,7 @@ Il mesure la vitesse, puis la justesse, et explique d'où viennent les écarts. 
 | Huihui-Qwen3-30B-A3B-Instruct-2507-abliterated Q4_K_M (MoE) | GPU | 1 716 | 1 867 | 91,7 | 76,9 | 12,31 | 88/100 |
 | Qwen3-VL 30B A3B Thinking Q4_K_M (MoE) | GPU | 1 817 | 2 005 | 91,5 | 75,4 | 10,93 | 92/100 |
 | Qwen3-4B-Instruct-2507 Q4_K_M | GPU | 3 283 | 2 836 | 90,9 | 75,2 | 14,89 | 82/100 |
-| LFM2.5-24B-A2B Q8_0 (MoE) | GPU | 1 652 | 1 624 | 90,8 | 89,0 | 19,71 | 78/100 |
+| LFM2.5-24B-A2B Q8_0 (MoE) | GPU | 1 652 | 1 624 | 90,8 | 89,0 | 19,71 | 98/100 |
 | CyberSecQwen 4B Q4_K_M | GPU | 3 045 | 2 392 | 90,2 | 74,2 | 13,67 | 70/100 |
 | Qwen3-VL 4B Instruct Q4_K_M | GPU | 3 152 | 2 536 | 89,3 | 69,1 | 14,83 | 78/100 |
 | Qwen3-VL 4B Thinking Q4_K_M | GPU | 2 902 | 2 419 | 87,7 | 71,8 | 15,37 | 95/100 |
@@ -75,9 +75,9 @@ Il mesure la vitesse, puis la justesse, et explique d'où viennent les écarts. 
 | Mistral Small 3.2 24B Q4_K_M | GPU | 446 | 306 | 19,2 | 14,1 | 8,60 | 88/100 |
 | Devstral Small 2 Q4_K_M | GPU | 435 | 347 | 16,8 | 14,7 | 8,87 | 82/100 |
 | WaltonFuture_Qwen3.8-27B-Riemann-8K Q4_K_M | GPU | 278 | 251 | 15,1 | 14,6 | 6,54 | 98/100 |
-| Qwen3.6-27B-MTP Q4_K_M | GPU | 274 | 236 | 14,9 | 13,6 | 7,60 | 98/100 |
+| Qwen3.6-27B-MTP Q4_K_M | GPU | 274 | 236 | 14,9 | 13,6 | 7,60 | 100/100 |
 
-Conseillé : pour tout faire, Realtime1-Mini-Thinker Q4_K_M (MoE) ; le plus rapide, Olala 1.0 mini 7A1B Q6_K (MoE) ; pour la cybersécurité, Huihui-Qwen3.6-35B-A3B-abliterated-MTP Q6_K (MoE). Les tableaux complets, avec llama.cpp et MLX, sont dans « Mesures de la semaine ».
+Conseillé : pour tout faire, Realtime1-Mini-Thinker Q4_K_M (MoE) ; le plus rapide, Olala 1.0 mini 7A1B Q6_K (MoE) ; pour la cybersécurité, Huihui-Qwen3.6-35B-A3B-abliterated-MTP Q6_K (MoE) ; pour les questions sur documents, gemma-4-26B-A4B-it Q4_K_M (MoE). Les tableaux complets, avec llama.cpp et MLX, sont dans « Mesures de la semaine ».
 
 Comme un utilisateur, par le service, sur Realtime1-Mini-Thinker Q4_K_M (MoE) :
 

@@ -105,5 +105,6 @@ Dlib Transformer Extensions sur macOS : le portage raconté épisode par épisod
 99. [Des notes dans la marge](99-des-notes-dans-la-marge.md)
 100. [Le juge avait tort](100-le-juge-avait-tort.md)
 101. [La bibliothèque d'à côté](101-la-bibliotheque-d-a-cote.md)
+102. [La copie ramassée trop tôt](102-la-copie-ramassee-trop-tot.md)
 
 Pseudalis a eu son propre carnet, clos à son épisode 8, quand il a été fusionné dans Gulliver : [le blog de Pseudalis](pseudalis/README.md).

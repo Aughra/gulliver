@@ -68,6 +68,13 @@ namespace gulliver
     // cybersécurité quand with_cyber) ; null sinon, et le modèle repasse l'épreuve.
     json epreuve_kept_note(const json& notes, const std::string& id, const std::string& key, bool with_cyber);
 
+    /*
+        Les questions (leurs rangs) dont la réponse a été interrompue par une erreur du moteur, faute de mémoire par
+        exemple : leur ligne « --- » ne porte pas de finish_reason.  Leur texte s'arrête au milieu, souvent en plein
+        raisonnement, et ne se note pas.  Une question sans aucun bloc (délai dépassé) n'en fait pas partie.
+    */
+    std::vector<size_t> epreuve_interrupted(const std::string& output, const std::vector<epreuve_question>& questions);
+
     // La note de la sortie d'engine_chat : 100 × justes / total, arrondi au pair (round de Python).
     epreuve_result epreuve_score(const std::string& output, const std::vector<epreuve_question>& questions);
 }

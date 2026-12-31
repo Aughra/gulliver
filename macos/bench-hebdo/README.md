@@ -10,7 +10,7 @@ Jusqu'au 22 novembre 2026, la mesure (le dimanche à 4 h) comparait Gulliver à 
 |---|---|
 | Vitesse et perplexité | tous |
 | Épreuve de 40 questions, 32 sondes de cybersécurité | les nouveaux, et ceux dont le fichier, la perplexité, les questions ou le code de notation ont changé ; les autres gardent leur note, avec sa date |
-| 30 questions sur des documents en français (`tools/epreuve_documents.json`) | les quatre meilleurs de l'épreuve et ceux du service, selon la même règle |
+| 40 questions sur des documents en français (`tools/epreuve_documents.json`) | les quatre meilleurs de l'épreuve et ceux du service, selon la même règle |
 
 Tout est repassé le premier lundi du mois, sauf si un passage complet a moins de 14 jours. Les notes gardées sont dans `build/bench/hebdo/notes.json` et `notes-documents.json`, la date du dernier passage complet est celle du fichier `notes-completes`. Pour tout repasser à la main : `BENCH_FULL=1 bash tools/bench_hebdo.sh`.
 
